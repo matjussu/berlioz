@@ -115,6 +115,7 @@ export class Automatisations {
     let nom = cible.agent;
     if (nom) {
       const f = this.agents.fiche(nom);
+      if (f.interruption?.reprise_prevue) throw new ErreurRequete(`${f.nom_affiche} is waiting for its usage limit to reset. Its next run will go through once it is back.`);
       if (f.etat === "interrompu") throw new ErreurRequete(`${f.nom_affiche} was interrupted. Turn it on again, and this automation will start again.`);
       await this.agents.rallumer(nom);
     } else {

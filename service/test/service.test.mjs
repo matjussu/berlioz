@@ -217,14 +217,14 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
   const pousses = [];
   const g = gestesReglages(l, (e, p) => pousses.push([e, p.reglages.liens.length]));
   const { liens: departs, ...reste } = g["reglages.lire"]();
-  assert.deepEqual(reste, { dossier_projets: null, principal: null, projets: [], plein_ecran: true });
+  assert.deepEqual(reste, { dossier_projets: null, principal: null, projets: [], plein_ecran: true, reprise_limite: true });
   assert.deepEqual(departs.map((x) => x.url), ["https://github.com", "https://vercel.com", "https://claude.ai"]);
   g["reglages.ecrire"]({ dossier_projets: l.dossier, apparence: { theme: "nuit" } });
   const liens = [{ nom: "Docs", url: "https://example.org" }];
-  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], plein_ecran: true, apparence: { theme: "nuit" } });
+  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], plein_ecran: true, reprise_limite: true, apparence: { theme: "nuit" } });
   for (const faux of [
     { liens: [{ nom: "x", url: "javascript:alert(1)" }] }, { liens: "x" }, { dossier_projets: "projets" },
-    { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "x".repeat(41) } }, { principal: { nom: 3 } }, { plein_ecran: "false" },
+    { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "x".repeat(41) } }, { principal: { nom: 3 } }, { plein_ecran: "false" }, { reprise_limite: "non" },
   ]) assert.throws(() => g["reglages.ecrire"](faux), undefined, JSON.stringify(faux));
   assert.deepEqual(g["reglages.lire"]().liens, liens);
   assert.deepEqual(g["reglages.ecrire"]({ liens: [] }).liens, []);
@@ -462,14 +462,14 @@ test("interruption : la raison que le service connait, et rien quand l'agent va 
   const lu = () => agents.fiche(nom).interruption;
   const mourir = async () => { h.lances.at(-1).tuer(); await attendre(() => agents.fiche(nom).etat === "interrompu"); const { quand, ...reste } = lu(); assert.ok(Date.now() - Date.parse(quand) < 5000); return reste; };
   assert.equal(lu(), null);
-  assert.deepEqual(await mourir(), { cause: "jamais-pret", en_tour: false, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null });
+  assert.deepEqual(await mourir(), { cause: "jamais-pret", en_tour: false, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null, detail: null, retour: null, reprise_prevue: null });
   assert.equal(lireJson(l.agent(nom).fiche).interruption.cause, "jamais-pret");
   assert.equal(evenements.findLast(([e]) => e === "alerte")[1].agent.interruption.cause, "jamais-pret");
   await agents.rallumer(nom);
   assert.equal(lu(), null);
   dire("allume", { source: "resume" });
   dire("message", { auteur: "utilisateur" });
-  assert.deepEqual(await mourir(), { cause: "programme-arrete", en_tour: true, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null });
+  assert.deepEqual(await mourir(), { cause: "programme-arrete", en_tour: true, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null, detail: null, retour: null, reprise_prevue: null });
   await agents.rallumer(nom);
   await agents.eteindre(nom);
   assert.deepEqual([agents.fiche(nom).etat, lu()], ["eteint", null]);
@@ -486,7 +486,7 @@ test("interruption : un agent que le service n'a pas pu rallumer dit depuis quan
     const { agents } = monter(l);
     await agents.reprendreTous();
     assert.equal(agents.fiche("a").etat, "interrompu");
-    const { cause, code, signal, erreur, ...su } = agents.fiche("a").interruption;
+    const { cause, code, signal, erreur, detail, retour, reprise_prevue, ...su } = agents.fiche("a").interruption;
     assert.deepEqual([cause, code, signal, erreur], ["pas-repris", null, null, `The folder ${dossier} is gone. Put it back, then try again.`]);
     return su;
   };

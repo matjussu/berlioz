@@ -6,7 +6,7 @@ import { identifiant, lireNomAffiche, memeNom } from "./noms.mjs";
 import { ErreurRequete, PERDU } from "./protocole.mjs";
 
 const DEFAUTS = {
-  dossier_projets: null, principal: null, projets: [], plein_ecran: true,
+  dossier_projets: null, principal: null, projets: [], plein_ecran: true, reprise_limite: true,
   liens: [{ nom: "GitHub", url: "https://github.com" }, { nom: "Vercel", url: "https://vercel.com" }, { nom: "Claude", url: "https://claude.ai" }],
 };
 const objet = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -31,6 +31,7 @@ const CONTROLES = {
     if (!Array.isArray(v) || !v.every((d) => typeof d === "string" && path.isAbsolute(d))) refuser("Berlioz can't read your list of projects. In berlioz.json, each one must be the full path of a folder.");
   },
   plein_ecran: (v) => { if (typeof v !== "boolean") refuser("In berlioz.json, plein_ecran must be true or false."); },
+  reprise_limite: (v) => { if (typeof v !== "boolean") refuser("In berlioz.json, reprise_limite must be true or false."); },
   liens: (v) => {
     if (!Array.isArray(v)) refuser("Berlioz can't read your list of links. Check them in the settings.");
     for (const l of v) {
@@ -50,7 +51,7 @@ export function lireReglages(lieux) {
 }
 
 // `principal` : rend la fiche de l'agent principal s'il existe deja.
-export function gestesReglages(lieux, emettre, principal = () => null) {
+export function gestesReglages(lieux, emettre, principal = () => null, change = () => {}) {
   const lire = () => ({ ...DEFAUTS, ...lireJson(lieux.reglages, {}) });
   return {
     "reglages.lire": lire,
@@ -71,6 +72,7 @@ export function gestesReglages(lieux, emettre, principal = () => null) {
       ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), ...p });
       const reglages = lire();
       emettre("reglages.change", { reglages });
+      change(p);
       return reglages;
     },
   };

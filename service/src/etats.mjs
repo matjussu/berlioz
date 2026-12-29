@@ -11,6 +11,11 @@
 export const ALLUMES = ["demarre", "travaille", "t-attend", "libre"];
 export const estAllume = (etat) => ALLUMES.includes(etat);
 
+// Claude a coupe le tour (limite d'usage, panne) : l'agent est `interrompu`, mais son programme vit d'ordinaire encore.
+const COUPES = ["limite-usage", "fournisseur"];
+export const estSuspendu = (f) => f.etat === "interrompu" && COUPES.includes(f.interruption?.cause);
+export const estLa = (f) => estAllume(f.etat) || estSuspendu(f);
+
 // Un tour est commence et pas fini. Une permission en attente en fait partie.
 export const enTour = (v) => (v.etat === "travaille" && !v.ailleurs) || v.demandes.length > 0;
 
@@ -75,6 +80,10 @@ export function suivant(v, s) {
 
     case "fin-de-tour":
       return repose(v, s);
+
+    // Jamais libre : son travail est au milieu.
+    case "tour-coupe":
+      return { ...libre(v), etat: "interrompu" };
 
     case "attend":
       return v.etat === "travaille" && !v.ailleurs ? libre(v) : v;

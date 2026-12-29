@@ -50,6 +50,9 @@ export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGN
       Notification: appel({}, "idle_prompt"),
       SessionEnd: appel(),
     },
+    // C'est Berlioz qui relance, un agent apres l'autre et selon son reglage : seul, Claude Code (2.1.234 et suivantes)
+    // les ferait tous repartir. Mesure du 29/12/2026 : il ouvre alors un menu a la place de la saisie (`fermerLimite`).
+    autoContinueAtUsageLimit: false,
     // Memes marges et meme cadence que la ligne d'etat de l'utilisateur.
     statusLine: { ...(ligneEtat ?? {}), type: "command", command: `${cite(node)} ${cite(signal)} ligne-etat` },
   };
@@ -79,7 +82,8 @@ export function traduire(c) {
       if (!pair) {
         // Le rapport d'un sous-agent arrive comme un message : « <agent-message from=… » (mesure du
         // 29/12/2026). La fin d'une tache de fond, « <task-notification », aussi : suppose, non mesure.
-        const auteur = texte.startsWith("[Berlioz]") ? "berlioz" : /^\s*<(?:task-notification|agent-message)\b/.test(texte) ? "harnais" : "utilisateur";
+        // La reprise propre a Claude Code, si l'utilisateur la choisit dans son menu (mesure du 29/12/2026).
+        const auteur = texte.startsWith("[Berlioz]") ? "berlioz" : /^Your claude\.ai usage limit has reset\./.test(texte) || /^\s*<(?:task-notification|agent-message)\b/.test(texte) ? "harnais" : "utilisateur";
         return { signal: "message", auteur, debut: debut(texte) };
       }
       const champ = (nom) => new RegExp(`\\b${nom}="([^"]*)"`).exec(pair[1])?.[1] ?? null;
@@ -107,7 +111,11 @@ export function traduire(c) {
       return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, relance: !!c.stop_hook_active, reponse: debut(c.last_assistant_message, 500),
         ...(finitParQuestion(c.last_assistant_message) ? { interroge: true } : {}) };
     case "StopFailure":
-      return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, erreur: debut(c.error ?? "erreur") };
+      return {
+        signal: "tour-coupe", modele: c.model ?? null, effort: c.effort?.level ?? null, erreur: debut(c.error ?? "unknown"),
+        cause: c.error === "rate_limit" ? "limite-usage" : "fournisseur", raison: RAISONS[c.error] ?? "Claude couldn't finish this turn.",
+        detail: debut(c.last_assistant_message, 300) || null,
+      };
     case "Notification":
       return c.notification_type === "idle_prompt" ? { signal: "attend" } : null;
     case "SessionEnd":
@@ -116,6 +124,38 @@ export function traduire(c) {
       return null;
   }
 }
+
+// Ce que l'utilisateur lit quand un tour s'arrete sur une erreur (`error` du signal StopFailure).
+const CONNEXION = "Claude Code needs you to sign in again. Do it in its terminal.";
+const COMPTE = "There is a problem with your Claude account or its billing.";
+const RAISONS = {
+  rate_limit: "Usage limit reached.", server_error: "Claude can't be reached, or is having problems.",
+  authentication_failed: CONNEXION, oauth_org_not_allowed: CONNEXION, cloud_credential_error: CONNEXION,
+  billing_error: COMPTE, account_on_hold: COMPTE,
+  model_not_found: "The model this agent uses isn't available.", max_output_tokens: "The answer was too long and was cut.",
+};
+
+// La derniere erreur d'une conversation, si elle n'est pas d'avant `depuis` (ms) : est-ce la limite d'usage du compte, et quand
+// revient-elle ? `resetsAt` est une heure exacte, en secondes ; l'heure ecrite dans la phrase, elle, ne se lit pas.
+export function lireLimite(lignes, depuis = 0) {
+  for (const ligne of [...lignes].reverse()) {
+    if (!ligne.includes('"isApiErrorMessage":true')) continue;
+    let o;
+    try { o = JSON.parse(ligne); } catch { continue; }
+    if (o.isApiErrorMessage !== true) continue;
+    if (!(Date.parse(o.timestamp) >= depuis)) return null;
+    const quota = o.quotaLimits ?? o.apiErrorParams?.rate_limit_info;
+    const usage = o.apiError === "usage_limit_reached" || quota?.status === "rejected";
+    const retour = usage && Number.isInteger(quota?.resetsAt) ? quota.resetsAt * 1000 : null;
+    // Deja passee, ou a plus de huit jours : ce n'est pas une heure de retour a laquelle se fier.
+    return { usage, retour: retour > Date.now() && retour < Date.now() + 8 * 86_400_000 ? retour : null };
+  }
+  return null;
+}
+const menuLimite = ({ lignes }) => {
+  const t = lignes.map((l) => l.texte).join("\n");
+  return /What do you want to do\?/.test(t) && /\. Stop and wait for limit to reset/.test(t);
+};
 
 // « nom [ref] » choisit une session parmi plusieurs du meme nom.
 function destinataire(to) {
@@ -181,12 +221,18 @@ function saisie({ lignes, curseur }) {
   if (bas < 0 || haut < 0 || !(lignes[haut + 1].texte.startsWith("❯") || /^─+ ↑/.test(lignes[haut].texte))) return null;
   // En plein ecran, Claude Code dessine sa mascotte a droite de la saisie : elle s'arrete ou s'arrete son filet.
   const large = largeur(lignes[bas]);
-  return { vif: lignes.slice(haut + 1, bas).map((l) => l.vif.slice(0, l.colonnes?.[large] ?? large)).join("").slice(1), curseur };
+  const zone = lignes.slice(haut + 1, bas).map((l) => l.vif.slice(0, l.colonnes?.[large] ?? large));
+  const premiere = lignes[haut + 1].texte.slice(0, lignes[haut + 1].colonnes?.[large] ?? large);
+  return { vif: zone.join("").slice(1), curseur, montre: premiere.slice(1) };
 }
 
 export function saisieLibre(ecran) {
   const s = saisie(ecran);
-  return !!s && s.curseur.x === 2 && !s.vif.trim();
+  if (s?.curseur.x !== 2) return false;
+  // Une suggestion est grisee, sauf la lettre ou le curseur est dessine : « Send a message to try again », apres une
+  // panne (mesure du 29/12/2026). Un brouillon d'une seule lettre, lui, n'a rien de grise derriere.
+  const vif = s.vif.trim();
+  return !vif || (vif.length === 1 && s.montre.trim().length > 1 && s.montre.trim().startsWith(vif));
 }
 
 const serre = (t) => t.replace(/\s+/g, "");
@@ -392,6 +438,25 @@ export class ClaudeCode {
     return !!t?.vivant && saisieLibre(t.ecran());
   }
 
+  // Le tour vient d'etre coupe. Claude Code ecrit l'erreur dans la conversation a peu pres quand il la signale.
+  async limite(agent, depuis) {
+    const fichier = agent.session && this.#conversation(agent.session);
+    for (const fin = Date.now() + 3000; fichier; await dors(200)) {
+      const taille = fs.statSync(fichier, { throwIfNoEntry: false })?.size ?? 0;
+      const vu = lireLimite(lignesNeuves(fichier, Math.max(0, taille - 256_000))[0], depuis);
+      if (vu || Date.now() > fin) return vu;
+    }
+    return null;
+  }
+
+  // Le menu de la limite tient la place de la saisie. Echap le ferme sans rien choisir.
+  async fermerLimite(agent) {
+    const t = this.#agents.get(agent.nom)?.terminal;
+    if (!t?.vivant || !menuLimite(t.ecran())) return;
+    t.frapper("\x1b");
+    for (const fin = Date.now() + 2000; Date.now() < fin && menuLimite(t.ecran()); ) await dors(50);
+  }
+
   // Une frappe a la fois par agent : deux messages simultanes ne se melangent pas.
   ecrire(agent, texte, { entree = true } = {}) {
     const a = this.#agents.get(agent.nom);
@@ -488,6 +553,7 @@ export class ClaudeCode {
   async eteindre(agent) {
     const t = this.#agents.get(agent.nom)?.terminal;
     if (!t?.vivant) return;
+    await this.fermerLimite(agent);
     const parti = (ms) => Promise.race([t.fin.then(() => true), dors(ms).then(() => false)]);
     for (const touche of ["\x03", "\x03"]) {
       t.frapper(touche);
@@ -532,7 +598,7 @@ export class ClaudeCode {
       delete s.adresse;
     }
     const refus = this.#dire(nom, s);
-    if (a && !refus && (s.signal === "fin-de-tour" || s.signal === "eteint")) this.#finirTour(a);
+    if (a && !refus && ["fin-de-tour", "tour-coupe", "eteint"].includes(s.signal)) this.#finirTour(a);
     return refus ? refuser(charge.hook_event_name, refus) : null;
   }
 

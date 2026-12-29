@@ -54,7 +54,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   });
 
   // Le port d'abord : s'il est pris, rien n'a encore ete lance.
-  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal()), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...gestesImages({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
+  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal(), (p) => { if ("reprise_limite" in p) agents.replanifier(); }), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...gestesImages({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
   const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
   vider();
   // Avant la porte : qui la trouve ouverte lit ici l'adresse de ce service, jamais celle du precedent.
@@ -68,10 +68,12 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   aujourdhui.demarrer();
   // Les agents d'abord : un rattrapage ne doit pas en rallumer un que la reprise allait rallumer.
   reprise.then(() => automatisations.demarrer());
+  const limites = setInterval(() => agents.reprendreLimites(), 5000);
   return {
     port: fenetres.port, jeton, agents, reprise,
     async arreter() {
       clearInterval(minuterie);
+      clearInterval(limites);
       regles.arreter();
       aujourdhui.arreter();
       automatisations.arreter();

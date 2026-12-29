@@ -7,7 +7,7 @@ import { lireJson } from "../src/fichiers.mjs";
 import { neuf } from "./faux.mjs";
 import { lireCharge } from "../src/harnais/conversation.mjs";
 import { sensOutil } from "../src/harnais/sens-outil.mjs";
-import { ClaudeCode, adresseDe, estInterruption, estSousAgent, lignesNeuves, lireJauge, programmeDe, questionConfiance, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
+import { lireLimite, ClaudeCode, adresseDe, estInterruption, estSousAgent, lignesNeuves, lireJauge, programmeDe, questionConfiance, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
 
 test("reglages generes : tous les signaux du contrat, ligne d'etat devant celle de l'utilisateur", () => {
   const r = reglagesAgent({ node: "/n/node", signal: "/un dossier/l'app/s.cjs", ligneEtat: { type: "command", command: "bash a.sh", padding: 2 } });
@@ -18,6 +18,7 @@ test("reglages generes : tous les signaux du contrat, ligne d'etat devant celle 
   assert.equal(r.hooks.Notification[0].matcher, "idle_prompt");
   assert.equal(r.hooks.PostToolUse[0].hooks[0].async, true);
   assert.equal(r.statusLine.padding, 2);
+  assert.equal(r.autoContinueAtUsageLimit, false);
   assert.equal(r.statusLine.command, `'/n/node' '/un dossier/l'\\''app/s.cjs' ligne-etat`);
 });
 
@@ -104,6 +105,10 @@ test("saisie : libre, suggestion grisee, message en file ; prise par un brouillo
   assert.ok(saisieLibre(boite("❯ ")));
   assert.ok(saisieLibre(boite('❯ ~Try "fix typecheck errors"')));
   assert.ok(saisieLibre(boite("❯ ~Press up to edit queued messages")));
+  // Apres une panne, le curseur est dessine sur la premiere lettre de la suggestion : elle seule n'est pas grisee.
+  assert.ok(saisieLibre(boite("❯ S~end a message to try again")));
+  assert.equal(saisieLibre(boite("❯ S", 2)), false);
+  assert.equal(saisieLibre(boite("❯ S~end", 3)), false);
   assert.equal(saisieLibre(boite("❯ brouillon", 11)), false);
   assert.equal(saisieLibre(boite("❯ brouillon", 2)), false);
   assert.equal(saisieLibre(boite("! ls", 2)), false);
@@ -285,4 +290,24 @@ test("sous le capot : ce que la conversation dit avoir charge", () => {
   ]);
   assert.deepEqual([c.skills, c.fichiers], [["dataviz", "loop"], [{ chemin: "/p/CLAUDE.md", type: "Project" }]]);
   assert.ok(!JSON.stringify(c).includes("SECRET"));
+});
+
+test("tour coupe par Claude : la raison du signal, l'heure de retour de la conversation, jamais devinee", () => {
+  const coupe = (error, message = "x") => traduire({ hook_event_name: "StopFailure", error, last_assistant_message: message });
+  assert.deepEqual([coupe("rate_limit").signal, coupe("rate_limit").cause, coupe("server_error").cause, coupe("tout_neuf").cause], ["tour-coupe", "limite-usage", "fournisseur", "fournisseur"]);
+  assert.match(coupe("authentication_failed").raison, /sign in/);
+  assert.ok(coupe("tout_neuf").raison);
+  assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: "Your claude.ai usage limit has reset. Continue the task" }).auteur, "harnais");
+
+  // Forme relevee le 29/12/2026 sur la 2.1.358, vraies limites comprises.
+  const t = Date.now();
+  const dans = Math.floor(t / 1000) + 3600;
+  const ligne = (plus) => JSON.stringify({ type: "assistant", timestamp: new Date(t).toISOString(), isApiErrorMessage: true, error: "rate_limit", ...plus });
+  const limite = (resetsAt) => ligne({ apiError: "usage_limit_reached", quotaLimits: { status: "rejected", resetsAt, rateLimitType: "five_hour" } });
+  assert.deepEqual(lireLimite([limite(dans), '{"type":"system"}'], t - 5000), { usage: true, retour: dans * 1000 });
+  for (const faux of [undefined, null, "10:46pm", dans - 7200, dans + 30 * 86_400, dans * 1000]) assert.deepEqual(lireLimite([limite(faux)], t - 5000), { usage: true, retour: null }, String(faux));
+  assert.deepEqual(lireLimite([ligne({ apiErrorStatus: 429 })], t - 5000), { usage: false, retour: null });
+  // Celle d'hier ne dit rien d'aujourd'hui ; un agent qui cite la forme non plus.
+  assert.equal(lireLimite([limite(dans)], t + 1000), null);
+  assert.equal(lireLimite([JSON.stringify({ type: "user", texte: limite(dans) }), "{coupee"], 0), null);
 });
