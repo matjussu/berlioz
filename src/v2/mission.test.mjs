@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { attendu, bande, entre, ligneJournal, missionsOuvertes, moment } from "./mission.ts";
+import { bande, entre, ligneJournal, missionsOuvertes, moment } from "./mission.ts";
 
 const mission = (taches, etat = "ouverte") => ({
   faits: { etat },
@@ -49,19 +49,4 @@ test("le courrier entre deux agents va dans les deux sens, et ignore les autres"
   const l = (de, vers) => ({ de, vers });
   assert.equal(entre(l("a", "b"), "b", "a"), true);
   assert.equal(entre(l("a", "c"), "a", "b"), false);
-});
-
-test("un agent en attend un autre : connu, allumé, nommé en entier ou en court", () => {
-  const chef = { nom: "essai-1", type: "travail", parent: null, etat: "travaille" };
-  const relecteur = { nom: "essai-1.relecteur-1", type: "equipier", parent: "essai-1", etat: "travaille" };
-  const m = (agent, type = "agent") => ({ sections: { attente: { type, question: null, agent } } });
-  const agents = [chef, relecteur];
-  assert.equal(attendu(chef, m("essai-1.relecteur-1"), agents), relecteur);
-  assert.equal(attendu(chef, m("relecteur-1"), agents), relecteur);
-  assert.equal(attendu(chef, m("relecteur-1"), [chef, { ...relecteur, etat: "eteint" }]), null, "éteint, il ne répondra pas");
-  assert.equal(attendu(chef, m("autre-4"), agents), null);
-  assert.equal(attendu(chef, m(null), agents), null, "pas encore nommé : l'agent travaille toujours");
-  assert.equal(attendu(chef, m(null, "ordre"), agents), null);
-  assert.equal(attendu({ ...chef, etat: "libre" }, m("relecteur-1"), agents), null);
-  assert.equal(attendu(chef, undefined, agents), null);
 });

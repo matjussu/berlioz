@@ -30,6 +30,8 @@ export type FicheAgent = {
   depuis: string;
   /** Ce que l'agent attend de l'utilisateur quand il est `t-attend`. */
   question: string | null;
+  /** L'agent qu'il attend, son tour fini ; il reste `travaille`. */
+  attend: string | null;
   jauge?: Jauge | null;
   /** Les gestes des dix dernières minutes ; absent tant que le service ne les donne pas. */
   activite?: Geste[] | null;

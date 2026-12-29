@@ -6,7 +6,7 @@ import { NonMesure } from "@/components/roster/NonMesure";
 import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt } from "./agents";
 import { Capot } from "./Capot";
 import { Courrier } from "./Courrier";
-import { attendu, bande, missionsOuvertes, type MissionOuverte } from "./mission";
+import { bande, missionsOuvertes, type MissionOuverte } from "./mission";
 import { OngletMission } from "./OngletMission";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { Terminal, type PriseTerminal } from "./Terminal";
@@ -215,7 +215,7 @@ export function FicheAgent({
   const equipiers = equipiersDe(agents, agent.nom);
   const mission = service.missions[agent.nom];
   const courrier = useCourrier(service, agent.nom);
-  const attend = attendu(agent, mission, agents);
+  const attend = agents.find((a) => a.nom === agent.attend) ?? null;
   const role = service.missions[agent.parent ?? ""]?.faits?.equipiers.find((e) => e.nom === agent.nom)?.role ?? null;
   // Seul un agent de travail a une fiche de mission (contrat, section 3).
   const onglets = ONGLETS.filter((o) => o.id !== "mission" || agent.type === "travail");
