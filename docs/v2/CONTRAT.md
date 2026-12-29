@@ -138,11 +138,13 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
   "etat": "travaille",
   "depuis": "2026-12-29T00:52:25+01:00",
   "question": null,
+  "attend": null,
   "origine": "berlioz"
 }
 ```
 
 - `question` : ce que l'agent attend de l'utilisateur quand l'état est `t-attend` (la question de la ligne Attente, ou la permission demandée), sinon `null`.
+- `attend` : le nom de l'agent qu'il attend, seulement quand son tour est fini (il reste `travaille`) et que cet agent est connu et allumé ; sinon `null`. Pendant un tour, la ligne Attente ne compte pas. `null` aussi quand il attend un de ses sous-agents.
 
 - `type` : `principal`, `travail`, `equipier`. `parent` : le nom de celui qui l'a allumé (l'agent de travail pour un équipier).
 - `nom` : unique, donné par Berlioz, passé au harnais (`--name`). Travail : `<projet>-<n>`, ou `travail-<n>` sans projet (dossier : `missions/` du dossier de Berlioz). Équipier : `<parent>.<role>-<n>`. Principal : nom et dossier pris dans `berlioz.json` (`principal: { nom, dossier }`), par défaut le dossier de Berlioz. La règle du courrier repose sur ce nom.
@@ -305,7 +307,11 @@ L'accueil garde, dans le ciel à côté de l'horloge, les blocs du Berlioz actue
 
 ## 12. La fenêtre et le service
 
-La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton=<jeton>` par défaut. Le service écrit à son démarrage `service.json` dans le dossier de Berlioz, lisible par l'utilisateur seul : `{ "port": 8791, "jeton": "..." }`. Le terminal circule en texte : `tampon` et `donnees` sont des chaînes. Plusieurs fenêtres peuvent être branchées en même temps. L'enveloppe est celle du moteur actuel (`sidecar/src/protocol.mjs`) :
+La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton=<jeton>` par défaut. Le service écrit à son démarrage `service.json` dans le dossier de Berlioz, lisible par l'utilisateur seul : `{ "port": 8791, "jeton": "..." }`. Le terminal circule en texte : `tampon` et `donnees` sont des chaînes. Plusieurs fenêtres peuvent être branchées en même temps. L'enveloppe est celle du moteur actuel (`sidecar/src/protocol.mjs`), donnée plus bas.
+
+Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, déplacé par `BERLIOZ_FENETRE`) : `http://127.0.0.1:8791/?port=8791&jeton=<jeton>` ouvre `v2.html`. GET et HEAD seulement, extensions `html js css svg woff woff2`, aucun fichier caché, aucun lien symbolique ni chemin qui sort du dossier, écoute sur `127.0.0.1` seulement. Le service ne donne jamais le jeton par HTTP : qui ouvre la fenêtre le lit dans `service.json` et le met dans l'adresse. La page ne s'affiche pas dans un cadre (`X-Frame-Options: DENY`).
+
+L'enveloppe des messages :
 
 - requête : `{ "id", "method", "params" }`
 - réponse : `{ "id", "ok": true, "result" }` ou `{ "id", "ok": false, "error" }`
@@ -351,7 +357,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `projets.change { projets }` | un projet a été créé, une mission s'est ouverte ou close (la liste de `projets.lister`) |
 | `graphe.change { positions }` | une carte du graphe a été placée |
 | `automatisations.change { automatisations }` | une automatisation a été créée, changée, supprimée, ou un passage a commencé ou fini (section 10) |
-| `aujourdhui.change { agenda, emails }` | l'agenda ou les emails ont été relus, branchés ou débranchés (section 11) |
+| `aujourdhui.change { agenda, emails }` | l'agenda ou les emails ont été branchés, débranchés, ou relus avec un contenu différent (section 11) |
 | `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
 | `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Trois types, liste entière |
 | … `type: "interrompu"` | le programme de l'agent a disparu sans signal de fermeture |

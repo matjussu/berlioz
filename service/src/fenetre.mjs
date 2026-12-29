@@ -1,8 +1,9 @@
-// Les fenetres branchees au service : un WebSocket local protege par un jeton.
+// Les fenetres branchees au service : la page elle-meme, et un WebSocket local protege par un jeton.
 import { timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import { WebSocketServer } from "ws";
 import { echec, evenement, lireRequete, reussite, taille, texte } from "./protocole.mjs";
+import { FENETRE, servir } from "./servir.mjs";
 
 const RETARD_MAX = 16 * 1024 * 1024;
 
@@ -12,9 +13,9 @@ function jetonJuste(recu, attendu) {
   return b.length > 0 && a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {} }) {
+export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {}, fenetre = FENETRE }) {
   const fenetres = new Map(); // ws -> noms des terminaux attaches
-  const serveur = http.createServer((_, res) => { res.writeHead(404); res.end(); });
+  const serveur = http.createServer(servir(fenetre));
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
 
   serveur.on("upgrade", (req, prise, tete) => {

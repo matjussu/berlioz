@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Le service de Berlioz, au premier plan. BERLIOZ_DOSSIER et BERLIOZ_PORT le deplacent.
+// Le service de Berlioz, au premier plan. BERLIOZ_DOSSIER et BERLIOZ_PORT le deplacent ; BERLIOZ_FENETRE
+// designe la fenetre construite, `dist-v2` du depot par defaut.
 import os from "node:os";
 import path from "node:path";
 import { demarrerService } from "../src/service.mjs";

@@ -185,6 +185,9 @@ async function secondeMission(f, B) {
   await attendre(() => f.etats(B).at(-1) !== "travaille", 45_000);
   const pendant = f.fiches(B).slice(depart);
   voir(pendant.length && !pendant.some((x) => x.etat === "t-attend"), "jamais « T'attend » pendant qu'il attendait son équipier", pendant.map((x) => x.etat).join(" "));
+  voir(pendant.some((x) => x.attend === relecteur?.nom) && pendant.every((x) => !x.attend || (x.attend === relecteur?.nom && x.etat === "travaille")),
+    "`attend` nomme son équipier, tour fini", pendant.map((x) => x.attend).join(" "));
+  verifier((await f.demander("agents.lister")).find((x) => x.nom === B).attend === null, "`attend` vide une fois la réponse reçue");
   await b.dire(f, B, "Merci. Tu n'as plus besoin de ton équipier : éteins-le.");
   voir(await f.attendreEtat(relecteur?.nom, "eteint", 10_000), "a éteint lui-même son équipier", relecteur?.nom);
 
