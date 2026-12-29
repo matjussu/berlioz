@@ -225,9 +225,11 @@ export class Agents {
         this.noter(`${a.fiche.nom}: resumed${a.coupe ? ", its turn had been cut short" : ""}`);
         await Promise.race([this.#attendrePret(a, 5000).catch(() => {}), a.terminal.fin]);
         if (a.coupe) this.#reprendreTour(a);
+        else this.#noterCoupure(a);
       } catch (e) {
         this.noter(`${a.fiche.nom}: could not be resumed (${e.message})`);
         a.coupe = false;
+        this.#noterCoupure(a);
         this.#constater(a, {}, { cause: "pas-repris", ...a.arret, erreur: e.message });
       }
     }
@@ -331,10 +333,17 @@ export class Agents {
     if (p?.tour && !a.coupe) this.noter(`${a.fiche.nom}: cut short again right after it resumed, not restarted`);
   }
 
+  // Une seule fois par coupure, quand on sait si l'agent a ete relance. Si le service meurt avant, le tour est
+  // toujours du dans `programme.json` : c'est le retour suivant qui la note.
+  #noterCoupure(a, reprise = null) {
+    if (a.arret.en_tour) this.regles?.noterCoupure(a.fiche, { heure: a.arret.quand, reprise });
+  }
+
   async #reprendreTour(a) {
     // Si quelqu'un lui a ecrit entre-temps, c'est lui qui dit la suite.
     const remise = await this.regles?.direCoupure(a.fiche, () => a.coupe);
     if (remise) a.relance = heure();
+    this.#noterCoupure(a, remise ? a.relance : null);
     // Remise, l'agent travaille : son signal va le dire. Sinon, l'etat vrai se montre.
     if (remise && a.coupe) a.vie = { ...a.vie, etat: "travaille" };
     a.coupe = false;

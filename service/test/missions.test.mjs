@@ -249,7 +249,15 @@ test("service coupe pendant un tour : l'agent est prevenu une fois, les autres n
     await new Promise((r) => setTimeout(r, 600));
     return { n, tapes: n.h.lances.map((t) => t.tape) };
   };
+  const coupures = (a) => m.regles.lireFiche(a.nom).faits.coupures;
   const un = await revenir();
+  // Berlioz le note lui-meme. Le service n'a pas eu le temps de noter son arret : l'heure reste inconnue.
+  for (const a of [travaille, permission]) {
+    assert.equal(coupures(a).length, 1);
+    assert.equal(coupures(a)[0].heure, null);
+    assert.ok(Date.now() - Date.parse(coupures(a)[0].reprise) < 5000);
+  }
+  assert.deepEqual([coupures(libre), coupures(question)], [[], []]);
   assert.match(un.tapes[0], /^\[Berlioz\] Le service a redémarré pendant ton tour\. Reprends où tu en étais\..*vérifie.*journal/);
   assert.equal(un.tapes[0].match(/\[Berlioz\]/g).length, 1);
   assert.deepEqual([un.tapes[1], un.tapes[2]], ["", ""]);
@@ -263,13 +271,35 @@ test("service coupe pendant un tour : l'agent est prevenu une fois, les autres n
   assert.equal(lireJson(programme).tour, true);
   const deux = await revenir();
   assert.equal(deux.tapes[0], "");
+  assert.deepEqual([coupures(travaille).length, coupures(travaille)[1]], [2, { heure: null, reprise: null }]);
   deux.n.dire("message", { auteur: "utilisateur" }, deux.n.h.lances[0]);
   ecrireJson(programme, { ...lireJson(programme), relance: "2026-01-01T00:00:00+01:00" });
   // L'utilisateur lui a ecrit le premier : c'est lui qui dit la suite.
   const trois = await revenir((n) => n.dire("message", { auteur: "utilisateur" }, n.h.lances[0]));
   assert.equal(trois.tapes[0], "");
+  assert.deepEqual([coupures(travaille).length, coupures(travaille)[2]], [3, { heure: null, reprise: null }]);
   ecrireJson(programme, { ...lireJson(programme), tour: true, relance: "2026-01-01T00:00:00+01:00" });
   assert.match((await revenir()).tapes[0], /Reprends/);
+});
+
+test("coupure : l'heure de l'arret quand le service l'a notee, meme si l'agent ne revient pas", async () => {
+  const m = monterRegles();
+  const a = m.ouvrir({ type: "travail" });
+  // Une mission d'avant ce fait n'en a pas la liste.
+  const faits = path.join(a.etat().mission, "faits.json");
+  const { coupures: _, ...ancien } = lireJson(faits);
+  ecrireJson(faits, ancien);
+  assert.deepEqual(m.regles.lireFiche(a.nom).faits.coupures, []);
+  a.dire("message", { auteur: "utilisateur", debut: "x" });
+  await m.agents.arreter();
+  const { arret } = lireJson(m.l.agent(a.nom).programme);
+  assert.ok(arret);
+  const fiche = m.l.agent(a.nom).fiche;
+  ecrireJson(fiche, { ...lireJson(fiche), dossier: path.join(m.l.dossier, "parti") });
+  const n = monterRegles({ l: m.l });
+  await n.agents.reprendreTous();
+  assert.equal(n.agents.fiche(a.nom).etat, "interrompu");
+  assert.deepEqual(n.regles.lireFiche(a.nom).faits.coupures, [{ heure: arret, reprise: null }]);
 });
 
 test("agent coupe : jamais libre avant sa relance, et rien ne lui est remis avant elle", async () => {

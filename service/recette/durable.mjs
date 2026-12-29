@@ -128,8 +128,11 @@ async function jouer() {
   verifier(await attendre(() => deBerlioz(T) && signaux(T).at(-1).signal === "fin-de-tour", 90_000), "le troisième, coupé en plein travail, est prévenu et finit son tour", signaux(T).at(-1).reponse?.slice(0, 200));
   console.log(`     ses commandes après la coupure : ${signaux(T).slice(signaux(T).findLastIndex((y) => y.signal === "allume")).filter((y) => y.signal === "outil").map((y) => y.sens ?? y.outil).join(" ; ")}`);
   console.log(`     trace.txt : ${fs.readFileSync(path.join(travail, "trace.txt"), "utf8").trim().split("\n").join(", ")}`);
-  const lu = (await f.demander("mission.lire", { agent: T })).sections.journal;
-  verifier(/coup|redémarr|interromp|arrêt/i.test(JSON.stringify(lu)), "la coupure est au journal de sa mission", JSON.stringify(lu).slice(0, 300));
+  const lu = await f.demander("mission.lire", { agent: T });
+  // Tue sans prevenir, le service n'a pas pu noter l'heure de l'arret.
+  verifier(lu.faits.coupures.length === 1 && lu.faits.coupures[0].heure === null && Date.parse(lu.faits.coupures[0].reprise) > t, "la coupure est aux faits de sa mission", JSON.stringify(lu.faits.coupures));
+  console.log(`     ce que l'agent en dit au journal : ${JSON.stringify(lu.sections.journal).slice(0, 300)}`);
+  verifier(!(await f.demander("mission.lire", { agent: R })).faits.coupures.length, "aucune aux faits de l'agent au repos");
   if (P) verifier(await attendre(() => deBerlioz(P) && signaux(P).findLastIndex((y) => y.signal === "demande") > signaux(P).findLastIndex((y) => y.signal === "message"), 60_000), "le quatrième, prévenu, redemande sa permission", signaux(P).findLast((y) => y.signal === "demande").question);
   const comptes = noms.map(deBerlioz);
   verifier(comptes.join() === (MAC ? "0,1" : "0,0,1,1"), "les coupés prévenus une seule fois, les autres jamais", comptes.join(", "));

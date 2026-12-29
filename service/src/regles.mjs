@@ -47,7 +47,7 @@ export class Regles {
     fs.writeFileSync(path.join(dossier, "mission.md"), GABARIT, { flag: "wx" });
     ecrireJson(path.join(dossier, "faits.json"), {
       titre: null, projet: fiche.projet, agent: fiche.nom, ouverte: fiche.cree, ouverte_par: "utilisateur",
-      dossier: fiche.dossier, etat: "ouverte", equipiers: [], close: null,
+      dossier: fiche.dossier, etat: "ouverte", equipiers: [], coupures: [], close: null,
     });
     this.#annoncerProjets(fiche);
     return dossier;
@@ -80,7 +80,10 @@ export class Regles {
     return manque ? rappelCompteRendu(manque, ...suite) : demandeCompteRendu(...suite);
   }
 
-  faits(fiche) { return fiche.mission ? lireJson(path.join(fiche.mission, "faits.json")) : null; }
+  faits(fiche) {
+    const faits = fiche.mission ? lireJson(path.join(fiche.mission, "faits.json")) : null;
+    return faits && { coupures: [], ...faits };
+  }
 
   #changerFaits(fiche, changement) {
     const faits = this.faits(fiche);
@@ -282,6 +285,15 @@ export class Regles {
     return this.#remettre(fiche.nom, "[Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. " +
       "Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer." +
       (fiche.mission ? " Note cette coupure en une ligne au journal de ta fiche." : ""), { si, devant: true });
+  }
+
+  // Berlioz le sait de lui-meme : ce fait ne depend pas de ce que l'agent note, ou oublie, dans sa fiche.
+  noterCoupure(fiche, coupure) {
+    try {
+      this.#changerFaits(fiche, ({ coupures }) => ({ coupures: [...coupures, coupure] }));
+    } catch (e) {
+      this.noter(`${fiche.nom}: could not record the cut in its mission (${e.message})`);
+    }
   }
 
   // Le programme d'un agent a disparu.
