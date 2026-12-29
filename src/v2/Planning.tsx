@@ -22,7 +22,7 @@ function Colonne({ titre, cle, taches, onOuvrir }: { titre: string; cle: string;
       ))}
       {taches.length > MONTREES && (
         <button type="button" onClick={onOuvrir} className="v2-lien">
-          {taches.length - MONTREES} de plus
+          {taches.length - MONTREES} more
         </button>
       )}
     </div>
@@ -39,17 +39,17 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
   const lignes = lignesPlanning(agents, missions);
   return (
     <main data-surface="planning" className="v2-planning">
-      <h1 className="sr-only">Planning</h1>
+      <h1 className="sr-only">Schedule</h1>
       {lignes.length === 0 ? (
-        <p className="v2-vide">{enLecture(agents, missions) ? "Lecture en cours…" : "Aucune mission ouverte. Ouvre un agent depuis l'accueil et donne-lui un travail : ses tâches se rangeront ici."}</p>
+        <p className="v2-vide">{enLecture(agents, missions) ? "Reading…" : "No open mission. Launch an agent from the home page and give it some work: its tasks will show up here."}</p>
       ) : (
-        <div role="table" aria-label="Planning" className="v2-planning-table">
+        <div role="table" aria-label="Schedule" className="v2-planning-table">
           <div role="row" className="v2-planning-tete">
             <span role="columnheader" aria-label="Agent" />
-            <span role="columnheader">À faire</span>
-            <span role="columnheader">En cours</span>
-            <span role="columnheader">T'attend</span>
-            <span role="columnheader">Fait</span>
+            <span role="columnheader">To do</span>
+            <span role="columnheader">In progress</span>
+            <span role="columnheader">Waiting for you</span>
+            <span role="columnheader">Done</span>
           </div>
           {lignes.map(({ agent, illisible, perimee, aFaire, enCours, attend, faites }) => (
             <div key={agent.nom} role="row" data-planning={agent.nom} className="v2-planning-ligne">
@@ -64,20 +64,20 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
                 </button>
               </div>
               {illisible ? (
-                <div role="cell" data-colonne="a-faire" data-titre="À faire">
-                  <span className="v2-refus">Fiche illisible</span>
+                <div role="cell" data-colonne="a-faire" data-titre="To do">
+                  <span className="v2-refus">Unreadable file</span>
                 </div>
               ) : aFaire.length + enCours.length + attend.length + faites === 0 ? (
-                <div role="cell" data-colonne="a-faire" data-titre="À faire">
-                  <span className="v2-rien">Pas encore de tâche</span>
+                <div role="cell" data-colonne="a-faire" data-titre="To do">
+                  <span className="v2-rien">No tasks yet</span>
                 </div>
               ) : (
-                <Colonne titre="À faire" cle="a-faire" taches={aFaire} onOuvrir={() => onMission(agent.nom)} />
+                <Colonne titre="To do" cle="a-faire" taches={aFaire} onOuvrir={() => onMission(agent.nom)} />
               )}
-              <Colonne titre="En cours" cle="en-cours" taches={enCours} onOuvrir={() => onMission(agent.nom)} />
-              <Colonne titre="T'attend" cle="t-attend" taches={attend} onOuvrir={() => onMission(agent.nom)} />
-              <div role="cell" data-colonne="fait" data-titre="Fait" data-vide={faites ? undefined : ""}>
-                {faites > 0 && <span className="v2-rien">{faites > 1 ? `${faites} faites` : "1 faite"}</span>}
+              <Colonne titre="In progress" cle="en-cours" taches={enCours} onOuvrir={() => onMission(agent.nom)} />
+              <Colonne titre="Waiting for you" cle="t-attend" taches={attend} onOuvrir={() => onMission(agent.nom)} />
+              <div role="cell" data-colonne="fait" data-titre="Done" data-vide={faites ? undefined : ""}>
+                {faites > 0 && <span className="v2-rien">{`${faites} done`}</span>}
               </div>
             </div>
           ))}

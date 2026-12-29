@@ -31,14 +31,14 @@ export const jouer = (geste, ...arguments_) => async (page) => {
 
 /** L'écran a lu, puis `methode` se met à échouer et un événement le fait relire. */
 export const nePlusRelire = (methode, evenement, params = {}) => async (page) => {
-  await page.evaluate((m) => (window.berliozDepart.refus = { [m]: "lecture impossible" }), methode);
+  await page.evaluate((m) => (window.berliozDepart.refus = { [m]: "Berlioz can't read this right now. Try again in a few minutes." }), methode);
   await jouer("annoncer", evenement, params)(page);
-  await page.getByText(/Ne se relit plus/).first().waitFor({ state: "attached" });
+  await page.getByText(/No longer updating/).first().waitFor({ state: "attached" });
 };
 
 /** Donne à `faire` la fonction qui prend une image, et range tout après. */
 export async function atelier(faire) {
-  const vite = await createServer({ root: racine, configFile: path.join(racine, "vite.config.ts"), server: { port: 1431, strictPort: false }, logLevel: "error" });
+  const vite = await createServer({ root: racine, configFile: path.join(racine, "vite.config.ts"), server: { port: 1431, strictPort: false, watch: null }, logLevel: "error" });
   await vite.listen();
   const base = `http://localhost:${vite.httpServer.address().port}/v2.html?exemple`;
   const { page: premiere, close } = await launchPage({ device: "desktop" });
@@ -52,7 +52,7 @@ export async function atelier(faire) {
       deviceScaleFactor: 2,
       colorScheme: sombre ? "dark" : "light",
       reducedMotion: anime ? "no-preference" : "reduce",
-      locale: "fr-FR",
+      locale: "en-GB",
       timezoneId: "Europe/Paris",
     });
     try {

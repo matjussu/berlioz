@@ -59,8 +59,8 @@ test("les équipiers d'un agent, sans les éteints ni ceux d'un autre", () => {
   assert.deepEqual(noms(equipiersDe(l, "a")), ["a.r-1"]);
 });
 
-test("le modèle se dit en français, rien quand il n'est pas mesuré", () => {
-  assert.equal(libelleModele({ contexte_pct: 1, modele: "Opus 5.6", effort: "high" }), "Opus 5.6 · haut");
+test("le modèle et son effort se lisent, rien quand il n'est pas mesuré", () => {
+  assert.equal(libelleModele({ contexte_pct: 1, modele: "Opus 5.6", effort: "high" }), "Opus 5.6 · high");
   assert.equal(libelleModele({ contexte_pct: 1, modele: "Haiku 5.5", effort: null }), "Haiku 5.5");
   assert.equal(libelleModele(null), null);
 });

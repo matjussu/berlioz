@@ -30,16 +30,16 @@ export function CreerPrincipal({ service, principal, onCreer, onAnnuler }: {
   return (
     <form onSubmit={(e) => void creer(e)} data-creer-principal="" className="v2-champs">
       <label className="v2-reglage" data-champ="nom">
-        <span className="v2-etiquette">Nom</span>
+        <span className="v2-etiquette">Name</span>
         <input autoFocus={!!onAnnuler} value={nom} onChange={(e) => setNom(e.target.value)} spellCheck={false} placeholder="principal" className="rk-champ" />
       </label>
-      <ChampDossier service={service} libelle="Dossier" valeur={dossier} onValeur={setDossier} exemple="Le dossier de Berlioz">
+      <ChampDossier service={service} libelle="Folder" valeur={dossier} onValeur={setDossier} exemple="The Berlioz folder">
         <button type="submit" disabled={enCours} className="rk-btn-2 v2-btn-plein">
-          {enCours ? "Création…" : "Créer l'agent principal"}
+          {enCours ? "Creating…" : "Create the main agent"}
         </button>
         {onAnnuler && (
           <button type="button" onClick={onAnnuler} className="rk-btn-2">
-            Annuler
+            Cancel
           </button>
         )}
       </ChampDossier>

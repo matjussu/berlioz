@@ -15,11 +15,11 @@ export function ListeCourrier({ lignes }: { lignes: LigneCourrier[] }) {
           <span className="v2-quand">{moment(l.heure, t)}</span>
           <span className="min-w-0">
             <span className="v2-courrier-tete">
-              {nomCourrier(l.de)} <span aria-hidden>→</span><span className="sr-only">vers</span> {nomCourrier(l.vers)}
+              {nomCourrier(l.de)} <span aria-hidden>→</span><span className="sr-only">to</span> {nomCourrier(l.vers)}
               {l.refuse ? (
-                <span className="v2-refuse">Refusé par Berlioz</span>
+                <span className="v2-refuse">Refused by Berlioz</span>
               ) : (
-                !l.remis && <span className="v2-pas-parti">Pas arrivé</span>
+                !l.remis && <span className="v2-pas-parti">Not delivered</span>
               )}
             </span>
             <span className="v2-courrier-texte">{l.debut}</span>
@@ -48,9 +48,9 @@ export function Courrier({ agent, lignes: toutes, avec, onTous }: {
   }, [n]);
   const filtre = avec && (
     <p className="v2-filtre">
-      <span>Entre {agent} et {avec}</span>
+      <span>Between {agent} and {avec}</span>
       <button type="button" onClick={onTous} className="v2-lien">
-        tout le courrier
+        all messages
       </button>
     </p>
   );
@@ -59,7 +59,7 @@ export function Courrier({ agent, lignes: toutes, avec, onTous }: {
       <>
         {filtre}
         <div className="v2-bientot">
-          {lignes ? "Aucun message pour l'instant." : "Le courrier n'est pas disponible."}
+          {lignes ? "No messages yet." : "Messages aren't available."}
         </div>
       </>
     );
@@ -70,7 +70,7 @@ export function Courrier({ agent, lignes: toutes, avec, onTous }: {
     <div
       ref={ref}
       role="region"
-      aria-label="Courrier"
+      aria-label="Messages"
       tabIndex={0}
       className="v2-panneau v2-courrier"
       onScroll={(e) => {

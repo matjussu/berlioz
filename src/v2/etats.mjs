@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { francais } from "./francais.mjs";
 import { atelier, dossierNeuf } from "./photo.mjs";
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { sortie: { type: "string" }, seul: { type: "string" } } });
@@ -50,6 +51,12 @@ await atelier(async (photographier) => {
             const { height } = page.viewportSize();
             const { y } = await la.boundingBox();
             if (!v && y >= height) throw new Error(`${voir} est hors du cadre (à ${Math.round(y)} px)`);
+            // Falsification : un seul mot français, dans une infobulle, et chaque image est refusée.
+            if (process.env.BERLIOZ_SABOTAGE === "francais") await page.evaluate(() => (document.querySelector("main").title = "Fermer"));
+            // Tout ce qui se lit ou s'entend est en anglais (textes.test.mjs ne voit que le code).
+            const lus = await page.evaluate(() => [...document.body.innerText.split("\n"), ...[...document.querySelectorAll("*")].flatMap((e) => ["aria-label", "title", "placeholder", "alt"].map((a) => e.getAttribute(a) ?? ""))]);
+            const restes = [...new Set(lus.filter(francais))];
+            if (restes.length) throw new Error(`en français : ${restes.join(" | ")}`);
           },
         });
         const empreinte = createHash("sha256").update(vue).digest("hex");

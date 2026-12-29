@@ -34,13 +34,13 @@ function Parcours({ service, depart, onChoisir }: { service: Prise; depart: stri
           <span title={valeur.chemin}>{court(valeur.chemin)}</span>
           {valeur.parent && (
             <button type="button" data-action="dossier-parent" onClick={() => aller(valeur.parent!)} className="v2-lien">
-              dossier parent
+              parent folder
             </button>
           )}
         </header>
       )}
       {erreur && <p role="alert" className="v2-refus">{erreur}</p>}
-      {valeur?.dossiers.length === 0 && <p className="v2-rien">Aucun sous-dossier.</p>}
+      {valeur?.dossiers.length === 0 && <p className="v2-rien">No folders inside.</p>}
       <ul>
         {valeur?.dossiers.map((nom) => (
           <li key={nom}>
@@ -73,7 +73,7 @@ export function ChampDossier({ service, libelle, valeur, onValeur, exemple, auto
         <input autoFocus={autoFocus} value={valeur} onChange={(e) => onValeur(e.target.value)} spellCheck={false} placeholder={exemple} className="rk-champ" />
       </label>
       <button ref={bouton} type="button" data-action="parcourir" aria-expanded={ouvert} onClick={() => setOuvert((v) => !v)} className="rk-btn-2">
-        Parcourir
+        Browse
       </button>
       {children}
       {ouvert && (

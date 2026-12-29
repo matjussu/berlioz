@@ -27,17 +27,17 @@ test("l'agent d'une mission se reconnaît à son dossier, pas à son nom", () =>
 
 test("durée d'une mission", () => {
   const de = (min) => dureeMission("2026-12-01T00:00:00Z", new Date(Date.parse("2026-12-01T00:00:00Z") + min * 60_000).toISOString());
-  assert.deepEqual([0, 12, 185, 1440, 5 * 1440, 21 * 1440].map(de), ["moins d'une minute", "12 min", "3 h", "1 jour", "5 jours", "3 semaines"]);
+  assert.deepEqual([0, 12, 185, 1440, 5 * 1440, 21 * 1440].map(de), ["less than a minute", "12 min", "3 h", "1 day", "5 days", "3 weeks"]);
   assert.equal(dureeMission("2026-12-02T00:00:00Z", "2026-12-01T00:00:00Z"), "");
 });
 
 test("l'heure aujourd'hui, la date les autres jours", () => {
   const t = new Date(2026, 11, 29, 15, 0).getTime();
-  assert.equal(jour(new Date(2026, 11, 29, 9, 5).toISOString(), t), "09h05");
-  assert.equal(jour(new Date(2026, 11, 28, 9, 5).toISOString(), t), "28/12");
+  assert.equal(jour(new Date(2026, 11, 29, 9, 5).toISOString(), t), "09:05");
+  assert.equal(jour(new Date(2026, 11, 28, 9, 5).toISOString(), t), "28 Dec");
 });
 
 test("la date d'une décision, ou rien", () => {
-  assert.equal(jourEcrit("2026-12-28"), "28/12");
+  assert.equal(jourEcrit("2026-12-28"), "28 Dec");
   assert.equal(jourEcrit(null), "");
 });

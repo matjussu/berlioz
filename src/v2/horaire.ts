@@ -1,40 +1,35 @@
 // Ce que la fenêtre dit d'une automatisation (contrat, section 10). Fonctions pures.
 
+import { heureDe, jourNomme } from "./dates.ts";
 import type { Cible, Horaire, Passage } from "./types.ts";
 
 export const JOURS = [
-  { id: "lun", nom: "lundi" },
-  { id: "mar", nom: "mardi" },
-  { id: "mer", nom: "mercredi" },
-  { id: "jeu", nom: "jeudi" },
-  { id: "ven", nom: "vendredi" },
-  { id: "sam", nom: "samedi" },
-  { id: "dim", nom: "dimanche" },
+  { id: "lun", nom: "Monday" },
+  { id: "mar", nom: "Tuesday" },
+  { id: "mer", nom: "Wednesday" },
+  { id: "jeu", nom: "Thursday" },
+  { id: "ven", nom: "Friday" },
+  { id: "sam", nom: "Saturday" },
+  { id: "dim", nom: "Sunday" },
 ];
 export const MINUTES_MIN = 15;
 
-/** « 08:30 » se lit « 8h30 », « 09:00 » se lit « 9h ». */
-const heureDite = (h: string) => {
-  const [hh, mm] = h.split(":");
-  return `${Number(hh)}h${mm === "00" ? "" : mm}`;
-};
-
 export function quand(h: Horaire): string {
   if (h.type === "interval") {
-    if (h.minutes % 60) return `Toutes les ${h.minutes} minutes`;
-    return h.minutes === 60 ? "Toutes les heures" : `Toutes les ${h.minutes / 60} heures`;
+    if (h.minutes % 60) return `Every ${h.minutes} minutes`;
+    return h.minutes === 60 ? "Every hour" : `Every ${h.minutes / 60} hours`;
   }
-  const a = `à ${heureDite(h.heure)}`;
-  if (h.type === "daily" || h.jours.length === 7) return `Tous les jours ${a}`;
+  const a = `at ${h.heure}`;
+  if (h.type === "daily" || h.jours.length === 7) return `Every day ${a}`;
   const choisis = JOURS.filter((j) => h.jours.includes(j.id));
-  if (choisis.map((j) => j.id).join() === "lun,mar,mer,jeu,ven") return `Du lundi au vendredi ${a}`;
+  if (choisis.map((j) => j.id).join() === "lun,mar,mer,jeu,ven") return `Monday to Friday ${a}`;
   const noms = choisis.map((j) => j.nom);
-  const dits = noms.length > 1 ? `${noms.slice(0, -1).join(", ")} et ${noms[noms.length - 1]}` : noms[0];
-  return `Chaque ${dits} ${a}`;
+  const dits = noms.length > 1 ? `${noms.slice(0, -1).join(", ")} and ${noms[noms.length - 1]}` : noms[0];
+  return `Every ${dits} ${a}`;
 }
 
 export const aQui = (c: Cible): string =>
-  "agent" in c ? c.agent : c.nouvel_agent.projet ? `un agent neuf sur ${c.nouvel_agent.projet}` : "un agent neuf, sans projet";
+  "agent" in c ? c.agent : c.nouvel_agent.projet ? `a new agent on ${c.nouvel_agent.projet}` : "a new agent, without a project";
 
 /** Les champs du formulaire : tous présents, pour changer d'avis sans rien perdre. */
 export type Champs = { type: Horaire["type"] | null; minutes: string; heure: string; jours: string[]; agent: string | null; projet: string; texte: string };
@@ -55,12 +50,12 @@ export function enChamps(horaire: Horaire | null, cible: Cible | null, texte: st
 /** Les champs relus, ou la première chose qui manque. */
 export function lireChamps(c: Champs): { horaire: Horaire; cible: Cible; texte: string } | { manque: string } {
   const minutes = Number(c.minutes);
-  if (c.type === null) return { manque: "Choisis quand l'envoyer." };
-  if (c.type === "interval" && (!Number.isInteger(minutes) || minutes < MINUTES_MIN)) return { manque: `Au moins ${MINUTES_MIN} minutes entre deux passages.` };
-  if (c.type !== "interval" && !c.heure) return { manque: "Il manque l'heure." };
-  if (c.type === "weekly" && c.jours.length === 0) return { manque: "Choisis au moins un jour." };
-  if (c.agent === null) return { manque: "Choisis à qui l'envoyer." };
-  if (!c.texte.trim()) return { manque: "Il manque le texte à envoyer." };
+  if (c.type === null) return { manque: "Choose when to send it." };
+  if (c.type === "interval" && (!Number.isInteger(minutes) || minutes < MINUTES_MIN)) return { manque: `Leave at least ${MINUTES_MIN} minutes between two runs.` };
+  if (c.type !== "interval" && !c.heure) return { manque: "Choose a time." };
+  if (c.type === "weekly" && c.jours.length === 0) return { manque: "Choose at least one day." };
+  if (c.agent === null) return { manque: "Choose who gets it." };
+  if (!c.texte.trim()) return { manque: "Write the text to send." };
   return {
     horaire:
       c.type === "interval" ? { type: "interval", minutes }
@@ -72,29 +67,25 @@ export function lireChamps(c: Champs): { horaire: Horaire; cible: Cible; texte: 
 }
 
 /** Une fois corrigée, l'automatisation ne dit plus ce que disait la phrase : on la réécrit. */
-export const phraseDe = (a: { horaire: Horaire; cible: Cible; texte: string }) => `${quand(a.horaire)}, à ${aQui(a.cible)} : ${a.texte}`;
+export const phraseDe = (a: { horaire: Horaire; cible: Cible; texte: string }) => `${quand(a.horaire)}, to ${aQui(a.cible)}: ${a.texte}`;
 
-/** « aujourd'hui à 8h30 », « demain à 8h30 », « mercredi 31/12 à 8h30 ». */
+/** « today at 08:30 », « tomorrow at 08:30 », « Wed 31 Dec at 08:30 ». */
 export function rendezVous(iso: string, maintenant: number): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const minuit = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const ecart = Math.round((minuit(d) - minuit(new Date(maintenant))) / 86_400_000);
-  const deux = (n: number) => String(n).padStart(2, "0");
-  const a = `à ${heureDite(`${d.getHours()}:${deux(d.getMinutes())}`)}`;
-  if (ecart === 0) return `aujourd'hui ${a}`;
-  if (ecart === 1) return `demain ${a}`;
-  if (ecart === -1) return `hier ${a}`;
-  return `${JOURS[(d.getDay() + 6) % 7].nom} ${deux(d.getDate())}/${deux(d.getMonth() + 1)} ${a}`;
+  const a = `at ${heureDe(d)}`;
+  if (ecart === 0) return `today ${a}`;
+  if (ecart === 1) return `tomorrow ${a}`;
+  if (ecart === -1) return `yesterday ${a}`;
+  return `${jourNomme(d)} ${a}`;
 }
 
 /** Le dernier passage en mots. Un texte remis n'est pas un travail fait : on ne dit pas « réussi ». */
 export function dernierPassage(p: Passage | undefined, maintenant: number): string {
-  if (!p) return "pas encore passé";
-  if (p.reussi === null) return "en cours";
-  const fait = p.reussi ? `texte remis${p.agent ? ` à ${p.agent}` : ""}` : "abandonné";
-  return `${fait}, ${rendezVous(p.heure, maintenant)}${p.prevu ? "" : ", lancé à la main"}`;
+  if (!p) return "not run yet";
+  if (p.reussi === null) return "running";
+  const fait = p.reussi ? `text delivered${p.agent ? ` to ${p.agent}` : ""}` : "failed";
+  return `${fait}, ${rendezVous(p.heure, maintenant)}${p.prevu ? "" : ", started by hand"}`;
 }
-
-/** Un guillemet ne passe pas seul à la ligne. */
-export const soude = (texte: string): string => texte.replace(/« /g, "«\u00a0").replace(/ »/g, "\u00a0»");

@@ -50,14 +50,14 @@ test("deux demandes croisées reçoivent chacune leur réponse", async () => {
 test("un refus rejette avec le message du service", async () => {
   const { client, prises } = await branche();
   const r = client.demander("agent.ouvrir");
-  prises[0].onmessage({ data: JSON.stringify({ id: prises[0].envoyes[0].id, ok: false, error: "projet inconnu" }) });
-  await assert.rejects(r, /projet inconnu/);
+  prises[0].onmessage({ data: JSON.stringify({ id: prises[0].envoyes[0].id, ok: false, error: "Berlioz has no project called x." }) });
+  await assert.rejects(r, { message: "Berlioz has no project called x." });
   client.arreter();
 });
 
 test("sans réponse, la demande finit par échouer", async () => {
   const { client } = await branche({ delaiReponse: 5 });
-  await assert.rejects(client.demander("service.etat"), /pas de réponse/);
+  await assert.rejects(client.demander("service.etat"), /too long to answer/);
   client.arreter();
 });
 
@@ -77,8 +77,8 @@ test("une coupure rejette les demandes en attente, puis se rebranche en relisant
   client.suivreLiaison((l) => etats.push(l));
   const r = client.demander("agents.lister");
   prises[0].onclose();
-  await assert.rejects(r, /coupée/);
-  await assert.rejects(client.demander("agents.lister"), /injoignable/);
+  await assert.rejects(r, /was lost/);
+  await assert.rejects(client.demander("agents.lister"), /isn.t answering/);
   await tic(30);
   assert.equal(prises.length, 2);
   assert.equal(prises[1].adresse, "ws://essai/1");

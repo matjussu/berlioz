@@ -11,7 +11,7 @@ test("rien n'est annoncé au premier regard, ni pour un agent qui n'a pas chang�
 });
 
 test("une question neuve et un arrêt sont annoncés, une fois", () => {
-  assert.deepEqual(nouvelles([a("travaille")], [a("t-attend", "On y va ?")]), ["boutique-1 t'attend : On y va ?"]);
-  assert.deepEqual(nouvelles([a("t-attend", "On y va ?")], [a("t-attend", "Sûr ?")]), ["boutique-1 t'attend : Sûr ?"]);
-  assert.deepEqual(nouvelles([a("travaille")], [a("interrompu")]), ["boutique-1 s'est arrêté sans prévenir."]);
+  assert.deepEqual(nouvelles([a("travaille")], [a("t-attend", "On y va ?")]), ["boutique-1 is waiting for you. On y va ?"]);
+  assert.deepEqual(nouvelles([a("t-attend", "On y va ?")], [a("t-attend", "Sûr ?")]), ["boutique-1 is waiting for you. Sûr ?"]);
+  assert.deepEqual(nouvelles([a("travaille")], [a("interrompu")]), ["boutique-1 stopped without warning."]);
 });

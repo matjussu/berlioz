@@ -85,7 +85,7 @@ export function Dock({
   return (
     <aside
       ref={refDock}
-      aria-label="Fiches d'agent"
+      aria-label="Agent panels"
       data-ouvert={entre ? "" : undefined}
       data-glisse={enGlisse ? "" : undefined}
       className="rk-dock v2-dock"
@@ -94,7 +94,7 @@ export function Dock({
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Largeur de la fiche"
+        aria-label="Panel width"
         aria-valuemin={LARGEUR_MIN}
         aria-valuemax={L.maxLue}
         aria-valuenow={L.lue}
@@ -108,7 +108,7 @@ export function Dock({
       />
       {fiches.map((a) =>
         a === lue ? (
-          <section key={a.nom} data-fiche={a.nom} aria-label={`Fiche de ${a.nom}`} className="rk-fiche" style={{ width: L.lue }}>
+          <section key={a.nom} data-fiche={a.nom} aria-label={`Panel of ${a.nom}`} className="rk-fiche" style={{ width: L.lue }}>
             <div className="rk-fiche-contenu" style={{ width: L.lue }}>
               <FicheAgent
                 agent={a}
@@ -124,7 +124,7 @@ export function Dock({
           <section key={a.nom} data-bande={a.nom} className="rk-fiche" style={{ width: L.bande }}>
             <button
               type="button"
-              title={`Déplier ${a.nom}`}
+              title={`Expand ${a.nom}`}
               onClick={() => onOuvrir(a.nom)}
               className={L.compacte ? "rk-bande rk-bande--compacte" : "rk-bande"}
             >

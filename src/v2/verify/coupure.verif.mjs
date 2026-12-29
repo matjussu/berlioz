@@ -44,14 +44,14 @@ try {
   check((await ecran.getAttribute("data-motif")) === "absent", "service arrêté : la fenêtre le dit");
   await demarrer();
   await page.locator('[data-surface="injoignable"][data-motif="refuse"]').waitFor({ timeout: 10000 });
-  check(/refuse cette fenêtre/i.test(await ecran.innerText()), "service là, mauvais jeton : elle dit qu'il la refuse");
+  check(/refuses this window/i.test(await ecran.innerText()), "service là, mauvais jeton : elle dit qu'il la refuse");
   await page.goto(adresse(""));
   await page.locator('[data-surface="injoignable"][data-motif="sans-jeton"]').waitFor();
-  check(/Il manque le jeton/i.test(await ecran.innerText()), "sans jeton : elle le dit aussi");
+  check(/token is missing/i.test(await ecran.innerText()), "sans jeton : elle le dit aussi");
 
   const { jeton } = JSON.parse(fs.readFileSync(path.join(dossier, "service.json"), "utf8"));
   await ecran.locator('input[name="jeton"]').fill(jeton);
-  await ecran.getByRole("button", { name: "Essayer" }).click();
+  await ecran.getByRole("button", { name: "Try" }).click();
   await page.locator('[data-surface="accueil"]').waitFor();
   check((await page.locator("[data-coupure]").count()) === 0, "le bon jeton collé, elle se branche");
 
@@ -69,7 +69,7 @@ try {
   repond(`echo "${harnais[0].minimum} (Claude Code)"`);
   await page.locator("[data-harnais]").waitFor({ state: "detached", timeout: 15000 });
   check(true, "mis à jour, le bandeau part seul, sans rien redémarrer");
-  const vides = { planning: /Ouvre un agent/, graphe: /Ouvre-en un/, projets: /Ajoute le dossier/ };
+  const vides = { planning: /Launch an agent/, graphe: /Launch one/, projets: /Add the folder/ };
   for (const [nom, quoi] of Object.entries(vides)) {
     await page.locator(`[data-page="${nom}"]`).click();
     const ligne = page.locator(`[data-surface="${nom}"] .v2-vide`);
@@ -84,21 +84,21 @@ try {
   await arreter();
   const bandeau = page.locator("[data-coupure]");
   await bandeau.waitFor();
-  check(/figé à \d+h\d\d/.test(await bandeau.innerText()) && (await page.locator("[data-fige]").count()) === 1, "service arrêté : une phrase, et l'écran marqué figé");
-  check((await page.locator(".v2-ajouter input").inputValue()) === "/un/dossier" && (await page.locator('[data-surface="projets"] .v2-vide').innerText()).startsWith("Aucun projet"), "ce qui était affiché reste, la saisie aussi");
+  check(/frozen at \d\d:\d\d/.test(await bandeau.innerText()) && (await page.locator("[data-fige]").count()) === 1, "service arrêté : une phrase, et l'écran marqué figé");
+  check((await page.locator(".v2-ajouter input").inputValue()) === "/un/dossier" && (await page.locator('[data-surface="projets"] .v2-vide').innerText()).startsWith("No projects"), "ce qui était affiché reste, la saisie aussi");
   await page.locator('[data-page="reglages"]').click();
   await page.locator('[data-onglet="automatisations"]').click();
-  check(/au retour du service/.test(await page.locator('[data-surface="reglages"]').innerText()), "un écran jamais lu le dit, au lieu de rester vide");
+  check(/once Berlioz is back/.test(await page.locator('[data-surface="reglages"]').innerText()), "un écran jamais lu le dit, au lieu de rester vide");
   await demarrer();
   await bandeau.waitFor({ state: "detached", timeout: 15000 });
-  await page.getByText("Aucune pour l'instant.").waitFor();
+  await page.getByText("None yet.").waitFor();
   check((await page.locator("[data-fige]").count()) === 0 && (await page.evaluate(() => window.temoin)) === 1, "il revient : la fenêtre se rebranche et lit l'écran, sans recharger");
 
   await arreter();
   fs.rmSync(path.join(dossier, "service.json"));
   await demarrer();
   await page.locator('[data-coupure="refuse"]').waitFor({ timeout: 15000 });
-  check(/rouvre Berlioz/.test(await bandeau.innerText()), "revenu avec un autre jeton : elle dit de rouvrir Berlioz");
+  check(/open Berlioz again/.test(await bandeau.innerText()), "revenu avec un autre jeton : elle dit de rouvrir Berlioz");
 } finally {
   await s.close();
   await arreter();

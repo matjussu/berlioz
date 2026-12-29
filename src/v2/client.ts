@@ -41,7 +41,7 @@ export const DELAI_LONG = 90_000;
 function messageErreur(e: unknown): string {
   if (typeof e === "string") return e;
   const m = (e as { message?: unknown } | null)?.message;
-  return typeof m === "string" ? m : "le service a refusé la demande";
+  return typeof m === "string" ? m : "Berlioz refused, without saying why. Try again.";
 }
 
 export class ClientService {
@@ -94,13 +94,13 @@ export class ClientService {
   demander<T = unknown>(method: string, params: Record<string, unknown> = {}, delai = this.options.delaiReponse ?? DELAI_REPONSE): Promise<T> {
     const prise = this.prise;
     if (!prise || this.liaison !== "branche") {
-      return Promise.reject(new Error("le service est injoignable"));
+      return Promise.reject(new Error("Berlioz isn't answering. Try again in a moment."));
     }
     const id = this.suivant++;
     return new Promise<T>((resoudre, rejeter) => {
       const minuterie = setTimeout(() => {
         this.attentes.delete(id);
-        rejeter(new Error(`${method} : pas de réponse du service`));
+        rejeter(new Error("Berlioz took too long to answer. Try again."));
       }, delai);
       this.attentes.set(id, { resoudre: resoudre as (v: unknown) => void, rejeter, minuterie });
       prise.send(JSON.stringify({ id, method, params }));
@@ -161,7 +161,7 @@ export class ClientService {
   private rejeterTout(): void {
     for (const a of this.attentes.values()) {
       clearTimeout(a.minuterie);
-      a.rejeter(new Error("la liaison avec le service est coupée"));
+      a.rejeter(new Error("The connection to Berlioz was lost. Try again once it is back."));
     }
     this.attentes.clear();
   }

@@ -50,7 +50,7 @@ async function parcourir() {
   return { vus, fautes: [...fautes] };
 }
 try {
-  for (const [ancre, attendu] of [["", 20], ["planning", 12], ["graphe", 10], ["projets", 8], ["projets/boutique", 20], ["reglages", 15], ["reglages/automatisations", 15], ["reglages/comptes", 9]]) {
+  for (const [ancre, attendu] of [["", 20], ["planning", 12], ["graphe", 10], ["projets", 8], ["projets/shop", 20], ["reglages", 15], ["reglages/automatisations", 15], ["reglages/comptes", 9]]) {
     await page.goto(`http://localhost:1421/v2.html?exemple#${ancre}`);
     await page.reload();
     await page.locator("main").waitFor();
@@ -63,10 +63,10 @@ try {
   await page.reload();
   await page.waitForSelector("[data-agent]");
   check((await annonce()) === "", "rien n'est annoncé à l'ouverture");
-  const ligne = '[data-agent="boutique-5"] button';
+  const ligne = '[data-agent="shop-5"] button';
   await focus(ligne);
   await appuyer("Enter");
-  await page.locator('[data-fiche="boutique-5"] .xterm-rows').waitFor();
+  await page.locator('[data-fiche="shop-5"] .xterm-rows').waitFor();
   await page.waitForTimeout(300);
   await verifier(".v2-terminal", "ouvrir un agent mène dans son terminal");
   await appuyer("Tab");
@@ -76,7 +76,7 @@ try {
   await appuyer("F6");
   await verifier('[role="tab"][aria-selected="true"]', "F6 en sort, sur l'onglet lu");
   await appuyer("Tab");
-  await verifier('[aria-label="détail du contexte"]', "Tab saute le terminal, vers le détail du contexte");
+  await verifier('[aria-label="context details"]', "Tab saute le terminal, vers le détail du contexte");
   await appuyer("Shift+Tab");
   await verifier('[role="tab"][aria-selected="true"]', "Maj+Tab revient à l'onglet");
   await appuyer("ArrowRight");
@@ -94,7 +94,7 @@ try {
   await focus('[data-action="terminer"]');
   await appuyer("Enter", "Escape");
   await verifier('[data-action="terminer"]', "Échap renonce à terminer la mission, le focus revient au bouton");
-  const equipiers = page.getByRole("button", { name: /^Équipiers ·/ });
+  const equipiers = page.getByRole("button", { name: /^Teammates ·/ });
   await equipiers.focus();
   await appuyer("Enter", "Tab", "Tab");
   await appuyer("Escape");
@@ -103,31 +103,31 @@ try {
   await appuyer("Enter");
   await verifier(ligne, "fermer la fiche rend le focus à la ligne qui l'a ouverte");
 
-  await focus('[data-agent="principal"] button');
+  await focus('[data-agent="main"] button');
   await appuyer("Enter");
   await page.waitForTimeout(400);
   await focus('[data-action="basculer"]');
   await appuyer("Enter", "Escape");
   await verifier('[data-action="basculer"]', "Échap renonce à éteindre l'agent principal");
-  check((await page.locator('[data-agent="principal"][data-etat="libre"]').count()) === 1, "et il reste allumé");
+  check((await page.locator('[data-agent="main"][data-etat="libre"]').count()) === 1, "et il reste allumé");
   await focus("[data-fermer]");
   await appuyer("Enter");
-  await focus('[data-agent="rapport-1"] [data-action="rallumer"]');
+  await focus('[data-agent="report-1"] [data-action="rallumer"]');
   await appuyer("Enter");
-  await page.locator('[data-agent="rapport-1"][data-etat="travaille"]').waitFor();
+  await page.locator('[data-agent="report-1"][data-etat="travaille"]').waitFor();
   await page.waitForTimeout(150);
-  await verifier('[data-agent="rapport-1"]', "rallumé, l'agent garde le focus sur sa ligne");
-  await page.getByRole("button", { name: "+ Nouvelle tâche" }).focus();
+  await verifier('[data-agent="report-1"]', "rallumé, l'agent garde le focus sur sa ligne");
+  await page.getByRole("button", { name: "+ New note" }).focus();
   await appuyer("Enter", "Escape");
   await verifier(".rk-ciel-fantome", "Échap ferme la note en cours");
-  await page.getByRole("button", { name: /^Retirer : Commander/ }).focus();
+  await page.getByRole("button", { name: /^Remove: Order/ }).focus();
   await appuyer("Enter");
   await page.waitForTimeout(150);
   await verifier(".rk-ciel-fantome", "retirer une note ne perd pas le focus");
 
   await focus('[data-page="graphe"]');
   await appuyer("Enter");
-  const carte = '[data-carte="vitrine-2"]';
+  const carte = '[data-carte="website-2"]';
   await page.locator(carte).waitFor();
   await page.waitForTimeout(400);
   await focus(carte);
@@ -137,7 +137,7 @@ try {
   check((await page.locator(carte).boundingBox()).x > x + 10 && (await tient(carte)), "une carte se déplace aux flèches");
   await focus("[data-trait]");
   await appuyer("Enter");
-  await page.getByText(/^Entre /).waitFor();
+  await page.getByText(/^Between /).waitFor();
   await verifier('[role="tab"][aria-selected="true"]', "un trait ouvre le courrier, le focus y va");
   await focus("[data-fermer]");
   await appuyer("Enter");
@@ -150,17 +150,17 @@ try {
   await appuyer("Enter");
   await focus('[data-action="parcourir"]');
   await appuyer("Enter");
-  await page.locator('[data-dossier="projets"]').waitFor();
-  await focus('[data-dossier="projets"]');
+  await page.locator('[data-dossier="projects"]').waitFor();
+  await focus('[data-dossier="projects"]');
   await appuyer("Enter");
-  await page.locator('[data-dossier="carnet"]').waitFor();
+  await page.locator('[data-dossier="notebook"]').waitFor();
   await page.waitForTimeout(150);
   await verifier("[data-parcours]", "entrer dans un dossier garde le focus dans la liste");
   await appuyer("Escape");
   await verifier('[data-action="parcourir"]', "Échap referme les dossiers, et eux seuls");
   await appuyer("Escape");
   await verifier('[data-action="ajouter-projet"]', "un second Échap renonce à l'ajout");
-  await focus('button[data-projet="boutique"]');
+  await focus('button[data-projet="shop"]');
   await appuyer("Enter");
   await page.locator('[data-document="README.md"]').waitFor();
   await page.waitForTimeout(150);
@@ -170,9 +170,9 @@ try {
   await page.locator("[data-lecture] pre").waitFor();
   await appuyer("Escape");
   await verifier('[data-document="README.md"]', "un document se ferme par Échap et rend le focus");
-  await focus('[data-mission="boutique-5"]');
+  await focus('[data-mission="shop-5"]');
   await appuyer("Enter");
-  await page.locator('[data-fiche="boutique-5"] .xterm-rows').waitFor();
+  await page.locator('[data-fiche="shop-5"] .xterm-rows').waitFor();
   await focus('[data-page="accueil"]');
   await appuyer("Enter");
   await focus("[data-fermer]");
@@ -180,38 +180,38 @@ try {
   await verifier(ligne, "ouverte depuis une page qu'on a quittée, la fiche rend le focus à la ligne de son agent");
   await focus('[data-page="projets"]');
   await appuyer("Enter");
-  await page.locator('button[data-projet="boutique"]').waitFor();
-  await focus('button[data-projet="boutique"]');
+  await page.locator('button[data-projet="shop"]').waitFor();
+  await focus('button[data-projet="shop"]');
   await appuyer("Enter");
   await page.locator('[data-action="liste-projets"]').waitFor();
   await focus('[data-action="liste-projets"]');
   await appuyer("Enter");
-  await page.locator('button[data-projet="boutique"]').waitFor();
+  await page.locator('button[data-projet="shop"]').waitFor();
   await page.waitForTimeout(150);
-  await verifier('button[data-projet="boutique"]', "revenir à la liste rend le focus au projet quitté");
+  await verifier('button[data-projet="shop"]', "revenir à la liste rend le focus au projet quitté");
 
   await page.goto("http://localhost:1421/v2.html?exemple#reglages");
   await page.reload();
   await page.locator("[data-lien]").first().waitFor();
   const nom = await page.locator("[data-lien]").first().getAttribute("data-lien");
-  await page.getByRole("button", { name: `Descendre ${nom}` }).focus();
+  await page.getByRole("button", { name: `Move down ${nom}` }).focus();
   await appuyer("Enter");
   await page.waitForTimeout(150);
   await verifier(`[data-lien="${nom}"]`, "un lien déplacé garde le focus");
   await focus('[data-onglet="automatisations"]');
   await appuyer("Enter");
-  const une = '[data-automatisation="dependances"]';
+  const une = '[data-automatisation="dependencies"]';
   await page.locator(une).waitFor();
   await focus(`${une} [data-action="supprimer"]`);
   await appuyer("Enter");
-  check((await ou()).includes("non"), "supprimer pose le focus sur « non »");
+  check((await ou())=== "BUTTON no", "supprimer pose le focus sur « non »");
   await appuyer("Escape");
   await verifier(`${une} [data-action="supprimer"]`, "Échap renonce à supprimer");
   await focus(`${une} [data-action="modifier"]`);
   await appuyer("Enter", "Escape");
   await verifier(`${une} [data-action="modifier"]`, "Échap renonce à modifier");
   await focus('[data-champ="phrase"]');
-  await page.keyboard.type("tous les jours à 18h, demande à principal le résumé");
+  await page.keyboard.type("every day at 18:00, ask main for the summary");
   await appuyer("Tab", "Enter");
   await page.locator("[data-compris]").waitFor();
   await page.waitForTimeout(150);
@@ -228,19 +228,19 @@ try {
   await page.goto("http://localhost:1421/v2.html?exemple");
   await page.reload();
   await page.waitForSelector("[data-agent]");
-  await page.evaluate(() => window.berliozExemple.poserAgent("application-1", { etat: "t-attend", question: "Je publie ?" }));
+  await page.evaluate(() => window.berliozExemple.poserAgent("app-1", { etat: "t-attend", question: "Shall I publish?" }));
   await page.waitForTimeout(150);
-  check((await annonce()) === "application-1 t'attend : Je publie ?", `un agent qui t'attend est annoncé (${await annonce()})`);
+  check((await annonce()) === "app-1 is waiting for you. Shall I publish?", `un agent qui t'attend est annoncé (${await annonce()})`);
 
   await page.goto("http://localhost:1421/v2.html?exemple=claude-ancien");
   await page.locator('[data-harnais="ancien"]').waitFor();
   check(/2\.1\.198.*2\.1\.232/.test(await annonce()), "Claude Code trop ancien est annoncé, avec les deux numéros");
 
-  // Un nom de vingt-huit caractères, dans une petite fenêtre.
+  // Un nom de vingt-sept caractères, dans une petite fenêtre.
   await page.goto("http://localhost:1421/v2.html?exemple=noms-longs");
   await page.waitForSelector("[data-agent]");
   await page.setViewportSize({ width: 1024, height: 720 });
-  for (const long of ["boutique-lyon-12", "boutique-lyon-12.relecteur-1"]) {
+  for (const long of ["shop-edinburgh-1", "shop-edinburgh-1.reviewer-1"]) {
     await page.locator(`[data-agent="${long}"] button`).first().click();
     const fiche = page.locator(`[data-fiche="${long}"]`);
     await fiche.locator(".xterm-rows").waitFor();

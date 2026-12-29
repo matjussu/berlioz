@@ -1,21 +1,26 @@
 // Ce que la fenêtre lit d'une fiche de mission (contrat, section 3). Fonctions pures.
 
+import { heureDe, jourDe, jourMois } from "./dates.ts";
 import type { EtatTache, FicheAgent, LigneCourrier, Mission, Tache } from "./types.ts";
 
 export const LIBELLE_TACHE: Record<EtatTache, string> = {
-  fait: "Faite",
-  "en-cours": "En cours",
-  "t-attend": "T'attend",
-  "a-faire": "À faire",
+  fait: "Done",
+  "en-cours": "In progress",
+  "t-attend": "Waiting for you",
+  "a-faire": "To do",
 };
 
-export const TITRES_COMPTE_RENDU = [
-  "Ce que tu voulais",
-  "Ce qui est fait",
-  "Ce qui reste",
-  "Les difficultés",
-  "Les règles à revoir",
-];
+/** Les titres que l'agent écrit dans sa fiche (contrat), et comment la fenêtre les dit. */
+const TITRES: Record<string, string> = {
+  "Ce que tu voulais": "What you wanted",
+  "Ce qui est fait": "What is done",
+  "Ce qui reste": "What is left",
+  "Les difficultés": "Difficulties",
+  "Les règles à revoir": "Rules to review",
+};
+export const TITRES_COMPTE_RENDU = Object.keys(TITRES);
+/** « Où en est-on » : du projet, réclamé avec le compte rendu. */
+export const libelleTitre = (titre: string): string => TITRES[titre] ?? (titre === "Où en est-on" ? "Where things stand" : titre);
 
 /** `perimee` : la relecture suivante a échoué, ceci est ce qu'on avait lu à l'heure `lu`. */
 export type MissionLue = Mission & { lu: string; perimee?: boolean };
@@ -50,26 +55,23 @@ export const missionsOuvertes = (agents: FicheAgent[], missions: Missions): Miss
     return mission !== undefined && mission?.faits?.etat !== "close" ? [{ agent, mission }] : [];
   });
 
-const deux = (n: number) => String(n).padStart(2, "0");
-const jourMois = (d: Date) => `${deux(d.getDate())}/${deux(d.getMonth() + 1)}`;
-
-/** « 20h02 » aujourd'hui, « 28/12 20h02 » un autre jour. */
+/** « 20:02 » aujourd'hui, « 28 Dec 20:02 » un autre jour. */
 export function moment(iso: string, maintenant: number): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const heure = `${deux(d.getHours())}h${deux(d.getMinutes())}`;
-  return d.toDateString() === new Date(maintenant).toDateString() ? heure : `${jourMois(d)} ${heure}`;
+  const heure = heureDe(d);
+  return d.toDateString() === new Date(maintenant).toDateString() ? heure : `${jourDe(d)} ${heure}`;
 }
 
-/** « lu à 14h50 », « lu le 28/12 20h02 ». */
+/** « read at 14:50 », « read on 28 Dec 20:02 ». */
 export function luA(iso: string, maintenant: number): string {
   const m = moment(iso, maintenant);
-  return m.includes(" ") ? `lu le ${m}` : `lu à ${m}`;
+  return m.includes(" ") ? `read on ${m}` : `read at ${m}`;
 }
 
 /** Une donnée gardée quand sa relecture échoue ne passe jamais pour fraîche. */
 export const neSeRelitPlus = (lu: string, maintenant: number, pourquoi?: string): string =>
-  `Ne se relit plus, ${luA(lu, maintenant)}${pourquoi ? ` : ${pourquoi}` : ""}`;
+  `No longer updating, ${luA(lu, maintenant)}${pourquoi ? `. ${pourquoi}` : ""}`;
 
 /** Une ligne de journal, « 29/12 20h00 : texte ». L'agent l'écrit à la main : si le
  *  moment ne se reconnaît pas, la ligne entière reste le texte. */
@@ -77,13 +79,15 @@ export function ligneJournal(ligne: string, maintenant: number): { quand: string
   const lu = /^\**(?:(\d{1,2}\/\d{1,2})(?:\/\d{2,4})?[ ,]+)?(\d{1,2}[h:]\d{2})\**\s*[:-]?\s*\**\s*(.+)$/.exec(ligne);
   if (!lu) return { quand: "", texte: ligne };
   const [, jour, heure, texte] = lu;
-  const h = heure.replace(":", "h");
-  return { quand: jour && jour !== jourMois(new Date(maintenant)) ? `${jour} ${h}` : h, texte };
+  const h = heure.replace("h", ":").padStart(5, "0");
+  const [j, m] = (jour ?? "").split("/").map(Number);
+  const dit = jour && jourMois(j, m);
+  return { quand: dit && dit !== jourDe(new Date(maintenant)) ? `${dit} ${h}` : h, texte };
 }
 
 /** Qui parle, tel que la fenêtre le nomme. */
 export const nomCourrier = (nom: string): string =>
-  nom === "berlioz" ? "Berlioz" : nom === "utilisateur" ? "Toi" : nom;
+  nom === "berlioz" ? "Berlioz" : nom === "utilisateur" ? "You" : nom;
 
 export const entre = (l: LigneCourrier, a: string, b: string): boolean =>
   (l.de === a && l.vers === b) || (l.de === b && l.vers === a);

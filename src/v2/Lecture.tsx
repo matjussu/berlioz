@@ -33,7 +33,7 @@ export function Lecture({ chemin, service, onFermer }: { chemin: string; service
             </p>
           </div>
           <button type="button" onClick={() => cadre.current?.close()} className="rk-btn-2">
-            Fermer
+            Close
           </button>
         </header>
         {erreur ? <p role="alert" className="v2-vide">{erreur}</p> : f && "base64" in f ? (
@@ -43,7 +43,7 @@ export function Lecture({ chemin, service, onFermer }: { chemin: string; service
         ) : (
           <pre tabIndex={0}>{f?.texte}</pre>
         )}
-        {f && "tronque" in f && f.tronque && <p className="v2-lecture-fin">Le fichier est trop long : seul son début est montré.</p>}
+        {f && "tronque" in f && f.tronque && <p className="v2-lecture-fin">This file is too long. Only its beginning is shown.</p>}
       </div>
     </dialog>
   );

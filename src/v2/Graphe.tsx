@@ -170,8 +170,8 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
       onPointerUp={lacher}
       onPointerCancel={annuler}
     >
-      <h1 className="sr-only">Graphe</h1>
-      {positions.size === 0 && <p className="v2-vide">Aucun agent allumé. Ouvre-en un depuis l'accueil : sa carte apparaîtra ici.</p>}
+      <h1 className="sr-only">Graph</h1>
+      {positions.size === 0 && <p className="v2-vide">No agent is on. Launch one from the home page, and its card will show up here.</p>}
       <div className="v2-graphe-monde" style={{ transform: `translate(${vue.x}px, ${vue.y}px) scale(${vue.k})` }}>
         <svg className="v2-graphe-traits" width="1" height="1">
           {traits.map(({ cle, parent, enfant, points, plein }) => {
@@ -185,7 +185,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
                 data-plein={plein ? "" : undefined}
                 role="button"
                 tabIndex={0}
-                aria-label={`Courrier entre ${parent} et ${enfant}`}
+                aria-label={`Messages between ${parent} and ${enfant}`}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={ouvrir}
                 onKeyDown={(e) => {
@@ -238,7 +238,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
               <AgentAvatar slug={a.nom} taille={40} etat={cadreAvatar(a.etat)} />
               <span className="min-w-0 flex-1">
                 <span className="rk-graphe-nom"><Nom>{nomCourt(a)}</Nom></span>
-                <span className="rk-graphe-role">{a.type === "travail" ? (a.projet ?? "Sans projet") : LIBELLE_TYPE[a.type]}</span>
+                <span className="rk-graphe-role">{a.type === "travail" ? (a.projet ?? "No project") : LIBELLE_TYPE[a.type]}</span>
                 <PuceEtat etat={a.etat} />
               </span>
             </button>
@@ -253,7 +253,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
           onClick={() => setVue(null)}
           className="rk-btn-2 v2-recentrer"
         >
-          Tout voir
+          Show all
         </button>
       )}
     </main>

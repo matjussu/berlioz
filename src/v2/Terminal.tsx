@@ -86,7 +86,7 @@ export const Terminal = forwardRef<
       if (!vivant || !refBoite.current) return;
       term.open(refBoite.current);
       if (term.textarea) {
-        term.textarea.setAttribute("aria-label", `Terminal de ${nom}. F6 pour en sortir.`);
+        term.textarea.setAttribute("aria-label", `Terminal of ${nom}. F6 to leave it.`);
         // Hors du parcours de Tab, qu'il ne rendrait pas : on y entre par F6, par son onglet ou d'un clic.
         term.textarea.tabIndex = -1;
       }
@@ -211,7 +211,7 @@ export const Terminal = forwardRef<
 
   return (
     <div className="v2-terminal" data-surface="terminal">
-      {erreur && <p className="v2-terminal-erreur">Terminal indisponible : {erreur}</p>}
+      {erreur && <p className="v2-terminal-erreur">The terminal isn't available. {erreur}</p>}
       <div ref={refBoite} className="v2-terminal-boite" />
     </div>
   );

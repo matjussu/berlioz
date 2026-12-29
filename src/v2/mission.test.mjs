@@ -33,21 +33,21 @@ test("une mission reste ouverte tant qu'elle n'est pas close, même agent étein
 
 test("le journal sépare le moment du texte, sous les formes qu'un agent lui donne", () => {
   const lire = (l) => ligneJournal(l, midi);
-  assert.deepEqual(lire("29/12 09h40 : prototype montré"), { quand: "09h40", texte: "prototype montré" });
-  assert.deepEqual(lire("28/12 20h00 : décision"), { quand: "28/12 20h00", texte: "décision" });
-  assert.deepEqual(lire("**29/12 11:05** : décision"), { quand: "11h05", texte: "décision" });
+  assert.deepEqual(lire("29/12 09h40 : prototype montré"), { quand: "09:40", texte: "prototype montré" });
+  assert.deepEqual(lire("28/12 20h00 : décision"), { quand: "28 Dec 20:00", texte: "décision" });
+  assert.deepEqual(lire("**29/12 11:05** : décision"), { quand: "11:05", texte: "décision" });
   assert.deepEqual(lire("Décision sans heure"), { quand: "", texte: "Décision sans heure" });
 });
 
 test("un moment ne porte sa date que s'il n'est pas d'aujourd'hui", () => {
-  assert.equal(moment(new Date(2026, 11, 29, 8, 5).toISOString(), midi), "08h05");
-  assert.equal(moment(new Date(2026, 11, 28, 23, 59).toISOString(), midi), "28/12 23h59");
+  assert.equal(moment(new Date(2026, 11, 29, 8, 5).toISOString(), midi), "08:05");
+  assert.equal(moment(new Date(2026, 11, 28, 23, 59).toISOString(), midi), "28 Dec 23:59");
   assert.equal(moment("illisible", midi), "");
 });
 
 test("une lecture qui date dit son heure, et son jour s'il a changé", () => {
-  assert.equal(neSeRelitPlus(new Date(2026, 11, 29, 8, 5).toISOString(), midi), "Ne se relit plus, lu à 08h05");
-  assert.equal(neSeRelitPlus(new Date(2026, 11, 28, 23, 59).toISOString(), midi, "service occupé"), "Ne se relit plus, lu le 28/12 23h59 : service occupé");
+  assert.equal(neSeRelitPlus(new Date(2026, 11, 29, 8, 5).toISOString(), midi), "No longer updating, read at 08:05");
+  assert.equal(neSeRelitPlus(new Date(2026, 11, 28, 23, 59).toISOString(), midi, "The service is busy."), "No longer updating, read on 28 Dec 23:59. The service is busy.");
 });
 
 test("le courrier entre deux agents va dans les deux sens, et ignore les autres", () => {
