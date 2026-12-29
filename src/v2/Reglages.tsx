@@ -5,6 +5,7 @@ import { useMode } from "@/hooks/useMode";
 import { poserMode, type Mode } from "@/lib/mode";
 import { adresse } from "./adresse";
 import { Automatisations } from "./Automatisations";
+import { ChampDossier } from "./ChampDossier";
 import { court } from "./chemin";
 import { CreerPrincipal, type Principal } from "./CreerPrincipal";
 import type { FicheAgent, Lien, Reglages as Valeurs } from "./types";
@@ -26,30 +27,22 @@ function Groupe({ titre, aide, children }: { titre: string; aide?: ReactNode; ch
 
 const Refus = ({ children }: { children: string | null }) => (children ? <p role="alert" className="v2-refus">{children}</p> : null);
 
-/** Des champs et leur bouton, actif quand quelque chose a changé. La `key` posée par
- *  l'appelant reprend la valeur du service quand elle change ailleurs. */
-function Champs({ champs, onEnregistrer }: {
-  champs: { cle: string; libelle: string; valeur: string; exemple?: string }[];
-  onEnregistrer: (v: Record<string, string>) => Promise<string | null>;
-}) {
-  const [v, setV] = useState(() => Object.fromEntries(champs.map((c) => [c.cle, c.valeur])));
+/** La `key` posée par l'appelant reprend la valeur du service quand elle change ailleurs. */
+function DossierProjets({ actuel, service, onEcrire }: { actuel: string; service: Service; onEcrire: Ecrire }) {
+  const [dossier, setDossier] = useState(actuel);
   const [refus, setRefus] = useState<string | null>(null);
-  const change = champs.some((c) => v[c.cle].trim() !== c.valeur);
+  const change = dossier.trim() !== actuel;
   const enregistrer = async (e: FormEvent) => {
     e.preventDefault();
-    if (change) setRefus(await onEnregistrer(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.trim()]))));
+    if (change) setRefus(await onEcrire({ dossier_projets: dossier.trim() || null }));
   };
   return (
     <form onSubmit={(e) => void enregistrer(e)} className="v2-champs">
-      {champs.map((c) => (
-        <label key={c.cle} className="v2-reglage" data-champ={c.cle}>
-          <span className="v2-etiquette">{c.libelle}</span>
-          <input value={v[c.cle]} onChange={(e) => setV({ ...v, [c.cle]: e.target.value })} spellCheck={false} placeholder={c.exemple} className="rk-champ" />
-        </label>
-      ))}
-      <button type="submit" disabled={!change} className="rk-btn-2">
-        Enregistrer
-      </button>
+      <ChampDossier service={service} libelle="Dossier des projets" valeur={dossier} onValeur={setDossier} exemple="/home/toi/projets">
+        <button type="submit" disabled={!change} className="rk-btn-2">
+          Enregistrer
+        </button>
+      </ChampDossier>
       <Refus>{refus}</Refus>
     </form>
   );
@@ -127,6 +120,7 @@ const MODES: { id: Mode; libelle: string }[] = [
 ];
 
 type PropsGeneral = {
+  service: Service;
   reglages: Valeurs | null;
   agents: FicheAgent[];
   onEcrire: Ecrire;
@@ -138,10 +132,9 @@ const ONGLETS = [
   { id: "automatisations", libelle: "Automatisations" },
 ];
 
-export function Reglages({ onglet, onOnglet, service, ...general }: PropsGeneral & {
+export function Reglages({ onglet, onOnglet, ...general }: PropsGeneral & {
   onglet: string | null;
   onOnglet: (id: string | null) => void;
-  service: Service;
 }) {
   const lu = ONGLETS.find((o) => o.id === onglet)?.id ?? null;
   return (
@@ -156,12 +149,12 @@ export function Reglages({ onglet, onOnglet, service, ...general }: PropsGeneral
           ))}
         </nav>
       </header>
-      {lu ? <Automatisations agents={general.agents} service={service} /> : <General {...general} />}
+      {lu ? <Automatisations agents={general.agents} service={general.service} /> : <General {...general} />}
     </main>
   );
 }
 
-function General({ reglages, agents, onEcrire, onCreerPrincipal }: PropsGeneral) {
+function General({ service, reglages, agents, onEcrire, onCreerPrincipal }: PropsGeneral) {
   const mode = useMode();
   const principal = agents.find((a) => a.type === "principal");
   return (
@@ -169,11 +162,7 @@ function General({ reglages, agents, onEcrire, onCreerPrincipal }: PropsGeneral)
       {reglages ? (
         <>
           <Groupe titre="Projets" aide="Là où sont rangés tes projets. Un dossier devient un projet quand tu l'ajoutes depuis la page Projets, qu'il soit ici ou ailleurs.">
-            <Champs
-              key={reglages.dossier_projets ?? ""}
-              champs={[{ cle: "dossier", libelle: "Dossier des projets", valeur: reglages.dossier_projets ?? "", exemple: "/home/toi/projets" }]}
-              onEnregistrer={({ dossier }) => onEcrire({ dossier_projets: dossier || null })}
-            />
+            <DossierProjets key={reglages.dossier_projets ?? ""} actuel={reglages.dossier_projets ?? ""} service={service} onEcrire={onEcrire} />
           </Groupe>
           {principal ? (
             <Groupe titre="Agent principal" aide="Son nom et son dossier se choisissent avant sa création : ils ne changent plus ensuite.">
@@ -190,7 +179,7 @@ function General({ reglages, agents, onEcrire, onCreerPrincipal }: PropsGeneral)
             </Groupe>
           ) : (
             <Groupe titre="Agent principal" aide="Celui qui tient la mémoire partagée et suit les missions des autres. Son nom et son dossier ne changent plus une fois créé.">
-              <CreerPrincipal principal={reglages.principal} onCreer={onCreerPrincipal} />
+              <CreerPrincipal service={service} principal={reglages.principal} onCreer={onCreerPrincipal} />
             </Groupe>
           )}
           <Groupe titre="Liens de l'accueil" aide="La barre sous l'horloge, dans cet ordre.">

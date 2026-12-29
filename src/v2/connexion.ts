@@ -1,7 +1,9 @@
 // Où est le service, et avec quel jeton. Deux sources, dans cet ordre :
 //   1. l'adresse de la page (?port=8793&jeton=...), posée à la main ou par le
 //      formulaire de l'écran « service injoignable » ;
-//   2. service.json, que le service écrit à son démarrage (lu par vite).
+//   2. en développement, service.json, que le service écrit à son démarrage (lu par vite).
+// La fenêtre construite ne va pas chercher le jeton : qui l'ouvre le met dans l'adresse. Son port
+// est celui d'où elle vient, quand c'est le service qui la sert.
 
 const PORT_DEFAUT = 8791;
 
@@ -16,7 +18,7 @@ export function connexionDeLaPage(recherche = window.location.search): Partial<C
 export async function lireConnexion(): Promise<Connexion> {
   const page = connexionDeLaPage();
   let fichier: Partial<Connexion> = {};
-  if (page.port === undefined || page.jeton === undefined) {
+  if (import.meta.env.DEV && (page.port === undefined || page.jeton === undefined)) {
     try {
       const r = await fetch("/__berlioz/service.json");
       if (r.ok) fichier = await r.json();
@@ -25,7 +27,7 @@ export async function lireConnexion(): Promise<Connexion> {
     }
   }
   return {
-    port: page.port ?? fichier.port ?? PORT_DEFAUT,
+    port: page.port ?? fichier.port ?? ((!import.meta.env.DEV && Number(window.location.port)) || PORT_DEFAUT),
     jeton: page.jeton ?? fichier.jeton ?? "",
   };
 }

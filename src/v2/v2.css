@@ -98,6 +98,7 @@
 .v2-tete-ligne { gap: 14px; padding: 16px 18px 12px; }
 .v2-nom { margin: 0; font-size: 22px; font-weight: 400; }
 .v2-type { margin-top: 6px; font-size: 11px; letter-spacing: .2em; }
+.v2-attend { margin-top: 6px; font-size: 13px; }
 .v2-gestes { padding: 0 18px 14px; }
 .v2-gestes .rk-btn-2 { padding: 7px 12px; letter-spacing: .16em; }
 
@@ -310,9 +311,17 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-ecran { container-type: inline-size; min-width: 0; flex: 1; overflow-y: auto; }
 .v2-ecran-tete { display: flex; min-height: 52px; align-items: stretch; justify-content: space-between; border-bottom: 1px solid var(--rk-rule); background: var(--rk-panel); }
 .v2-ecran-tete h1 { padding: 0 30px; align-self: center; }
-.v2-ajouter { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; align-items: end; padding: 16px 30px; border-bottom: 1px solid var(--rk-rule); background: var(--rk-header); }
+.v2-ajouter { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px 12px; align-items: end; padding: 16px 30px; border-bottom: 1px solid var(--rk-rule); background: var(--rk-header); }
 .v2-ajouter > p { grid-column: 1 / -1; font-size: 12.5px; color: var(--rk-dim); }
 .v2-ajouter > p[data-erreur] { color: var(--rk-accent-txt); }
+.v2-parcours { grid-column: 1 / -1; flex-basis: 100%; min-width: 0; border: 1px solid var(--rk-rule); background: var(--rk-bg); font-size: 13px; }
+.v2-parcours > header { display: flex; justify-content: space-between; gap: 14px; padding: 7px 12px; border-bottom: 1px solid var(--rk-line); }
+.v2-parcours > header span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.v2-parcours > p { padding: 9px 12px; }
+.v2-parcours ul { display: grid; max-height: 220px; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); overflow-y: auto; }
+.v2-parcours li { min-width: 0; }
+.v2-parcours li button { display: block; width: 100%; overflow: hidden; padding: 6px 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.v2-parcours li button:hover { background: var(--rk-sel); }
 /* La marge de la ligne se prend sur la première colonne de la sous-grille. */
 .v2-projets { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto auto; }
 .v2-projets > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-bottom: 1px solid var(--rk-line); }
@@ -379,8 +388,8 @@ p.v2-terminer { justify-content: flex-start; }
   .v2-projet { row-gap: 4px; }
   .v2-projet-ouvertes { grid-row: 2; }
   .v2-projet-quand { grid-row: 1; grid-column: 2; }
-  .v2-ajouter { grid-template-columns: 1fr 1fr; }
-  .v2-ajouter > label { grid-column: 1 / -1; }
+  .v2-ajouter { display: flex; flex-wrap: wrap; }
+  .v2-ajouter > label, .v2-ajouter > p { flex-basis: 100%; }
 }
 
 /* ---------- sous le capot ---------- */
@@ -489,9 +498,9 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-automatisation-gestes .v2-lien:hover:not(:disabled) { color: var(--rk-accent-txt); }
 
 /* ---------- panneau de lecture ---------- */
-.v2-lecture { width: min(860px, calc(100vw - 48px)); max-width: none; height: min(820px, calc(100vh - 48px)); max-height: none; margin: auto; padding: 0; border: 1px solid var(--rk-rule); background: var(--rk-header); color: var(--rk-text); }
+.v2-lecture { width: min(860px, calc(100vw - 48px)); max-width: none; height: fit-content; max-height: min(820px, calc(100vh - 48px)); margin: auto; padding: 0; border: 1px solid var(--rk-rule); background: var(--rk-header); color: var(--rk-text); }
 .v2-lecture::backdrop { background: rgb(0 0 0 / .5); }
-.v2-lecture > div { display: flex; height: 100%; flex-direction: column; }
+.v2-lecture > div { display: flex; max-height: inherit; flex-direction: column; }
 .v2-lecture header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 24px; border-bottom: 1px solid var(--rk-rule); }
 .v2-lecture h2 { font-weight: 700; overflow-wrap: anywhere; }
 .v2-lecture header p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rk-dim); }

@@ -35,8 +35,14 @@ function connexionService(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig(async () => ({
+export default defineConfig(async ({ mode }) => ({
   plugins: [react(), tailwindcss(), connexionService()],
+
+  // `vite build --mode v2` : la fenêtre de Berlioz V1, à part de `dist`, que l'ancienne version
+  // embarque. Le service la sert telle quelle, `v2.html` à la racine.
+  ...(mode === "v2" && {
+    build: { outDir: "dist-v2", copyPublicDir: false, rollupOptions: { input: "v2.html" } },
+  }),
 
   define: {
     // Chemin absolu du supervisor sidecar, resolu au build (POC dev local).

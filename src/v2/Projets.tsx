@@ -7,6 +7,7 @@ import { useHeureMinute } from "@/components/roster/Horloge";
 import { illustrationProjet } from "@/lib/agentAvatar";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { adresse } from "./adresse";
+import { ChampDossier } from "./ChampDossier";
 import { court } from "./chemin";
 import { duree } from "./duree";
 import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lecture";
@@ -18,7 +19,6 @@ import { rendezVous } from "./horaire";
 import { useLecture } from "./useLecture";
 import type { Service } from "./useService";
 
-/** `projets.change` arrive avec l'ordre 04 du moteur ; d'ici là, les missions suffisent. */
 const SUIVIS = "mission.change projets.change agent.change reglages.change";
 const MONTREES = 3;
 
@@ -45,23 +45,14 @@ function Ajouter({ service, onAjoute, onAnnuler }: { service: Service; onAjoute:
   };
   return (
     <form onSubmit={(e) => void ajouter(e)} className="v2-ajouter">
-      <label className="v2-reglage">
-        <span className="v2-etiquette">Dossier du projet</span>
-        <input
-          autoFocus
-          value={dossier}
-          onChange={(e) => setDossier(e.target.value)}
-          spellCheck={false}
-          placeholder="/home/toi/projets/mon-projet"
-          className="rk-champ"
-        />
-      </label>
-      <button type="submit" disabled={enCours || !dossier.trim()} className="rk-btn-2 v2-btn-plein">
-        Ajouter
-      </button>
-      <button type="button" onClick={onAnnuler} className="rk-btn-2">
-        Annuler
-      </button>
+      <ChampDossier service={service} libelle="Dossier du projet" valeur={dossier} onValeur={setDossier} exemple="/home/toi/projets/mon-projet" autoFocus>
+        <button type="submit" disabled={enCours || !dossier.trim()} className="rk-btn-2 v2-btn-plein">
+          Ajouter
+        </button>
+        <button type="button" onClick={onAnnuler} className="rk-btn-2">
+          Annuler
+        </button>
+      </ChampDossier>
       <p role={erreur ? "alert" : undefined} data-erreur={erreur ? "" : undefined}>
         {erreur ?? "Un dossier qui existe déjà. Berlioz y range ses fiches dans .berlioz, et ne touche à rien d'autre."}
       </p>
@@ -259,7 +250,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
                   </li>
                 )}
               </Bloc>
-              {!!projet.decisions?.length && (
+              {projet.decisions.length > 0 && (
                 <Bloc titre="Décisions" lignes={projet.decisions} liste="v2-datees">
                   {(d, i) => (
                     <li key={i}>
@@ -277,7 +268,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
                   const fin = m.close ?? m.ouverte;
                   return (
                     <li key={m.fiche}>
-                      <button type="button" data-passee={m.agent} disabled={!agent} onClick={() => agent && onMission(agent.nom)}>
+                      <button type="button" data-passee={m.agent} onClick={() => (agent ? onMission(agent.nom) : setLu(m.fiche))}>
                         <span className="v2-quand">{jour(fin, t)}</span>
                         <span className="min-w-0">
                           <span className="v2-passee-titre" title={m.titre ?? undefined}>{m.titre ? <EnLigne>{m.titre}</EnLigne> : <span className="v2-rien">Sans objectif écrit</span>}</span>
@@ -307,7 +298,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
               <Bloc titre="Documents clés" lignes={projet.documents} vide="Ni README ni CLAUDE.md dans ce dossier." liste="v2-documents">
                 {(d) => <Document key={d.chemin} {...d} onLire={setLu} />}
               </Bloc>
-              {!!projet.artefacts?.length && (
+              {projet.artefacts.length > 0 && (
                 <Bloc titre="Artefacts" lignes={projet.artefacts} liste="v2-documents">
                   {(d) => <Document key={d.chemin} nom={d.nom} chemin={d.chemin} onLire={setLu} />}
                 </Bloc>

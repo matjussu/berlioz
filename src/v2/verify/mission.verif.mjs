@@ -70,6 +70,12 @@ try {
   await basculer.click();
   await page.locator('[data-agent="jarvis"][data-etat="eteint"]').waitFor();
   check(true, "confirmé, il s'éteint et reste en tête");
+  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.locator('[data-agent="berlioz-1"] button').first().click();
+  check((await page.locator("[data-fiche] [data-etat]").first().textContent()) === "Travaille", "un agent qui attend son équipier travaille");
+  await page.locator('[data-attend="berlioz-1.relecteur-1"] button').click();
+  await page.locator('[data-fiche="berlioz-1.relecteur-1"]').waitFor();
+  check(true, "sa fiche dit qui il attend, et y mène");
   check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
 } finally {
   await s.close();
