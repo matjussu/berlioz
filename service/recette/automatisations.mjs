@@ -58,7 +58,7 @@ await b.jouer(async () => {
   const [l1, l2, l3, flou] = lus;
   verifier(l1.horaire?.type === "daily" && l1.horaire.heure === H && l1.cible?.agent === A && /veille du jour/i.test(l1.texte), "vers un agent allumé, « la veille du jour » gardée");
   verifier(l2.horaire?.type === "weekly" && l2.horaire.jours.join() === JOURS[quand.getDay()] && l2.horaire.heure === H && l2.cible?.agent === B, "un jour de la semaine, vers un agent éteint");
-  verifier(l3.horaire?.heure === H && l3.cible?.nouvel_agent?.projet === "moteur-neuf", "vers un agent neuf");
+  verifier(l3.horaire?.heure === H && l3.cible?.nouvel_agent?.projet === "moteur-neuf" && !/^demande/i.test(l3.texte), "vers un agent neuf, à qui la question est posée", l3.texte);
   verifier([l1, l2, l3].every((l) => !l.problemes.length), "aucun doute inutile sur les trois phrases claires");
   verifier(flou.problemes.length, "une phrase floue dit ce qui manque");
   verifier(!(await f.demander("automatisations.lister")).length && !fs.readdirSync(AUTOS).length, "rien n'est créé");
@@ -74,7 +74,9 @@ await b.jouer(async () => {
   const neuf = await attendre(() => f.evenements.find((e) => e.event === "agent.change" && e.params.agent.projet === "moteur-neuf")?.params.agent.nom, 20_000);
   if (neuf) { await f.attacher(neuf); await b.attendrePret(f, neuf); }
   verifier(await attendre(() => [s1, s2, s3].every((s) => passages()[s]?.[0]?.reussi), 40_000), "trois passages réussis", JSON.stringify([s1, s2, s3].map((s) => passages()[s]?.[0])));
-  const retards = [s1, s2, s3].map((s) => (Date.parse(passages()[s][0].heure) - quand) / 1000);
+  const premiers = [s1, s2, s3].map((s) => passages()[s][0]);
+  await f.demander("automatisations.supprimer", { slug: s3 }); // sinon, sous le levier, un agent neuf toutes les dix secondes
+  const retards = premiers.map((p) => (Date.parse(p.heure) - quand) / 1000);
   verifier(retards.every((r) => r >= 0 && r <= 11), "à l'heure, à onze secondes près", `${retards.join(", ")} s`);
   const reponse = (nom, motif) => attendre(() => b.signaux(nom).findLast((s) => s.signal === "fin-de-tour" && motif.test(s.reponse ?? "")), 45_000);
   verifier(await attendre(() => messages(A, /veille du jour/i).length === 1, 10_000), "l'agent allumé a reçu le texte");
@@ -84,7 +86,6 @@ await b.jouer(async () => {
 
   console.log("\n4. Trois jours d'absence : un seul rattrapage");
   await f.demander("automatisations.modifier", { slug: s2, active: false });
-  await f.demander("automatisations.supprimer", { slug: s3 });
   await attendre(() => f.etats(A).at(-1) !== "travaille", 30_000);
   b.service.kill("SIGTERM");
   await b.service.sorti;
