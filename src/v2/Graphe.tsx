@@ -8,7 +8,7 @@ import { useMouvementReduit } from "@/hooks/useMouvementReduit";
 import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "@/lib/graphe-layout.mjs";
 import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { LIBELLE_TYPE, nomCourt } from "./agents";
-import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe";
+import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe-calcul";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import type { FicheAgent } from "./types";
 

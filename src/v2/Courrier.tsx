@@ -1,4 +1,5 @@
-// Les messages d'un agent : ce qu'il envoie, ce qu'il reçoit, et ce que Berlioz a refusé.
+// Les messages d'un agent : ce qu'il envoie, ce qu'il reçoit, ce que Berlioz a refusé,
+// et ce qui n'est pas arrivé.
 
 import { useLayoutEffect, useRef } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
@@ -10,12 +11,16 @@ export function ListeCourrier({ lignes }: { lignes: LigneCourrier[] }) {
   return (
     <ul className="v2-datees">
       {lignes.map((l, i) => (
-        <li key={i} data-courrier data-refuse={l.refuse ? "" : undefined}>
+        <li key={i} data-courrier data-refuse={l.refuse ? "" : undefined} data-pas-parti={!l.refuse && !l.remis ? "" : undefined}>
           <span className="v2-quand">{moment(l.heure, t)}</span>
           <span className="min-w-0">
             <span className="v2-courrier-tete">
               {nomCourrier(l.de)} <span aria-label="vers">→</span> {nomCourrier(l.vers)}
-              {l.refuse && <span className="v2-refuse">Refusé par Berlioz</span>}
+              {l.refuse ? (
+                <span className="v2-refuse">Refusé par Berlioz</span>
+              ) : (
+                !l.remis && <span className="v2-pas-parti">Pas arrivé</span>
+              )}
             </span>
             <span className="v2-courrier-texte">{l.debut}</span>
           </span>

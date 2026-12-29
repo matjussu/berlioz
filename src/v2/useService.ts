@@ -5,9 +5,9 @@ import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService } from "./connexion";
 import type { Pulse } from "@/lib/pulse-graphe.mjs";
 import { poserFiche, poserGeste, poserJauge } from "./agents";
-import type { Pos } from "./graphe";
+import type { Pos } from "./graphe-calcul";
 import type { Missions } from "./mission";
-import type { FicheAgent, Geste, Jauge, Lien, LigneCourrier, Mission, Note, Quota, TypeAgent } from "./types";
+import type { FicheAgent, Geste, Jauge, Lien, LigneCourrier, Mission, Note, Quota } from "./types";
 
 export type Service = ReturnType<typeof useService>;
 
@@ -94,9 +94,9 @@ export function useService(creer?: (adresse: string) => Prise) {
       } else if (event === "mission.change") {
         lireMission(params.agent as string);
       } else if (event === "courrier.nouveau") {
-        const { de, vers, refuse } = params.ligne as LigneCourrier;
-        // Un message refusé n'est pas passé : pas de carré.
-        if (!refuse) {
+        const { de, vers, remis } = params.ligne as LigneCourrier;
+        // Un carré est un message arrivé : ni un refusé, ni un accepté resté en route.
+        if (remis) {
           const id = String((refPassage.current += 1));
           setPassages((l) => [...l.slice(-39), { id, from: de, to: vers, at: Date.now() }]);
         }
@@ -112,6 +112,8 @@ export function useService(creer?: (adresse: string) => Prise) {
       } else if (event === "agent.activite") {
         const { nom, ...geste } = params as unknown as Geste & { nom: string };
         setAgents((l) => (l ? poserGeste(l, nom, geste) : l));
+      } else if (event === "graphe.change") {
+        setPosees((params.positions as Record<string, Pos> | undefined) ?? {});
       } else if (event === "notes.change") {
         setNotes(params.notes as Note[]);
       }
@@ -204,7 +206,10 @@ export function useService(creer?: (adresse: string) => Prise) {
     ),
     erreur,
     oublierErreur: useCallback(() => setErreur(null), []),
-    ouvrir: useCallback((type: TypeAgent = "travail") => geste("agent.ouvrir", { type }), [geste]),
+    ouvrir: useCallback(
+      (projet?: string) => geste("agent.ouvrir", { type: "travail", ...(projet ? { projet } : {}) }),
+      [geste],
+    ),
     eteindre: useCallback((nom: string) => geste("agent.eteindre", { nom }), [geste]),
     rallumer: useCallback((nom: string) => geste("agent.rallumer", { nom }), [geste]),
   };

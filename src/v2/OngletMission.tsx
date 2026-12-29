@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { LIBELLE_ETAT, nomCourt } from "./agents";
+import { court } from "./chemin";
 import { ListeCourrier } from "./Courrier";
 import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, ligneJournal, moment } from "./mission";
 import { EnLigne, Lignes } from "./Texte";
@@ -26,9 +27,6 @@ function Bloc({ titre, auteur, children }: { titre: string; auteur: "agent" | "b
 const Rien = ({ children }: { children: ReactNode }) => <p className="v2-rien">{children}</p>;
 
 const ETAT_EQUIPIER: Record<string, string> = { allume: "allumé", rendu: "rendu", interrompu: "interrompu" };
-
-/** Le dossier personnel se lit « ~ ». */
-const court = (dossier: string) => dossier.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, "~");
 
 function Terminer({ agent, mission, enCloture, onTerminer }: {
   agent: FicheAgent;

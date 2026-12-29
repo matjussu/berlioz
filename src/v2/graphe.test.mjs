@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CARTE, cadrer, liensDe, placer, tracer } from "./graphe.ts";
+import { CARTE, cadrer, liensDe, placer, tracer } from "./graphe-calcul.ts";
 
 const a = (nom, type = "travail", plus = {}) => ({ nom, type, etat: "libre", parent: null, ...plus });
 const eq = (nom, parent) => a(nom, "equipier", { parent });

@@ -44,6 +44,7 @@ try {
   check((await onglet("Mission").count()) === 0, "et n'a pas d'onglet Mission");
   await onglet("Courrier").click();
   check((await page.locator("[data-courrier][data-refuse]").count()) === 1, "un refus se voit comme tel");
+  check((await page.locator("[data-courrier][data-pas-parti]").innerText()).includes("Pas arrivé"), "un message accepté mais pas arrivé se voit comme tel");
 
   await ouvrir("berlioz-1");
   await onglet("Mission").click();

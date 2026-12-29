@@ -6,16 +6,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconeProvider } from "@/components/roster/icones-provider";
 import { LIENS_UTILES } from "@/lib/liens-utiles.mjs";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
+import { adresse } from "./adresse";
 import type { Lien } from "./types";
 
-const adresse = (url: string): URL | null => {
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" || u.protocol === "http:" ? u : null;
-  } catch {
-    return null;
-  }
-};
 const LOGOS = new Map(LIENS_UTILES.map((l) => [adresse(l.url)?.host, l.icone]));
 
 export function Liens({ liens, children }: { liens: Lien[] | null; children: ReactNode }) {
