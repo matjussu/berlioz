@@ -25,7 +25,8 @@ export function useLecture<T>(
         setValeur(v);
         setErreur(null);
       },
-      (e: Error) => ici === tour.current && setErreur(e.message),
+      // Une coupure n'est pas une erreur de l'écran : il garde ce qu'il montrait.
+      (e: Error) => ici === tour.current && client.liaison === "branche" && setErreur(e.message),
     );
   }, [client, methode, params]);
   useEffect(() => {
@@ -45,5 +46,6 @@ export function useLecture<T>(
       tour.current += 1;
     };
   }, [client, liaison, relire, evenements]);
-  return { valeur, erreur, relire };
+  const jamaisLu = liaison === "coupe" && valeur === undefined;
+  return { valeur, erreur: jamaisLu ? "Pas encore lu : ce sera fait au retour du service." : erreur, relire };
 }

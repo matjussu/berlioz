@@ -23,7 +23,8 @@ test("les champs rendent ce qu'ils ont reçu", () => {
 });
 
 test("ce qui manque se dit, et rien ne se devine", () => {
-  assert.match(lireChamps(enChamps(null, null, "Va.")).manque, /heure/);
+  assert.match(lireChamps(enChamps(null, null, "Va.")).manque, /quand/, "aucune forme n'est choisie à la place de l'utilisateur");
+  assert.match(lireChamps({ ...enChamps(null, null, "Va."), type: "daily" }).manque, /heure/);
   assert.match(lireChamps(enChamps({ type: "daily", heure: "08:00" }, null, "Va.")).manque, /à qui/);
   const c = enChamps({ type: "daily", heure: "08:00" }, { agent: "vera" }, "Va.");
   assert.match(lireChamps({ ...c, type: "interval", minutes: "5" }).manque, /15 minutes/);

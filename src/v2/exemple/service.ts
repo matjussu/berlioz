@@ -292,13 +292,16 @@ const refuser = (m: string): never => {
 };
 
 export function priseExemple(): Prise {
-  // `?exemple=sans-principal` : la fenêtre d'un premier lancement.
-  const sansPrincipal = new URLSearchParams(window.location.search).get("exemple") === "sans-principal";
-  let agents = AGENTS().filter((a) => !sansPrincipal || a.type !== "principal");
+  // `?exemple=neuf` : un premier lancement. `sans-claude` : le même, sans le harnais. `sans-principal` : des
+  // agents, mais pas encore de principal, et rien de connecté.
+  const cas = new URLSearchParams(window.location.search).get("exemple");
+  const neuve = cas === "neuf" || cas === "sans-claude";
+  const sansPrincipal = neuve || cas === "sans-principal";
+  let agents = neuve ? [] : AGENTS().filter((a) => !sansPrincipal || a.type !== "principal");
   const missions = MISSIONS();
   const courrier = COURRIER();
-  let projets = PROJETS();
-  let automatisations = AUTOMATISATIONS();
+  let projets = neuve ? [] : PROJETS();
+  let automatisations = neuve ? [] : AUTOMATISATIONS();
   const poserAutomatisations = (l: Automatisation[]) => {
     automatisations = l;
     dire({ event: "automatisations.change", params: { automatisations } });
@@ -339,7 +342,7 @@ export function priseExemple(): Prise {
     dire({ event: "courrier.nouveau", params: { ligne } });
   };
   (window as unknown as { berliozExemple: unknown }).berliozExemple = { message, poserJour };
-  let notes: Note[] = [
+  let notes: Note[] = neuve ? [] : [
     { id: "1", texte: "Relire le contrat de Berlioz", fait: false, creee: ilYA(300) },
     { id: "2", texte: "Changer la batterie du portable", fait: false, creee: ilYA(200) },
     { id: "3", texte: "Rendre le dossier de stats", fait: true, creee: ilYA(100) },
@@ -488,6 +491,8 @@ export function priseExemple(): Prise {
         return { chemin: p.chemin, nom: String(p.chemin).split("/").pop(), taille: 1240, tronque: false, texte: "# Un document d'exemple\n\nBerlioz montre le texte tel quel, sans rien y changer.\n\n- Une première ligne\n- Une deuxième\n" };
       case "capot.lire":
         return capot(String(p.agent));
+      case "service.etat":
+        return { version: "0", dossier: "/home/exemple/Berlioz", harnais: [{ nom: "claude-code", version: cas === "sans-claude" ? null : "2.1.358" }] };
       case "terminal.attacher":
         return { tampon: ecran(Number(p.colonnes)) };
       case "terminal.frappe":

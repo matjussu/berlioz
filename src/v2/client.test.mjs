@@ -104,3 +104,26 @@ test("arrêté puis relancé pendant la lecture de l'adresse, il n'ouvre qu'une 
   assert.equal(prises.length, 1);
   client.arreter();
 });
+
+test("chaque essai raté se signale, la coupure d'une liaison établie non", async () => {
+  let echecs = 0;
+  const { client, prises } = await branche({ surEchec: () => (echecs += 1) });
+  prises[0].onclose();
+  assert.equal(echecs, 0);
+  await tic(30);
+  prises[1].onclose();
+  assert.equal(echecs, 1);
+  client.arreter();
+});
+
+test("une prise qui ne s'ouvre jamais est abandonnée, et l'essai suivant part", async () => {
+  let echecs = 0;
+  const { client, prises } = banc({ delaiOuverture: 10, surEchec: () => (echecs += 1) });
+  client.demarrer();
+  await tic(40);
+  assert.ok(prises.length >= 2 && echecs >= 1, `${prises.length} prises, ${echecs} échecs`);
+  prises.at(-1).onopen();
+  await tic(30);
+  assert.equal(client.liaison, "branche");
+  client.arreter();
+});

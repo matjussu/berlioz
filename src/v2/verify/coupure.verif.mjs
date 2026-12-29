@@ -1,0 +1,94 @@
+// Le service absent, arrêté puis relancé, le jeton refusé, et un premier lancement. Contre le
+// vrai service, dans un dossier jetable, sans agent : `pnpm --dir service install` d'abord.
+// Demande la page sur 1421, comme les autres scénarios.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { launchPage, makeCheck } from "./kit.mjs";
+
+const { check, done } = makeCheck();
+const PORT = 8797;
+const racine = fs.mkdtempSync(path.join(os.tmpdir(), "ecrans-coupure-"));
+const dossier = path.join(racine, "berlioz");
+// Un « Claude Code » qui échoue : le service le tient pour absent.
+const faux = path.join(racine, "claude");
+fs.writeFileSync(faux, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+
+let service = null;
+const demarrer = () =>
+  new Promise((ok, non) => {
+    service = spawn(process.execPath, [fileURLToPath(new URL("../../../service/bin/berlioz-service.mjs", import.meta.url))], {
+      env: { ...process.env, BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: String(PORT), BERLIOZ_CLAUDE: faux },
+    });
+    service.once("exit", (code) => non(new Error(`le service s'est arrêté (${code})`)));
+    service.stdout.on("data", (d) => /ws:\/\//.test(d) && ok());
+  });
+const arreter = () =>
+  new Promise((ok) => {
+    if (!service || service.exitCode !== null) return ok();
+    service.removeAllListeners("exit");
+    service.once("exit", ok);
+    service.kill("SIGTERM");
+  });
+const adresse = (jeton) => `http://localhost:1421/v2.html?port=${PORT}${jeton ? `&jeton=${jeton}` : "&jeton="}`;
+
+const s = await launchPage({ device: "desktop" });
+const { page } = s;
+const ecran = page.locator('[data-surface="injoignable"]');
+try {
+  await page.goto(adresse("rien"));
+  await ecran.waitFor();
+  check((await ecran.getAttribute("data-motif")) === "absent", "service arrêté : la fenêtre le dit");
+  await demarrer();
+  await page.locator('[data-surface="injoignable"][data-motif="refuse"]').waitFor({ timeout: 10000 });
+  check(/refuse cette fenêtre/i.test(await ecran.innerText()), "service là, mauvais jeton : elle dit qu'il la refuse");
+  await page.goto(adresse(""));
+  await page.locator('[data-surface="injoignable"][data-motif="sans-jeton"]').waitFor();
+  check(/Il manque le jeton/i.test(await ecran.innerText()), "sans jeton : elle le dit aussi");
+
+  const { jeton } = JSON.parse(fs.readFileSync(path.join(dossier, "service.json"), "utf8"));
+  await ecran.locator('input[name="jeton"]').fill(jeton);
+  await ecran.getByRole("button", { name: "Essayer" }).click();
+  await page.locator('[data-surface="accueil"]').waitFor();
+  check((await page.locator("[data-coupure]").count()) === 0, "le bon jeton collé, elle se branche");
+
+  await page.locator("[data-sans-claude]").waitFor();
+  check((await page.locator("[data-sans-claude]").boundingBox()).y < (await page.locator('[data-surface="accueil"]').boundingBox()).y, "Claude Code absent : dit avant tout le reste");
+  const vides = { planning: /Ouvre un agent/, graphe: /Ouvre-en un/, projets: /Ajoute le dossier/ };
+  for (const [nom, quoi] of Object.entries(vides)) {
+    await page.locator(`[data-page="${nom}"]`).click();
+    const ligne = page.locator(`[data-surface="${nom}"] .v2-vide`);
+    await ligne.waitFor();
+    check(quoi.test(await ligne.innerText()), `premier lancement, ${nom} : dit quoi faire`);
+  }
+
+  // Une saisie en cours et une page déjà lue traversent la coupure ; `temoin` prouve qu'on n'a pas rechargé.
+  await page.evaluate(() => (window.temoin = 1));
+  await page.locator('[data-action="ajouter-projet"]').click();
+  await page.locator(".v2-ajouter input").fill("/un/dossier");
+  await arreter();
+  const bandeau = page.locator("[data-coupure]");
+  await bandeau.waitFor();
+  check(/figé à \d+h\d\d/.test(await bandeau.innerText()) && (await page.locator("[data-fige]").count()) === 1, "service arrêté : une phrase, et l'écran marqué figé");
+  check((await page.locator(".v2-ajouter input").inputValue()) === "/un/dossier" && (await page.locator('[data-surface="projets"] .v2-vide').innerText()).startsWith("Aucun projet"), "ce qui était affiché reste, la saisie aussi");
+  await page.locator('[data-page="reglages"]').click();
+  await page.locator('[data-onglet="automatisations"]').click();
+  check(/au retour du service/.test(await page.locator('[data-surface="reglages"]').innerText()), "un écran jamais lu le dit, au lieu de rester vide");
+  await demarrer();
+  await bandeau.waitFor({ state: "detached", timeout: 15000 });
+  await page.getByText("Aucune pour l'instant.").waitFor();
+  check((await page.locator("[data-fige]").count()) === 0 && (await page.evaluate(() => window.temoin)) === 1, "il revient : la fenêtre se rebranche et lit l'écran, sans recharger");
+
+  await arreter();
+  fs.rmSync(path.join(dossier, "service.json"));
+  await demarrer();
+  await page.locator('[data-coupure="refuse"]').waitFor({ timeout: 15000 });
+  check(/rouvre Berlioz/.test(await bandeau.innerText()), "revenu avec un autre jeton : elle dit de rouvrir Berlioz");
+} finally {
+  await s.close();
+  await arreter();
+  fs.rmSync(racine, { recursive: true, force: true });
+}
+done();
