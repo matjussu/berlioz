@@ -230,6 +230,9 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-jauge > i { position: absolute; inset: 0; transform-origin: left; background: var(--v7-encre); transition: transform .3s ease-out; }
 .v2-jauge--hachure > i { background: var(--rk-hachure); }
 
+/* Toute la ligne ouvre la fiche : la trace ne prend pas le clic. */
+.v2-sismo { pointer-events: none; }
+
 /* ---------- planning ---------- */
 .v2-planning { container-type: inline-size; min-width: 0; flex: 1; overflow-y: auto; }
 .v2-planning-table { display: grid; grid-template-columns: 246px repeat(3, minmax(0, 1fr)) 110px; }

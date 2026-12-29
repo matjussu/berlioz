@@ -30,7 +30,7 @@ try {
   await page.locator("[data-note]", { hasText: "essai" }).waitFor({ state: "detached" });
   check((await notes.count()) === 3, "et se retire");
 
-  await page.locator('[data-agent="berlioz-1"] button').first().click();
+  await page.locator('[data-agent="berlioz-1"] .v2-sismo').click({ force: true }); // au milieu de la ligne, sur la trace
   await page.waitForSelector(".xterm-rows");
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: "changer" }).click();

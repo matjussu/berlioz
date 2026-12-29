@@ -61,12 +61,12 @@ function Ligne({ agent, sous, fin, t, onOuvrir, onRallumer, children }: {
                 <span className="v2-role-type">
                   {agent.type === "equipier" && agent.parent ? `Équipier de ${agent.parent}` : LIBELLE_TYPE[agent.type]}
                 </span>
-                <span className="v2-role-projet">{agent.projet ?? "Sans projet"}</span>
+                <span className="v2-role-projet">{agent.type === "principal" ? LIBELLE_TYPE.principal : (agent.projet ?? "Sans projet")}</span>
               </span>
             )}
           </span>
         </button>
-        <span className="v2-ligne-projet">{!sous && (agent.projet ?? <span className="v2-rien">Sans projet</span>)}</span>
+        <span className="v2-ligne-projet">{!sous && agent.type !== "principal" && (agent.projet ?? <span className="v2-rien">Sans projet</span>)}</span>
         <span className="v2-ligne-etat">
           <PuceEtat etat={agent.etat} />
         </span>
