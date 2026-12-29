@@ -47,9 +47,9 @@ function lireAttente(texte) {
   const dit = trouvees.at(-1)[1].replace(/[*_]+$/, "").trim();
   // Avant les deux-points ou la citation : ce qui est attendu. Dans le doute, c'est l'utilisateur.
   const quoi = /^[^:«]*/.exec(dit)[0];
-  const nom = /(?:^|[\s'’])([a-z0-9_]+(?:[.-][a-z0-9_-]+)*-\d+)(?=$|[\s,;.:)])/.exec(dit)?.[1] ?? null;
+  const nom = (/(?:^|[\s'’`«])([a-z0-9_]+(?:[.-][a-z0-9_-]+)*-\d+)(?=$|[\s,;.:)`»])/.exec(dit) ?? /^un (?:autre )?agent\s*:\s*[`«\s]*([a-z0-9_][a-z0-9_.-]*[a-z0-9_])/.exec(dit))?.[1] ?? null;
   if (!/utilisateur/i.test(quoi) && (/\b(?:sous-)?agents?\b|équipiers?|equipiers?/i.test(quoi) || (nom && quoi.includes(nom)))) {
-    return { type: "agent", question: null, agent: nom };
+    return { type: "agent", question: null, agent: nom, ...(/sous-agent/i.test(quoi) ? { sous_agent: true } : {}) };
   }
   if (!/^(?:une |la |ta )?r[ée]ponse/i.test(dit)) return { type: "ordre", question: null };
   const citee = /«\s*(.+?)\s*»/.exec(dit)?.[1] ?? /:\s*(.+)$/.exec(dit)?.[1];
@@ -168,6 +168,8 @@ export function consigne(fiche, { principal = null, role = null, chemin = null, 
     "Le compte rendu reste vide jusqu'à ce que l'utilisateur termine la mission ; ce n'est jamais toi qui la termines. " +
     `Avec SendMessage, tu peux écrire ${principal ? `à l'agent principal « ${principal} » et ` : ""}à tes équipiers et à tes propres sous-agents, à personne d'autre. ` +
     'Un équipier est un autre agent, dans ton dossier, que l\'utilisateur voit et à qui il peut parler : pour en allumer un, lance la commande ' +
-    'berlioz equipier "<son rôle, en un ou deux mots>", qui te rend son nom. Quand tu n\'as plus besoin de lui, éteins-le : ' +
+    'berlioz equipier "<son rôle, en un ou deux mots>", qui te rend son nom. ' +
+    "Pour attendre une réponse de lui, écris-le sous « ## Attente » et termine ton tour, sans commande qui patiente : sa réponse te réveille. " +
+    'Quand tu n\'as plus besoin de lui, éteins-le : ' +
     `berlioz equipier rendre "<son nom>". ${BERLIOZ}`;
 }

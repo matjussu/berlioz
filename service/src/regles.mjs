@@ -161,12 +161,18 @@ export class Regles {
     return fiche.type === "principal" || (this.faits(fiche)?.sans_fin === true && !this.estClose(fiche));
   }
 
-  // Ce que la ligne Attente dit d'un agent au repos. Un agent eteint ne repondra pas : l'attendre
-  // n'est pas travailler.
+  // Ce que la ligne Attente dit d'un agent au repos. Un agent eteint ou inconnu ne repondra pas :
+  // l'attendre n'est pas travailler. Un sous-agent, ou « mon équipier » sans son nom, compte quand meme.
   repos(fiche) {
     const attente = fiche.mission ? this.#lire(fiche).attente : null;
-    const autre = attente?.type === "agent" && this.agents.fiches().find((f) => f.nom === attente.agent);
-    return { question: attente?.question ?? null, ailleurs: attente?.type === "agent" && !(autre && !estAllume(autre.etat)) };
+    if (attente?.type !== "agent") return { question: attente?.question ?? null, ailleurs: false, attend: null };
+    const allumes = this.equipiers(fiche.nom).filter((e) => estAllume(e.etat));
+    const { agent } = attente;
+    // Un agent ecrit parfois « relecteur-1 », ou « relecteur », pour « essai-1.relecteur-1 ».
+    const court = allumes.filter((e) => e.nom === `${fiche.nom}.${agent}` || e.nom.startsWith(`${fiche.nom}.${agent}-`));
+    const autre = agent && (this.agents.fiches().find((f) => f.nom === agent && f.nom !== fiche.nom) ?? (court.length === 1 ? court[0] : null));
+    const attend = autre && estAllume(autre.etat) ? autre.nom : null;
+    return { question: null, attend, ailleurs: !!attend || (!agent && (!!attente.sous_agent || allumes.length > 0)) };
   }
 
   // Avant qu'un signal ne compte. Rend la raison d'un refus, ou null.
