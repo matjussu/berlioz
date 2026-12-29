@@ -30,6 +30,7 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
     agent.json            fiche d'agent, écrite par Berlioz
     reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
     terminal.log          dernières lignes du terminal, pour le réafficher
+    programme.json        numéro du programme en cours : jamais deux programmes sur une même conversation
   missions/               missions sans projet
   courrier.jsonl          une ligne par message vu
   signaux/AAAA-MM-JJ.jsonl
@@ -142,19 +143,21 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 - `question` : ce que l'agent attend de l'utilisateur quand l'état est `t-attend` (la question de la ligne Attente, ou la permission demandée), sinon `null`.
 
 - `type` : `principal`, `travail`, `equipier`. `parent` : le nom de celui qui l'a allumé (l'agent de travail pour un équipier).
-- `nom` : unique, donné par Berlioz, passé au harnais (`--name`). Travail : `<projet>-<n>`. Équipier : `<parent>.<role>-<n>`. La règle du courrier repose sur ce nom.
+- `nom` : unique, donné par Berlioz, passé au harnais (`--name`). Travail : `<projet>-<n>`, ou `travail-<n>` sans projet (dossier : `missions/` du dossier de Berlioz). Équipier : `<parent>.<role>-<n>`. Principal : nom et dossier pris dans `berlioz.json` (`principal: { nom, dossier }`), par défaut le dossier de Berlioz. La règle du courrier repose sur ce nom.
 - Modèle, effort, contexte, MCP, skills ne sont PAS recopiés ici : ils se lisent dans le harnais au moment de l'affichage (onglet Sous le capot).
 
 ## 5. Les états
 
 | État | Affiché | Vient de |
 |---|---|---|
-| `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session (une question du harnais peut être ouverte dans le terminal, par exemple la confiance dans un dossier) |
+| `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session. Au bout de 5 secondes sans signal, l'agent passe en `t-attend` avec la question « Répondre dans le terminal » : une question du harnais y est sans doute ouverte (la confiance dans un dossier, par exemple) |
 | `travaille` | Travaille | message reçu, outil utilisé |
 | `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse », ou demande de permission |
 | `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre » |
 | `eteint` | Éteint | session fermée proprement |
 | `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture |
+
+Une permission donnée, refusée ou un tour interrompu ne produisent pas toujours de signal : le service les lit aussi dans les touches tapées par la fenêtre et, en dernier recours, dans le fichier de conversation du harnais (lecture seule). Un agent `interrompu` n'est jamais rallumé tout seul : c'est l'utilisateur qui le rallume.
 
 Les cinq premiers signaux sont **prouvés**. La détection d'une mort sans signal (le service surveille le terminal qu'il tient) : **à essayer** (chantier 1).
 
@@ -172,6 +175,8 @@ Berlioz passe au harnais, pour cette session seulement, un fichier de réglages 
 | PermissionRequest | `demande` | l'agent demande une permission |
 | SessionEnd | `eteint` | raison |
 | ligne d'état | `jauge` | contexte en %, coût, quota |
+
+Le journal des signaux porte en plus `outil-fini`, `reponse`, `interruption` et `fin-programme`. Un tour arrêté par une erreur du fournisseur compte comme `fin-de-tour`. La jauge n'est pas journalisée. `eteindre` vide d'abord la saisie en cours avant de demander la sortie.
 
 Tous **prouvés**. La ligne d'état de l'utilisateur est conservée : Berlioz se place devant et lui repasse la main (**prouvé**).
 
