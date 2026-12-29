@@ -1,12 +1,13 @@
 // Le ciel de l'accueil : l'heure, et les cartes Aujourd'hui, Emails et Notes, avec
-// les classes de l'app actuelle. L'agenda et les emails attendent leur connexion.
+// les classes de l'app actuelle.
 
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { etatCiel, variablesCiel } from "@/lib/ciel.mjs";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
-import { formatDateLongue, libelleFuseau } from "@/lib/tableau-de-bord.mjs";
-import type { Note } from "./types";
+import { formatDateLongue, libelleFuseau, plageCreneau, statutCreneau } from "@/lib/tableau-de-bord.mjs";
+import { jour } from "./projets-lecture";
+import type { Agenda, Aujourdhui, Emails, Note, SourceDuJour } from "./types";
 
 const AGENDA = "https://calendar.google.com/calendar/u/0/r";
 const BOITE = "https://mail.google.com/mail/u/0/#inbox";
@@ -17,7 +18,7 @@ export type GestesNotes = {
   retirer: (id: string) => void;
 };
 
-function Entete({ titre, lien, url, filet }: { titre: string; lien?: string; url?: string; filet?: boolean }) {
+function Entete({ titre, lien, url, filet }: { titre: ReactNode; lien?: string; url?: string; filet?: boolean }) {
   return (
     <div className={`rk-ciel-entete${filet ? " rk-ciel-entete--filet" : ""}`}>
       <h2 className="rk-libelle-fort">{titre}</h2>
@@ -29,6 +30,81 @@ function Entete({ titre, lien, url, filet }: { titre: string; lien?: string; url
     </div>
   );
 }
+
+/** Ce qu'une source a rendu, ou pourquoi il n'y a rien. Une erreur s'ajoute à la dernière lecture. */
+function Source({ etat, absent, t, onConnecter, children }: {
+  /** undefined : pas encore de réponse du service. */
+  etat: SourceDuJour | undefined;
+  absent: string;
+  t: number;
+  onConnecter: () => void;
+  children: ReactNode;
+}) {
+  if (!etat) return <p className="rk-ciel-vide v2-jour-vide" />;
+  if (!etat.connecte)
+    return (
+      <p className="rk-ciel-vide v2-jour-vide">
+        {absent}{" "}
+        <button type="button" data-action="connecter" onClick={onConnecter} className="v2-lien">
+          connecter
+        </button>
+      </p>
+    );
+  return (
+    <>
+      {etat.erreur && (
+        <p role="alert" className="rk-ciel-vide v2-jour-erreur">
+          {etat.lu ? `Pas relu depuis ${jour(etat.lu, t)}` : "Pas encore lu"} : {etat.erreur}
+        </p>
+      )}
+      {etat.lu ? children : !etat.erreur && <p className="rk-ciel-vide v2-jour-vide">Lecture en cours…</p>}
+    </>
+  );
+}
+
+function Creneaux({ agenda, t }: { agenda: Agenda; t: number }) {
+  if (!agenda.connecte) return null;
+  if (agenda.evenements.length === 0) return <p className="rk-ciel-vide v2-jour-vide">Rien aujourd'hui.</p>;
+  return (
+    <ul className="rk-ciel-creneaux">
+      {agenda.evenements.map((e) => {
+        const creneau = { debut: e.debut, fin: e.fin, tout_le_jour: e.journee };
+        const statut = statutCreneau(creneau, t);
+        return (
+          <li key={`${e.debut} ${e.titre}`} data-creneau={e.titre} data-statut={statut} className="rk-creneau">
+            <span className="rk-creneau-plage">{plageCreneau(creneau)}</span>
+            <span className="rk-creneau-titre" title={[e.titre, e.lieu].filter(Boolean).join(", ")}>
+              {e.titre}
+              {e.lieu && <span className="v2-creneau-lieu"> · {e.lieu}</span>}
+            </span>
+            {statut === "en-cours" && <span className="rk-creneau-tag">En cours</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Boite({ emails, t }: { emails: Emails; t: number }) {
+  if (!emails.connecte) return null;
+  if (emails.derniers.length === 0) return <p className="rk-ciel-vide v2-jour-vide">Aucun email.</p>;
+  return (
+    <ul className="rk-ciel-mails">
+      {emails.derniers.map((m, i) => (
+        <li key={`${i} ${m.heure} ${m.objet}`} data-email={m.objet} data-lu={m.lu ? "" : undefined} className="rk-mail">
+          <span role="img" aria-label={m.lu ? "lu" : "non lu"} className={`rk-mail-point${m.lu ? " rk-mail-point--lu" : ""}`} />
+          <span className="min-w-0" title={`${m.de} : ${m.objet}`}>
+            <span className="rk-mail-de">{m.de}</span>
+            <span className="rk-mail-sujet">{m.objet}</span>
+          </span>
+          <span className="rk-mail-heure">{m.heure && jour(m.heure, t)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const nonLus = (n: number) => (n === 0 ? "tout est lu" : n === 1 ? "1 non lu" : `${n} non lus`);
 
 function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes }) {
   const [ouvert, setOuvert] = useState(false);
@@ -105,7 +181,17 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
   );
 }
 
-export function Ciel({ hh, mm, t, notes, gestes }: { hh: string; mm: string; t: number; notes: Note[] | null; gestes: GestesNotes }) {
+export function Ciel({ hh, mm, t, aujourdhui, notes, gestes, onConnecter }: {
+  hh: string;
+  mm: string;
+  t: number;
+  /** undefined : pas encore de réponse du service. */
+  aujourdhui: Aujourdhui | undefined;
+  notes: Note[] | null;
+  gestes: GestesNotes;
+  onConnecter: () => void;
+}) {
+  const { agenda, emails } = aujourdhui ?? {};
   const visible = useFenetreVisible();
   const etat = etatCiel(new Date(t).getHours());
   return (
@@ -131,9 +217,22 @@ export function Ciel({ hh, mm, t, notes, gestes }: { hh: string; mm: string; t: 
         </div>
         <section aria-label="Aujourd'hui" className="rk-ciel-carte rk-ombre-dure">
           <Entete titre="Aujourd'hui" lien="Planning →" url={AGENDA} />
-          <p className="rk-ciel-vide v2-jour-vide">Agenda non connecté.</p>
-          <Entete filet titre="Emails" lien="Boîte →" url={BOITE} />
-          <p className="rk-ciel-vide v2-jour-vide">Non connecté.</p>
+          <Source etat={agenda} absent="Agenda non connecté." t={t} onConnecter={onConnecter}>
+            {agenda && <Creneaux agenda={agenda} t={t} />}
+          </Source>
+          <Entete
+            filet
+            titre={
+              <>
+                Emails
+                {emails?.connecte && emails.non_lus !== null && <span data-non-lus={emails.non_lus}> · {nonLus(emails.non_lus)}</span>}
+              </>
+            }
+            lien="Boîte →" url={BOITE}
+          />
+          <Source etat={emails} absent="Non connecté." t={t} onConnecter={onConnecter}>
+            {emails && <Boite emails={emails} t={t} />}
+          </Source>
         </section>
         <Notes notes={notes} gestes={gestes} />
       </div>

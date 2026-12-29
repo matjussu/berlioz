@@ -13,7 +13,8 @@ import { duree } from "./duree";
 import { Liens } from "./Liens";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { Sismographe } from "./Sismographe";
-import type { FicheAgent, Note, Reglages } from "./types";
+import type { Aujourdhui, FicheAgent, Note, Reglages } from "./types";
+import { useLecture } from "./useLecture";
 
 function Rallumer({ nom, onRallumer }: { nom: string; onRallumer: (nom: string) => Promise<unknown> }) {
   const [enCours, setEnCours] = useState(false);
@@ -105,7 +106,7 @@ function SansPrincipal({ service, principal, onCreer }: { service: Service; prin
   );
 }
 
-export function Accueil({ service, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRallumer, onNouveau, onCreerPrincipal }: {
+export function Accueil({ service, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRallumer, onNouveau, onCreerPrincipal, onConnecter }: {
   agents: FicheAgent[];
   notes: Note[] | null;
   reglages: Reglages | null;
@@ -116,16 +117,19 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
   onRallumer: (nom: string) => Promise<unknown>;
   onNouveau: () => void;
   onCreerPrincipal: (p: Principal) => Promise<string | null>;
+  /** Mène là où l'agenda et la boîte se branchent. */
+  onConnecter: () => void;
 }) {
   const { hh, mm, t } = useHeureMinute();
   const visible = useFenetreVisible();
+  const { valeur: aujourdhui } = useLecture<Aujourdhui>(service, "aujourdhui.lire", "{}", "aujourdhui.change");
   const lignes = lignesAccueil(agents);
   // L'horloge avance toutes les 20 s : un geste plus récent qu'elle la devance, sinon
   // il n'apparaîtrait qu'au tour suivant. Une seule fin pour toutes les lignes.
   const fin = Math.max(t, dernierGeste(agents));
   return (
     <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
-      <Ciel hh={hh} mm={mm} t={t} notes={notes} gestes={gestesNotes} />
+      <Ciel hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} />
       <Liens liens={reglages && (reglages.liens ?? [])}>
         <button type="button" data-action="ouvrir-agent" disabled={ouverture} onClick={onNouveau} className="v2-ouvrir">
           {ouverture ? "Ouverture…" : "+ Ouvrir un agent"}

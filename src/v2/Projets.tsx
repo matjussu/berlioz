@@ -12,7 +12,7 @@ import { court } from "./chemin";
 import { duree } from "./duree";
 import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lecture";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
-import { Lecture } from "./Lecture";
+import { IMAGE, Lecture } from "./Lecture";
 import { EnLigne, Lignes } from "./Texte";
 import type { FicheAgent, MissionProjet, Projet, ResumeProjet } from "./types";
 import { rendezVous } from "./horaire";
@@ -135,10 +135,10 @@ function Bloc<T>({ titre, lignes, vide, liste, children }: {
 /** Ce que la fenêtre sait montrer d'un fichier : son texte. */
 const LISIBLE = /\.(?:md|txt|csv|json)$/i;
 
-function Document({ nom, chemin, onLire }: { nom: string; chemin: string; onLire: (chemin: string) => void }) {
+function Document({ nom, chemin, image, onLire }: { nom: string; chemin: string; image?: boolean; onLire: (chemin: string) => void }) {
   return (
     <li>
-      <button type="button" data-document={nom} title={chemin} disabled={!LISIBLE.test(nom)} onClick={() => onLire(chemin)}>
+      <button type="button" data-document={nom} title={chemin} disabled={!LISIBLE.test(nom) && !(image && IMAGE.test(nom))} onClick={() => onLire(chemin)}>
         <span className="v2-extension">{/\.([^.]+)$/.exec(nom)?.[1] ?? "doc"}</span>
         <span className="truncate">{nom.replace(/\.[^.]+$/, "")}</span>
       </button>
@@ -300,7 +300,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
               </Bloc>
               {projet.artefacts.length > 0 && (
                 <Bloc titre="Artefacts" lignes={projet.artefacts} liste="v2-documents">
-                  {(d) => <Document key={d.chemin} nom={d.nom} chemin={d.chemin} onLire={setLu} />}
+                  {(d) => <Document key={d.chemin} image nom={d.nom} chemin={d.chemin} onLire={setLu} />}
                 </Bloc>
               )}
               {projet.git && (

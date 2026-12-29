@@ -3,31 +3,22 @@
 
 import { useState, type FormEvent } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
-import { JOURS, MINUTES_MIN, aQui, enChamps, lireChamps, phraseDe, quand, rendezVous, type Champs } from "./horaire";
+import { DELAI_LONG } from "./client";
+import { JOURS, MINUTES_MIN, dernierPassage, enChamps, lireChamps, phraseDe, rendezVous, soude, type Champs } from "./horaire";
 import type { Automatisation, Cible, Compris, FicheAgent, Horaire, ResumeProjet } from "./types";
 import { useLecture } from "./useLecture";
 import type { Service } from "./useService";
 
 type Prete = { horaire: Horaire; cible: Cible; texte: string };
 
+/** Hors de l'alphabet d'un nom d'agent. */
+const A_CHOISIR = "?";
+
 const FORMES: { id: Horaire["type"]; libelle: string }[] = [
   { id: "daily", libelle: "Tous les jours" },
   { id: "weekly", libelle: "Certains jours" },
   { id: "interval", libelle: "Régulièrement" },
 ];
-
-function Resume({ horaire, cible, texte }: Prete) {
-  return (
-    <dl className="v2-compris">
-      <dt>Quand</dt>
-      <dd>{quand(horaire)}</dd>
-      <dt>À qui</dt>
-      <dd>{aQui(cible)}</dd>
-      <dt>Texte</dt>
-      <dd>« {texte} »</dd>
-    </dl>
-  );
-}
 
 function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: {
   depart: Champs;
@@ -91,14 +82,19 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
       <div className="v2-champs">
         <label className="v2-reglage">
           <span className="v2-etiquette">À qui</span>
-          <select data-champ="agent" value={c.agent} onChange={(e) => poser({ agent: e.target.value })} className="rk-champ">
+          <select data-champ="agent" value={c.agent ?? A_CHOISIR} onChange={(e) => poser({ agent: e.target.value })} className="rk-champ">
+            {c.agent === null && (
+              <option value={A_CHOISIR} disabled>
+                À choisir
+              </option>
+            )}
             <option value="">Un agent neuf</option>
             {[...new Set(c.agent ? [c.agent, ...noms] : noms)].map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
         </label>
-        {!c.agent && (
+        {c.agent === "" && (
           <label className="v2-reglage">
             <span className="v2-etiquette">Sur le projet</span>
             <select data-champ="projet" value={c.projet} onChange={(e) => poser({ projet: e.target.value })} className="rk-champ">
@@ -138,7 +134,7 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
     setRefus(null);
     setCompris(null);
     try {
-      const c = await service.client.demander<Compris>("automatisations.interpreter", { phrase: phrase.trim() });
+      const c = await service.client.demander<Compris>("automatisations.interpreter", { phrase: phrase.trim() }, DELAI_LONG);
       setCompris(c);
       setCorrige(!c.horaire || !c.cible);
     } catch (e2) {
@@ -200,7 +196,7 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
               />
             ) : (
               <>
-                <Resume {...prete} />
+                <p className="v2-compris">{soude(compris.en_clair ?? "")}</p>
                 <div className="v2-correction-ligne">
                   <button type="button" data-action="confirmer" onClick={() => void creer(prete, compris.phrase).then(setRefus)} className="rk-btn-2 v2-btn-plein">
                     C'est ça, créer
@@ -259,21 +255,13 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
               <dt>Prochain</dt>
               <dd>{a.active && a.prochain ? rendezVous(a.prochain, t) : "aucun, en pause"}</dd>
             </div>
-            <div data-dernier={!dernier ? "jamais" : dernier.reussi === null ? "en-cours" : dernier.reussi ? "reussi" : "rate"}>
+            <div data-dernier={!dernier ? "jamais" : dernier.reussi === null ? "en-cours" : dernier.reussi ? "remis" : "abandonne"}>
               <dt>Dernier</dt>
-              <dd>
-                {!dernier
-                  ? "pas encore passé"
-                  : dernier.reussi === null
-                    ? "en cours"
-                    : `${dernier.reussi ? "réussi" : "raté"}, ${rendezVous(dernier.heure, t)}`}
-              </dd>
+              <dd>{dernierPassage(dernier, t)}</dd>
             </div>
           </dl>
           {dernier?.reussi === false && dernier.pourquoi && <p className="v2-refus">{dernier.pourquoi}</p>}
-          <p className="v2-automatisation-fait">
-            {quand(a.horaire)}, à {aQui(a.cible)} : « {a.texte} »
-          </p>
+          <p className="v2-automatisation-fait">{soude(a.en_clair)}</p>
           <div className="v2-automatisation-gestes">
             {geste === "supprimer" ? (
               <>

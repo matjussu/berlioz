@@ -1,10 +1,12 @@
 // Les réglages : ceux de `berlioz.json`, écrits un par un, et le mode de la fenêtre.
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { useHeureMinute } from "@/components/roster/Horloge";
 import { useMode } from "@/hooks/useMode";
 import { poserMode, type Mode } from "@/lib/mode";
 import { adresse } from "./adresse";
 import { Automatisations } from "./Automatisations";
+import { Branchements } from "./Branchements";
 import { ChampDossier } from "./ChampDossier";
 import { court } from "./chemin";
 import { CreerPrincipal, type Principal } from "./CreerPrincipal";
@@ -130,6 +132,7 @@ type PropsGeneral = {
 const ONGLETS = [
   { id: null, libelle: "Général" },
   { id: "automatisations", libelle: "Automatisations" },
+  { id: "comptes", libelle: "Comptes" },
 ];
 
 export function Reglages({ onglet, onOnglet, ...general }: PropsGeneral & {
@@ -149,8 +152,23 @@ export function Reglages({ onglet, onOnglet, ...general }: PropsGeneral & {
           ))}
         </nav>
       </header>
-      {lu ? <Automatisations agents={general.agents} service={general.service} /> : <General {...general} />}
+      {lu === "automatisations" ? (
+        <Automatisations agents={general.agents} service={general.service} />
+      ) : lu === "comptes" ? (
+        <Comptes service={general.service} />
+      ) : (
+        <General {...general} />
+      )}
     </main>
+  );
+}
+
+function Comptes({ service }: { service: Service }) {
+  const { t } = useHeureMinute();
+  return (
+    <Groupe titre="Agenda et emails" aide="Ce que l'accueil montre à côté de l'horloge, en lecture seule. Adresse et mot de passe vont dans le trousseau de l'ordinateur ; Berlioz ne les réaffiche jamais.">
+      <Branchements service={service} t={t} />
+    </Groupe>
   );
 }
 
@@ -197,19 +215,6 @@ function General({ service, reglages, agents, onEcrire, onCreerPrincipal }: Prop
             </button>
           ))}
         </div>
-      </Groupe>
-      <Groupe titre="Agenda et emails" aide="Ce que l'accueil montrera à côté de l'horloge.">
-        <dl className="v2-reperes v2-branchements">
-          <div>
-            <dt>Agenda</dt>
-            <dd>non connecté</dd>
-          </div>
-          <div>
-            <dt>Emails</dt>
-            <dd>non connecté</dd>
-          </div>
-        </dl>
-        <p className="v2-rien">Le branchement n'est pas encore possible d'ici.</p>
       </Groupe>
     </>
   );

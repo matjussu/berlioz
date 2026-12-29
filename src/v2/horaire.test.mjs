@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aQui, enChamps, lireChamps, phraseDe, quand, rendezVous } from "./horaire.ts";
+import { aQui, dernierPassage, enChamps, lireChamps, phraseDe, quand, rendezVous } from "./horaire.ts";
 
 test("quand : les trois formes d'horaire se disent en français", () => {
   assert.equal(quand({ type: "interval", minutes: 30 }), "Toutes les 30 minutes");
@@ -24,6 +24,7 @@ test("les champs rendent ce qu'ils ont reçu", () => {
 
 test("ce qui manque se dit, et rien ne se devine", () => {
   assert.match(lireChamps(enChamps(null, null, "Va.")).manque, /heure/);
+  assert.match(lireChamps(enChamps({ type: "daily", heure: "08:00" }, null, "Va.")).manque, /à qui/);
   const c = enChamps({ type: "daily", heure: "08:00" }, { agent: "vera" }, "Va.");
   assert.match(lireChamps({ ...c, type: "interval", minutes: "5" }).manque, /15 minutes/);
   assert.match(lireChamps({ ...c, type: "interval", minutes: "" }).manque, /15 minutes/);
@@ -44,4 +45,15 @@ test("rendezVous : le jour se dit par rapport à aujourd'hui", () => {
   assert.equal(rendezVous(le(28, 18, 0), t), "hier à 18h");
   assert.equal(rendezVous(le(31, 8, 30), t), "jeudi 31/12 à 8h30");
   assert.equal(rendezVous("n'importe quoi", t), "");
+});
+
+test("un passage : un texte remis ne se dit jamais réussi", () => {
+  const t = new Date(2026, 11, 29, 12, 0).getTime();
+  const heure = new Date(2026, 11, 29, 8, 30).toISOString();
+  const p = { heure, prevu: heure, reussi: true, pourquoi: null, agent: "vera" };
+  assert.equal(dernierPassage(undefined, t), "pas encore passé");
+  assert.equal(dernierPassage(p, t), "texte remis à vera, aujourd'hui à 8h30");
+  assert.equal(dernierPassage({ ...p, prevu: null }, t), "texte remis à vera, aujourd'hui à 8h30, lancé à la main");
+  assert.equal(dernierPassage({ ...p, reussi: null, agent: null }, t), "en cours");
+  assert.equal(dernierPassage({ ...p, reussi: false, agent: null }, t), "abandonné, aujourd'hui à 8h30");
 });

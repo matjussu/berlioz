@@ -30,6 +30,8 @@ type Options = {
 
 const DELAIS = [300, 800, 2000, 4000];
 const DELAI_REPONSE = 30_000;
+/** Lire une phrase ou essayer une boîte : le service se donne lui-même jusqu'à une minute. */
+export const DELAI_LONG = 90_000;
 
 function messageErreur(e: unknown): string {
   if (typeof e === "string") return e;
@@ -82,7 +84,7 @@ export class ClientService {
     return () => void this.surLiaison.delete(fn);
   }
 
-  demander<T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  demander<T = unknown>(method: string, params: Record<string, unknown> = {}, delai = this.options.delaiReponse ?? DELAI_REPONSE): Promise<T> {
     const prise = this.prise;
     if (!prise || this.liaison !== "branche") {
       return Promise.reject(new Error("le service est injoignable"));
@@ -92,7 +94,7 @@ export class ClientService {
       const minuterie = setTimeout(() => {
         this.attentes.delete(id);
         rejeter(new Error(`${method} : pas de réponse du service`));
-      }, this.options.delaiReponse ?? DELAI_REPONSE);
+      }, delai);
       this.attentes.set(id, { resoudre: resoudre as (v: unknown) => void, rejeter, minuterie });
       prise.send(JSON.stringify({ id, method, params }));
     });

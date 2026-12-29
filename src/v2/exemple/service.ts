@@ -3,7 +3,8 @@
 // 28/12/2026, statut-essai-b.json), les fiches et le terminal sont écrits à la main.
 
 import type { Prise } from "../client";
-import type { Automatisation, Capot, Compris, FicheAgent, Geste, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
+import { aQui, quand } from "../horaire";
+import type { Aujourdhui, Automatisation, Capot, Cible, Compris, FicheAgent, Geste, Horaire, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
 
 const JAUGE: Jauge = {
   contexte_pct: 9,
@@ -184,24 +185,53 @@ const dans = (jours: number, h: number, m: number) => {
   return d.toISOString();
 };
 const SEMAINE = ["lun", "mar", "mer", "jeu", "ven"];
-const AUTOMATISATIONS = (): Automatisation[] => [
-  { slug: "resume-du-matin", phrase: "tous les matins de semaine à 8h30, demande à jarvis le résumé de la veille", horaire: { type: "weekly", jours: SEMAINE, heure: "08:30" }, cible: { agent: "jarvis" }, texte: "Fais-moi le résumé de la veille.", active: true, prochain: dans(1, 8, 30), passages: [{ heure: dans(-1, 8, 30), reussi: true, pourquoi: null }, { heure: dans(0, 8, 30), reussi: true, pourquoi: null }], en_cours: false },
-  { slug: "dependances", phrase: "chaque lundi à 9h, ouvre un agent sur ridkod pour vérifier les dépendances", horaire: { type: "weekly", jours: ["lun"], heure: "09:00" }, cible: { nouvel_agent: { projet: "ridkod" } }, texte: "Vérifie les dépendances du projet et dis-moi lesquelles sont en retard.", active: true, prochain: dans(6, 9, 0), passages: [{ heure: dans(-1, 9, 0), reussi: false, pourquoi: "texte non remis : l'agent posait une question" }], en_cours: false },
+const enClair = (a: { horaire: Horaire; cible: Cible; texte: string }) => `${quand(a.horaire)}, écrire à ${aQui(a.cible)} : « ${a.texte} »`;
+const AUTOMATISATIONS = (): Automatisation[] => ([
+  { slug: "resume-du-matin", phrase: "tous les matins de semaine à 8h30, demande à jarvis le résumé de la veille", horaire: { type: "weekly", jours: SEMAINE, heure: "08:30" }, cible: { agent: "jarvis" }, texte: "Fais-moi le résumé de la veille.", active: true, prochain: dans(1, 8, 30), passages: [-1, 0].map((j) => ({ heure: dans(j, 8, 30), prevu: dans(j, 8, 30), reussi: true, pourquoi: null, agent: "jarvis" })), en_cours: false },
+  { slug: "dependances", phrase: "chaque lundi à 9h, ouvre un agent sur ridkod pour vérifier les dépendances", horaire: { type: "weekly", jours: ["lun"], heure: "09:00" }, cible: { nouvel_agent: { projet: "ridkod" } }, texte: "Vérifie les dépendances du projet et dis-moi lesquelles sont en retard.", active: true, prochain: dans(6, 9, 0), passages: [{ heure: dans(-1, 9, 0), prevu: dans(-1, 9, 0), reussi: false, pourquoi: "texte non remis : l'agent posait une question", agent: null }], en_cours: false },
   { slug: "sauvegarde", phrase: "toutes les 2 heures, demande à memoire-1 de sauvegarder", horaire: { type: "interval", minutes: 120 }, cible: { agent: "memoire-1" }, texte: "Sauvegarde le travail en cours.", active: false, prochain: null, passages: [], en_cours: false },
-];
+] as Omit<Automatisation, "en_clair">[]).map((a) => ({ ...a, en_clair: enClair(a) }));
 /** Une lecture très grossière, pour dessiner : le vrai fait lire la phrase par Claude Code. */
 const comprendre = (phrase: string): Compris => {
   const heure = /(\d{1,2})\s*h\s*(\d{2})?/.exec(phrase);
   const horaire = heure ? { heure: `${heure[1].padStart(2, "0")}:${heure[2] ?? "00"}` } : null;
+  const lu = {
+    horaire: horaire && ((/semaine/.test(phrase) ? { type: "weekly", jours: SEMAINE, ...horaire } : { type: "daily", ...horaire }) as Horaire),
+    cible: /jarvis/.test(phrase) ? { agent: "jarvis" } : null,
+    texte: "Fais-moi le résumé de la veille.",
+  };
   return {
     nom: "essai",
     phrase,
-    horaire: horaire && (/semaine/.test(phrase) ? { type: "weekly", jours: SEMAINE, ...horaire } : { type: "daily", ...horaire }),
-    cible: { agent: "jarvis" },
-    texte: "Fais-moi le résumé de la veille.",
-    problemes: horaire ? [] : ["La phrase ne dit pas à quelle heure."],
+    ...lu,
+    en_clair: lu.horaire && lu.cible && enClair({ ...lu, horaire: lu.horaire, cible: lu.cible }),
+    problemes: [...(lu.horaire ? [] : ["La phrase ne dit pas à quelle heure."]), ...(lu.cible ? [] : ["La phrase ne dit pas à qui."])],
   };
 };
+
+const AUJOURDHUI = (): Aujourdhui => ({
+  agenda: {
+    connecte: true,
+    lu: ilYA(4),
+    erreur: null,
+    evenements: [
+      { debut: dans(0, 0, 0), fin: dans(1, 0, 0), titre: "Semaine de révision", lieu: null, journee: true },
+      { debut: ilYA(200), fin: ilYA(140), titre: "Dentiste", lieu: "12 rue des Lilas", journee: false },
+      { debut: ilYA(20), fin: ilYA(-40), titre: "Point hebdomadaire", lieu: null, journee: false },
+      { debut: ilYA(-120), fin: ilYA(-180), titre: "Relecture du plan du chapitre 2 avec toute l'équipe", lieu: "Salle B12", journee: false },
+    ],
+  },
+  emails: {
+    connecte: true,
+    lu: ilYA(2),
+    erreur: null,
+    compte: "toi@exemple.invalid",
+    non_lus: 5,
+    derniers: ["Compte rendu de lundi", "Ta commande est partie", "Invitation : point hebdomadaire", "Votre facture de décembre est disponible dans votre espace"].map((objet, i) => ({ de: `Expéditeur ${i + 1}`, objet, heure: ilYA(25 + i * 400), lu: i > 1 })),
+  },
+});
+/** Un carré orange, pour voir une image s'ouvrir. */
+const IMAGE = "R0lGODdhAQABAIAAAP9KAAAAACwAAAAAAQABAAACAkQBADs=";
 
 const COURRIER = (): LigneCourrier[] => [
   { heure: ilYA(318), de: "berlioz", vers: "jarvis", debut: "Mission ouverte : berlioz-1 sur berlioz. Objectif : reprendre Berlioz.", refuse: false, remis: true },
@@ -273,6 +303,12 @@ export function priseExemple(): Prise {
     dire({ event: "automatisations.change", params: { automatisations } });
     return null;
   };
+  let aujourdhui: Aujourdhui = sansPrincipal ? { agenda: { connecte: false }, emails: { connecte: false } } : AUJOURDHUI();
+  const poserJour = (plus: Partial<Aujourdhui>) => {
+    aujourdhui = { ...aujourdhui, ...plus };
+    dire({ event: "aujourdhui.change", params: aujourdhui });
+    return Object.values(plus)[0];
+  };
   let reglages: Reglages = {
     dossier_projets: "/home/exemple/projets",
     principal: sansPrincipal ? null : { nom: "jarvis", dossier: "/home/exemple" },
@@ -301,7 +337,7 @@ export function priseExemple(): Prise {
     courrier.push(ligne);
     dire({ event: "courrier.nouveau", params: { ligne } });
   };
-  (window as unknown as { berliozExemple: unknown }).berliozExemple = { message };
+  (window as unknown as { berliozExemple: unknown }).berliozExemple = { message, poserJour };
   let notes: Note[] = [
     { id: "1", texte: "Relire le contrat de Berlioz", fait: false, creee: ilYA(300) },
     { id: "2", texte: "Changer la batterie du portable", fait: false, creee: ilYA(200) },
@@ -418,14 +454,28 @@ export function priseExemple(): Prise {
         return comprendre(String(p.phrase));
       case "automatisations.creer": {
         const { nom, ...a } = p as unknown as Automatisation & { nom: string };
-        return poserAutomatisations([...automatisations, { ...a, slug: `${nom}-${automatisations.length}`, active: true, prochain: dans(1, 8, 30), passages: [], en_cours: false }]);
+        return poserAutomatisations([...automatisations, { ...a, en_clair: enClair(a), slug: `${nom}-${automatisations.length}`, active: true, prochain: dans(1, 8, 30), passages: [], en_cours: false }]);
       }
       case "automatisations.modifier":
-        return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, ...p, prochain: (p.active ?? a.active) ? (a.prochain ?? dans(1, 8, 30)) : null } : a)));
+        return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, ...p, en_clair: enClair({ ...a, ...p }), prochain: (p.active ?? a.active) ? (a.prochain ?? dans(1, 8, 30)) : null } : a)));
       case "automatisations.supprimer":
         return poserAutomatisations(automatisations.filter((a) => a.slug !== p.slug));
       case "automatisations.lancer":
-        return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, passages: [...a.passages, { heure: ilYA(0), reussi: true, pourquoi: null }] } : a)));
+        return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, passages: [...a.passages, { heure: ilYA(0), prevu: null, reussi: true, pourquoi: null, agent: "agent" in a.cible ? a.cible.agent : "ridkod-2" }] } : a)));
+      case "aujourdhui.lire":
+        return aujourdhui;
+      case "agenda.connecter":
+        if (!/^https:/.test(String(p.adresse))) return refuser("adresse : elle doit commencer par https://");
+        return poserJour({ agenda: AUJOURDHUI().agenda });
+      case "emails.connecter":
+        if (p.mot_de_passe === "faux") return refuser("identifiant ou mot de passe refusé (il faut un mot de passe d'application)");
+        return poserJour({ emails: { ...AUJOURDHUI().emails, compte: String(p.identifiant) } as Aujourdhui["emails"] });
+      case "agenda.deconnecter":
+        return poserJour({ agenda: { connecte: false } });
+      case "emails.deconnecter":
+        return poserJour({ emails: { connecte: false } });
+      case "artefact.image":
+        return { chemin: p.chemin, nom: String(p.chemin).split("/").pop(), taille: 35, type: "image/gif", base64: IMAGE };
       case "dossiers.lister": {
         const chemin = String(p.chemin ?? "/home/exemple");
         const sous: Record<string, string[]> = { "/home/exemple": ["Documents", "Images", "projets"], "/home/exemple/projets": ["berlioz", "carnet", "clairiere", "memoire", "ridkod"] };
