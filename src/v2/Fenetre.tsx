@@ -7,13 +7,14 @@ import { dockVide, fermerFiche, lireDock, ouvrirFiche, serialiserDock, type Dock
 import { Accueil } from "./Accueil";
 import { estAllume } from "./agents";
 import type { Prise } from "./client";
-import { connexionDeLaPage } from "./connexion";
+import { connexionDeLaPage, type Motif } from "./connexion";
 import { Dock } from "./Dock";
 import type { Demande } from "./FicheAgent";
 import { Graphe } from "./Graphe";
 import type { Pos } from "./graphe-calcul";
 import { Planning } from "./Planning";
 import { Projets } from "./Projets";
+import { jour } from "./projets-lecture";
 import type { Principal } from "./CreerPrincipal";
 import { Reglages } from "./Reglages";
 import type { Quota } from "./types";
@@ -101,8 +102,23 @@ function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onP
   );
 }
 
-/** Le service n'a jamais répondu : on le dit, et on laisse régler la prise. */
-function Injoignable() {
+const SANS_LIAISON: Record<Motif, { titre: string; phrase: string }> = {
+  absent: {
+    titre: "Le service ne répond pas",
+    phrase: "Tes agents vivent dans le service, pas dans cette fenêtre. Elle se branchera seule dès qu'il répondra.",
+  },
+  refuse: {
+    titre: "Le service refuse cette fenêtre",
+    phrase: "Il répond, mais le jeton de cette adresse n'est pas le sien. Ferme cette fenêtre et rouvre Berlioz, ou colle ici le jeton écrit dans service.json, dans le dossier de Berlioz.",
+  },
+  "sans-jeton": {
+    titre: "Il manque le jeton",
+    phrase: "Le service répond, mais cette adresse a été ouverte sans son jeton. Ferme cette fenêtre et rouvre Berlioz, ou colle ici le jeton écrit dans service.json, dans le dossier de Berlioz.",
+  },
+};
+
+/** La fenêtre n'a jamais été branchée : on dit pourquoi, et on laisse régler la prise. */
+function Injoignable({ motif }: { motif: Motif }) {
   const page = connexionDeLaPage();
   const regler = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -115,14 +131,14 @@ function Injoignable() {
     window.location.search = q.toString();
   };
   return (
-    <main data-surface="injoignable" className="rk-fade flex flex-1 items-center justify-center px-10">
+    <main data-surface="injoignable" data-motif={motif} className="rk-fade flex flex-1 items-center justify-center px-10">
       <form onSubmit={regler} className="rk-carte rk-ombre-dure flex w-full max-w-[56ch] flex-col">
         <div className="flex items-center gap-3 border-b border-rk-rule px-5 py-3">
           <span aria-hidden className="size-[10px] flex-none bg-rk-accent" />
-          <h1 className="rk-libelle-fort">Le service ne répond pas</h1>
+          <h1 className="rk-libelle-fort">{SANS_LIAISON[motif].titre}</h1>
         </div>
         <p className="rk-prose rk-prose-fort px-5 pt-4">
-          Tes agents vivent dans le service, pas dans cette fenêtre. Elle se rebranche seule dès qu'il répond.
+          {SANS_LIAISON[motif].phrase}
         </p>
         <div className="flex items-end gap-3 px-5 py-4">
           <label className="v2-reglage w-[110px]">
@@ -144,7 +160,7 @@ function Injoignable() {
 
 export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   const service = useService(prise);
-  const { agents, liaison, quota, erreur } = service;
+  const { agents, liaison, coupure, quota, erreur } = service;
   const [dock, setDock] = useState<EtatDock>(dockVide);
   const [largeur, setLargeur] = useState(LARGEUR_FICHE);
   const [restaure, setRestaure] = useState(false);
@@ -196,9 +212,16 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
       <BarreHaute page={page} onPage={(p) => allerA(p)} allumes={agents && agents.filter(estAllume).length} quota={quota} exemple={!!prise} />
-      {agents && liaison === "coupe" && (
-        <p role="status" className="v2-bandeau">
-          Le service ne répond plus. Ce que tu vois date de la coupure.
+      {agents && coupure && (
+        <p role="status" data-coupure={coupure.motif ?? "absent"} className="v2-bandeau">
+          {coupure.motif === "refuse" || coupure.motif === "sans-jeton"
+            ? "Le service est revenu mais refuse cette fenêtre : ferme-la et rouvre Berlioz."
+            : `Le service ne répond plus : tout est figé à ${jour(new Date(coupure.depuis).toISOString(), coupure.depuis)}. La fenêtre se rebranchera seule.`}
+        </p>
+      )}
+      {service.sansClaude && !coupure && (
+        <p role="status" data-sans-claude="" className="v2-bandeau">
+          Claude Code ne répond pas sur cet ordinateur, aucun agent ne peut s'allumer. Installe-le, puis redémarre le service de Berlioz.
         </p>
       )}
       {erreur && liaison === "branche" && (
@@ -218,7 +241,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
         </p>
       )}
       {agents ? (
-        <div className="relative flex min-h-0 flex-1">
+        <div data-fige={coupure ? "" : undefined} className="relative flex min-h-0 flex-1">
           {page === "planning" ? (
             <Planning
               agents={agents}
@@ -273,10 +296,12 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
             onLargeur={setLargeur}
           />
         </div>
-      ) : liaison === "coupe" ? (
-        <Injoignable />
+      ) : coupure?.motif ? (
+        <Injoignable motif={coupure.motif} />
       ) : (
-        <main className="flex-1" />
+        <main className="flex-1">
+          <p className="v2-vide v2-tardif">Branchement au service…</p>
+        </main>
       )}
     </div>
   );

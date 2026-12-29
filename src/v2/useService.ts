@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientService, type Liaison, type Prise } from "./client";
-import { adresseService } from "./connexion";
+import { adresseService, motifCoupure, type Motif } from "./connexion";
 import type { Pulse } from "@/lib/pulse-graphe.mjs";
 import { poserFiche, poserGeste, poserJauge } from "./agents";
 import type { Pos } from "./graphe-calcul";
 import type { Missions } from "./mission";
-import type { FicheAgent, Geste, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
+import type { EtatService, FicheAgent, Geste, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
 
 export type Service = ReturnType<typeof useService>;
 
@@ -23,6 +23,9 @@ function phraseAlerte(type: string, nom: string, manque: string[]): string | nul
 
 export function useService(creer?: (adresse: string) => Prise) {
   const [liaison, setLiaison] = useState<Liaison>("connexion");
+  /** `motif` : null tant qu'aucun essai de se rebrancher n'a échoué. */
+  const [coupure, setCoupure] = useState<{ depuis: number; motif: Motif | null } | null>(null);
+  const [sansClaude, setSansClaude] = useState(false);
   /** null tant que le service n'a jamais répondu : ni vide, ni plein. */
   const [agents, setAgents] = useState<FicheAgent[] | null>(null);
   const [quota, setQuota] = useState<Quota | null>(null);
@@ -47,6 +50,7 @@ export function useService(creer?: (adresse: string) => Prise) {
       new ClientService({
         adresse: adresseService,
         creer: refCreer.current ?? ((a) => new WebSocket(a) as unknown as Prise),
+        surEchec: () => void motifCoupure().then((motif) => setCoupure((c) => c && { ...c, motif })),
       }),
     [],
   );
@@ -79,8 +83,12 @@ export function useService(creer?: (adresse: string) => Prise) {
         .catch((e: Error) => setErreur(e.message));
     const finLiaison = client.suivreLiaison((l) => {
       setLiaison(l);
+      setCoupure(l === "coupe" ? { depuis: Date.now(), motif: null } : null);
       if (l !== "branche") return;
+      // Un service redémarré abandonne les clôtures en route : les fiches de mission diront où elles en sont.
+      setClotures([]);
       void lister();
+      client.demander<EtatService>("service.etat").then((e) => setSansClaude(!!e?.harnais.some((h) => !h.version)), () => {});
       client.demander<Note[]>("notes.lister").then(setNotes, () => setNotes(null));
       client.demander<Record<string, Pos>>("graphe.lire").then((p) => setPosees(p ?? {}), () => {});
       client.demander<Reglages>("reglages.lire").then(setReglages, () => setReglages(null));
@@ -219,6 +227,8 @@ export function useService(creer?: (adresse: string) => Prise) {
   return {
     client,
     liaison,
+    coupure,
+    sansClaude,
     agents,
     quota,
     notes,

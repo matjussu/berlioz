@@ -32,6 +32,20 @@ export async function lireConnexion(): Promise<Connexion> {
   };
 }
 
+/** Pourquoi la liaison ne se fait pas : personne au bout, ou quelqu'un qui refuse ce jeton. Le
+ *  navigateur ne le dit pas d'un WebSocket refusé ; la page servie sur le même port, si. */
+export type Motif = "absent" | "refuse" | "sans-jeton";
+
+export async function motifCoupure(): Promise<Motif> {
+  const { port, jeton } = await lireConnexion();
+  try {
+    await fetch(`http://127.0.0.1:${port}/`, { method: "HEAD", mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(3000) });
+  } catch {
+    return "absent";
+  }
+  return jeton ? "refuse" : "sans-jeton";
+}
+
 export async function adresseService(): Promise<string> {
   const { port, jeton } = await lireConnexion();
   return `ws://127.0.0.1:${port}/?jeton=${encodeURIComponent(jeton)}`;

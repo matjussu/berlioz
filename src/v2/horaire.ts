@@ -37,12 +37,12 @@ export const aQui = (c: Cible): string =>
   "agent" in c ? c.agent : c.nouvel_agent.projet ? `un agent neuf sur ${c.nouvel_agent.projet}` : "un agent neuf, sans projet";
 
 /** Les champs du formulaire : tous présents, pour changer d'avis sans rien perdre. */
-export type Champs = { type: Horaire["type"]; minutes: string; heure: string; jours: string[]; agent: string | null; projet: string; texte: string };
+export type Champs = { type: Horaire["type"] | null; minutes: string; heure: string; jours: string[]; agent: string | null; projet: string; texte: string };
 
-/** `agent` vide : un agent neuf ; null : à choisir. Ce que Berlioz n'a pas compris reste à remplir. */
+/** `agent` vide : un agent neuf ; null : à choisir, comme `type`. Ce que Berlioz n'a pas compris reste à remplir. */
 export function enChamps(horaire: Horaire | null, cible: Cible | null, texte: string): Champs {
   return {
-    type: horaire?.type ?? "daily",
+    type: horaire?.type ?? null,
     minutes: horaire?.type === "interval" ? String(horaire.minutes) : "30",
     heure: horaire && horaire.type !== "interval" ? horaire.heure : "",
     jours: horaire?.type === "weekly" ? horaire.jours : ["lun", "mar", "mer", "jeu", "ven"],
@@ -55,6 +55,7 @@ export function enChamps(horaire: Horaire | null, cible: Cible | null, texte: st
 /** Les champs relus, ou la première chose qui manque. */
 export function lireChamps(c: Champs): { horaire: Horaire; cible: Cible; texte: string } | { manque: string } {
   const minutes = Number(c.minutes);
+  if (c.type === null) return { manque: "Choisis quand l'envoyer." };
   if (c.type === "interval" && (!Number.isInteger(minutes) || minutes < MINUTES_MIN)) return { manque: `Au moins ${MINUTES_MIN} minutes entre deux passages.` };
   if (c.type !== "interval" && !c.heure) return { manque: "Il manque l'heure." };
   if (c.type === "weekly" && c.jours.length === 0) return { manque: "Choisis au moins un jour." };

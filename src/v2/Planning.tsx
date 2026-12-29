@@ -37,7 +37,7 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
   return (
     <main data-surface="planning" className="v2-planning">
       {lignes.length === 0 ? (
-        <p className="v2-vide">Aucune mission ouverte.</p>
+        <p className="v2-vide">Aucune mission ouverte. Ouvre un agent depuis l'accueil et donne-lui un travail : ses tâches se rangeront ici.</p>
       ) : (
         <div role="table" aria-label="Planning" className="v2-planning-table">
           <div role="row" className="v2-planning-tete">

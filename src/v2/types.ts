@@ -37,6 +37,9 @@ export type FicheAgent = {
   activite?: Geste[] | null;
 };
 
+/** `version` null : le programme est absent, ou n'a pas répondu au démarrage du service. */
+export type EtatService = { version: string; dossier: string; harnais: { nom: string; version: string | null }[] };
+
 export type EtatTache = "a-faire" | "en-cours" | "t-attend" | "fait";
 export type Tache = { etat: EtatTache; texte: string };
 

@@ -28,6 +28,8 @@ export const Terminal = forwardRef<
   const refTerm = useRef<Xterm | null>(null);
   const refFit = useRef<FitAddon | null>(null);
   const [pret, setPret] = useState(false);
+  /** Le terminal déjà attaché une fois : le retour de la liaison ne lui rend pas la main d'office. */
+  const refVu = useRef<Xterm | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   // Le terminal naît une fois les fontes là : xterm mesure sa cellule à
@@ -89,8 +91,7 @@ export const Terminal = forwardRef<
   // L'attache suit la liaison : une coupure la perd, le retour la refait.
   useEffect(() => {
     const term = refTerm.current;
-    const boite = refBoite.current;
-    if (!pret || !term || !boite || liaison !== "branche") return;
+    if (!pret || !term || liaison !== "branche") return;
     let vivant = true;
     // Muet tant que le tampon n'est pas rejoué : il contient d'anciennes
     // questions au terminal (position, couleurs) auxquelles xterm répondrait,
@@ -121,11 +122,25 @@ export const Terminal = forwardRef<
         term.write(tampon, () => {
           ecoute = true;
           term.scrollToBottom();
-          term.focus();
+          if (refVu.current !== term) term.focus();
+          refVu.current = term;
         });
       })
       .catch((e: Error) => vivant && setErreur(e.message));
 
+    return () => {
+      vivant = false;
+      frappe.dispose();
+      finSortie();
+      client.demander("terminal.detacher", { nom }).catch(() => {});
+    };
+  }, [pret, nom, client, liaison]);
+
+  // La grille suit la place qu'on lui laisse, même coupée du service : le bandeau d'une coupure la resserre.
+  useEffect(() => {
+    const term = refTerm.current;
+    const boite = refBoite.current;
+    if (!pret || !term || !boite) return;
     let minuterie: number | undefined;
     const suivre = new ResizeObserver(() => {
       window.clearTimeout(minuterie);
@@ -135,20 +150,16 @@ export const Terminal = forwardRef<
         if (`${term.cols}x${term.rows}` === avant) return;
         client
           .demander("terminal.taille", { nom, colonnes: term.cols, lignes: term.rows })
+          // Coupé, le service prendra la taille au retour, en s'attachant.
           .catch(() => {});
       }, DELAI_TAILLE);
     });
     suivre.observe(boite);
-
     return () => {
-      vivant = false;
       window.clearTimeout(minuterie);
       suivre.disconnect();
-      frappe.dispose();
-      finSortie();
-      client.demander("terminal.detacher", { nom }).catch(() => {});
     };
-  }, [pret, nom, client, liaison]);
+  }, [pret, nom, client]);
 
   useImperativeHandle(
     ref,

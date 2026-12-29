@@ -26,10 +26,15 @@ type Options = {
   creer: (adresse: string) => Prise;
   delais?: number[];
   delaiReponse?: number;
+  delaiOuverture?: number;
+  /** Un essai n'a pas abouti, la liaison n'étant pas établie. */
+  surEchec?: () => void;
 };
 
 const DELAIS = [300, 800, 2000, 4000];
 const DELAI_REPONSE = 30_000;
+/** Un autre programme peut tenir le port sans jamais répondre. */
+const DELAI_OUVERTURE = 5_000;
 /** Lire une phrase ou essayer une boîte : le service se donne lui-même jusqu'à une minute. */
 export const DELAI_LONG = 90_000;
 
@@ -49,6 +54,7 @@ export class ClientService {
   /** Un arrêt suivi d'un départ pendant qu'on lit l'adresse : l'ancien essai se tait. */
   private tour = 0;
   private essai: ReturnType<typeof setTimeout> | null = null;
+  private patience: ReturnType<typeof setTimeout> | undefined;
   private attentes = new Map<number, Attente>();
   private surEvt = new Set<(e: Evenement) => void>();
   private surLiaison = new Set<(l: Liaison) => void>();
@@ -68,6 +74,7 @@ export class ClientService {
     this.tour += 1;
     if (this.essai) clearTimeout(this.essai);
     this.essai = null;
+    clearTimeout(this.patience);
     const p = this.prise;
     this.prise = null;
     p?.close();
@@ -118,8 +125,13 @@ export class ClientService {
       return;
     }
     this.prise = prise;
+    this.patience = setTimeout(() => {
+      this.perdue(prise);
+      prise.close();
+    }, this.options.delaiOuverture ?? DELAI_OUVERTURE);
     prise.onopen = () => {
       if (this.prise !== prise) return;
+      clearTimeout(this.patience);
       this.echecs = 0;
       this.poserLiaison("branche");
     };
@@ -132,8 +144,10 @@ export class ClientService {
 
   private perdue(prise: Prise | null): void {
     if (this.arrete || this.prise !== prise) return;
+    clearTimeout(this.patience);
     this.prise = null;
     this.rejeterTout();
+    if (this.liaison !== "branche") this.options.surEchec?.();
     this.poserLiaison("coupe");
     const delais = this.options.delais ?? DELAIS;
     const attente = delais[Math.min(this.echecs, delais.length - 1)];

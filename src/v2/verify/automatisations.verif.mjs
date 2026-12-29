@@ -37,22 +37,25 @@ try {
   await continuer.click();
   await proposition.waitFor();
   check((await page.locator('[data-action="confirmer"]').count()) === 0 && /pas à qui/.test(await proposition.innerText()), "sans destinataire, rien à confirmer");
-  await proposition.getByRole("button", { name: "Créer" }).click();
-  check(/Choisis à qui/.test(await proposition.getByRole("alert").innerText()) && (await compte()) === 4, "et aucun destinataire n'est choisi à ma place");
+  const creer = proposition.getByRole("button", { name: "Créer" });
+  const manque = proposition.locator("[data-manque]");
+  check((await creer.isDisabled()) && /Choisis à qui/.test(await manque.innerText()), "aucun destinataire n'est choisi à ma place, et « Créer » reste éteint");
   await proposition.getByRole("button", { name: "Annuler" }).click();
 
   await phrase.fill("demande le résumé à jarvis");
   await continuer.click();
   await proposition.waitFor();
   check(/à quelle heure/.test(await proposition.innerText()) && (await proposition.locator("[data-correction]").count()) === 1, "une phrase incomplète ouvre la correction et dit ce qui manque");
-  await proposition.getByRole("button", { name: "Créer" }).click();
-  check(/manque l'heure/.test(await proposition.getByRole("alert").innerText()) && (await compte()) === 4, "sans heure, rien ne se crée");
-  await proposition.locator('input[type="time"]').fill("07:15");
+  check((await proposition.locator('.v2-choix [aria-pressed="true"]').count()) === 0 && (await proposition.locator('input[type="time"]').count()) === 0, "sans horaire compris, aucune forme n'est choisie d'avance");
+  check((await creer.isDisabled()) && /quand/.test(await manque.innerText()), "et « Créer » reste éteint");
   await proposition.getByRole("button", { name: "Certains jours" }).click();
+  check((await creer.isDisabled()) && /manque l'heure/.test(await manque.innerText()), "une forme sans heure ne suffit pas");
+  await proposition.locator('input[type="time"]').fill("07:15");
   for (const j of ["mardi", "mercredi", "jeudi", "vendredi"]) await proposition.getByRole("button", { name: j }).click();
   await proposition.locator('[data-champ="agent"]').selectOption("");
   await proposition.locator('[data-champ="projet"]').selectOption("berlioz");
-  await proposition.getByRole("button", { name: "Créer" }).click();
+  check((await creer.isEnabled()) && (await manque.count()) === 0 && (await compte()) === 4, "complet, « Créer » s'allume");
+  await creer.click();
   await page.waitForFunction(() => document.querySelectorAll("[data-automatisation]").length === 5);
   check(/^Chaque lundi à 7h15, à un agent neuf sur berlioz/.test(await page.locator(".v2-automatisation-phrase").last().innerText()), "corrigée, sa phrase dit ce qui se passera");
 
@@ -61,8 +64,7 @@ try {
   check(true, "la bascule la remet en marche");
   await une("sauvegarde").locator('[data-action="modifier"]').click();
   await une("sauvegarde").locator('input[type="number"]').fill("5");
-  await une("sauvegarde").getByRole("button", { name: "Enregistrer" }).click();
-  check(/15 minutes/.test(await une("sauvegarde").getByRole("alert").innerText()), "moins de 15 minutes est refusé");
+  check((await une("sauvegarde").getByRole("button", { name: "Enregistrer" }).isDisabled()) && /15 minutes/.test(await une("sauvegarde").locator("[data-manque]").innerText()), "moins de 15 minutes ne s'enregistre pas");
   await une("sauvegarde").locator('input[type="number"]').fill("45");
   await une("sauvegarde").getByRole("button", { name: "Enregistrer" }).click();
   await une("sauvegarde").getByText("Toutes les 45 minutes", { exact: false }).first().waitFor();
