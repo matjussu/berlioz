@@ -29,6 +29,13 @@ export const jouer = (geste, ...arguments_) => async (page) => {
   await page.evaluate(([g, a]) => window.berliozExemple[g](...a), [geste, arguments_]);
 };
 
+/** L'écran a lu, puis `methode` se met à échouer et un événement le fait relire. */
+export const nePlusRelire = (methode, evenement, params = {}) => async (page) => {
+  await page.evaluate((m) => (window.berliozDepart.refus = { [m]: "lecture impossible" }), methode);
+  await jouer("annoncer", evenement, params)(page);
+  await page.getByText(/Ne se relit plus/).first().waitFor({ state: "attached" });
+};
+
 /** Donne à `faire` la fonction qui prend une image, et range tout après. */
 export async function atelier(faire) {
   const vite = await createServer({ root: racine, configFile: path.join(racine, "vite.config.ts"), server: { port: 1431, strictPort: false }, logLevel: "error" });

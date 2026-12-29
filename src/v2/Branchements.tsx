@@ -121,13 +121,14 @@ const Champ = ({ libelle, ...champ }: { libelle: string; name: string; type?: st
 );
 
 export function Branchements({ service, t }: { service: Service; t: number }) {
-  const { valeur, erreur, relire } = useLecture<Aujourdhui>(service, "aujourdhui.lire", "{}", "aujourdhui.change");
-  if (erreur) return <p role="alert" className="v2-refus">{erreur}</p>;
-  if (!valeur) return null;
+  const { valeur, avis, relire } = useLecture<Aujourdhui>(service, "aujourdhui.lire", "{}", "aujourdhui.change");
+  const alerte = avis && <p role="alert" className="v2-refus">{avis}</p>;
+  if (!valeur) return alerte;
   const { agenda, emails } = valeur;
   const commun = { t, service, relire };
   return (
     <>
+      {alerte}
       <Branchement nom="agenda" titre="Agenda" etat={agenda} detail={null} {...commun}>
         <Champ libelle="Adresse privée du calendrier" name="adresse" type="password" placeholder="https://… .ics" />
         <p className="v2-aide">Dans Google Agenda : paramètres de l'agenda, « Adresse secrète au format iCal ».</p>

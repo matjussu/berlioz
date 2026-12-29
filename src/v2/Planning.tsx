@@ -2,7 +2,8 @@
 // recopie les fiches de mission : rien ne s'y déplace à la main.
 
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
-import type { Missions } from "./mission";
+import { useHeureMinute } from "@/components/roster/Horloge";
+import { neSeRelitPlus, type Missions } from "./mission";
 import { Nom } from "./Nom";
 import { enLecture, lignesPlanning } from "./planning-lignes";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
@@ -34,6 +35,7 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
   onOuvrir: (nom: string) => void;
   onMission: (nom: string) => void;
 }) {
+  const { t } = useHeureMinute();
   const lignes = lignesPlanning(agents, missions);
   return (
     <main data-surface="planning" className="v2-planning">
@@ -49,7 +51,7 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
             <span role="columnheader">T'attend</span>
             <span role="columnheader">Fait</span>
           </div>
-          {lignes.map(({ agent, illisible, aFaire, enCours, attend, faites }) => (
+          {lignes.map(({ agent, illisible, perimee, aFaire, enCours, attend, faites }) => (
             <div key={agent.nom} role="row" data-planning={agent.nom} className="v2-planning-ligne">
               <div role="rowheader">
                 <button type="button" onClick={() => onOuvrir(agent.nom)} className="v2-planning-agent">
@@ -57,6 +59,7 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
                   <span className="min-w-0">
                     <span className="v2-planning-nom"><Nom>{agent.nom}</Nom></span>
                     {(agent.etat === "interrompu" || agent.etat === "eteint") && <PuceEtat etat={agent.etat} />}
+                    {perimee && <span className="v2-refus block">{neSeRelitPlus(perimee, t)}</span>}
                   </span>
                 </button>
               </div>

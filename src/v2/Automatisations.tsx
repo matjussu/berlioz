@@ -309,18 +309,20 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
 
 export function Automatisations({ agents, service }: { agents: FicheAgent[]; service: Service }) {
   const { t } = useHeureMinute();
-  const { valeur: liste, erreur } = useLecture<Automatisation[]>(service, "automatisations.lister", "{}", "automatisations.change");
-  const { valeur: projets = [] } = useLecture<ResumeProjet[]>(service, "projets.lister", "{}", "projets.change");
+  const { valeur: liste, avis } = useLecture<Automatisation[]>(service, "automatisations.lister", "{}", "automatisations.change");
+  const { valeur: projets = [], avis: avisProjets } = useLecture<ResumeProjet[]>(service, "projets.lister", "{}", "projets.change");
   const n = liste?.length ?? 0;
   const avant = useRef(n);
   useEffect(() => {
     if (n < avant.current && focusPerdu()) document.querySelector<HTMLElement>('[data-champ="phrase"]')?.focus();
     avant.current = n;
   }, [n]);
-  if (erreur) return <p role="alert" className="v2-vide">{erreur}</p>;
-  if (!liste) return null;
+  const alerte = avis && <p role="alert" className="v2-vide">{avis}</p>;
+  if (!liste) return alerte;
   return (
     <>
+      {alerte}
+      {avisProjets && <p role="alert" className="v2-vide">Projets : {avisProjets}</p>}
       <Nouvelle agents={agents} projets={projets} service={service} />
       <section aria-label="Tes automatisations" className="v2-groupe">
         <div>

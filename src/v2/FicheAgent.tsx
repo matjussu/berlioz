@@ -1,5 +1,6 @@
 // La fiche d'un agent : qui il est, où il en est, et son terminal.
 
+import { useHeureMinute } from "@/components/roster/Horloge";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { NonMesure } from "@/components/roster/NonMesure";
@@ -7,14 +8,14 @@ import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt } fro
 import { Capot } from "./Capot";
 import { surEchap, useRetour } from "./clavier";
 import { Courrier } from "./Courrier";
-import { bande, missionsOuvertes, type MissionOuverte } from "./mission";
+import { bande, luA, missionsOuvertes, neSeRelitPlus, type MissionLue, type MissionOuverte } from "./mission";
 import { Nom } from "./Nom";
 import { OngletMission } from "./OngletMission";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { Terminal, type PriseTerminal } from "./Terminal";
 import { EnLigne } from "./Texte";
 import { useCourrier, type Service } from "./useService";
-import type { FicheAgent as Agent, Jauge, Mission } from "./types";
+import type { FicheAgent as Agent, Jauge } from "./types";
 
 export type Onglet = "terminal" | "mission" | "courrier" | "capot";
 
@@ -87,8 +88,10 @@ function Case({ titre, texte, children }: { titre: string; texte?: string | null
 }
 
 /** Projet, en cours, ensuite. Un équipier n'a pas de mission à lui : son rôle suffit. */
-function Bande({ agent, mission, role }: { agent: Agent; mission: Mission | null | undefined; role: string | null }) {
+function Bande({ agent, mission, role }: { agent: Agent; mission: MissionLue | null | undefined; role: string | null }) {
+  const { t } = useHeureMinute();
   const b = mission && bande(mission);
+  const enCours = b?.autres ? `En cours · ${b.autres + 1}` : "En cours";
   return (
     <dl className="v2-bande" data-cases={agent.type === "equipier" ? 2 : undefined}>
       <Case titre="Projet" texte={agent.projet}>
@@ -98,7 +101,7 @@ function Bande({ agent, mission, role }: { agent: Agent; mission: Mission | null
         <Case titre="Rôle" texte={role} />
       ) : (
         <>
-          <Case titre={b?.autres ? `En cours · ${b.autres + 1}` : "En cours"} texte={b?.enCours}>
+          <Case titre={mission?.perimee ? `${enCours} · ${luA(mission.lu, t)}` : enCours} texte={b?.enCours}>
             {mission === null && <span className="v2-refus">Fiche illisible</span>}
           </Case>
           <Case titre="Ensuite" texte={b?.ensuite} />
@@ -113,6 +116,7 @@ const MONTREES = 3;
 /** À la place de la bande, chez l'agent principal : tout ce qui est ouvert. Trois
  *  lignes, puis le reste à la demande : le terminal garde sa place. */
 function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; onOuvrir: (nom: string) => void }) {
+  const { t } = useHeureMinute();
   const [toutes, setToutes] = useState(false);
   const caches = missions.length - MONTREES;
   return (
@@ -126,6 +130,7 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
                 <AgentAvatar slug={agent.nom} taille={24} etat={cadreAvatar(agent.etat)} />
                 <span className="v2-ouverte-nom"><Nom>{agent.nom}</Nom></span>
                 <span className="v2-equipier-nom" title={mission?.sections.objectif}>
+                  {mission?.perimee && <span className="v2-refus">{neSeRelitPlus(mission.lu, t)} · </span>}
                   {!mission ? (
                     <span className="v2-refus">Fiche illisible</span>
                   ) : (

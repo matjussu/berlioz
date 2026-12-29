@@ -68,7 +68,7 @@ function Liste({ service, quitte, onProjet }: {
   onProjet: (nom: string) => void;
 }) {
   const { t } = useHeureMinute();
-  const { valeur: projets, erreur } = useLecture<ResumeProjet[]>(service, "projets.lister", "{}", SUIVIS);
+  const { valeur: projets, avis } = useLecture<ResumeProjet[]>(service, "projets.lister", "{}", SUIVIS);
   const [ajout, setAjout] = useState(false);
   const bouton = useRetour<HTMLButtonElement>(ajout);
   useEffect(() => {
@@ -87,7 +87,7 @@ function Liste({ service, quitte, onProjet }: {
         )}
       </header>
       {ajout && <Ajouter service={service} onAjoute={onProjet} onAnnuler={() => setAjout(false)} />}
-      {erreur && <p role="alert" className="v2-vide">{erreur}</p>}
+      {avis && <p role="alert" className="v2-vide">{avis}</p>}
       {projets?.length === 0 && <p className="v2-vide">Aucun projet. Ajoute le dossier d'un projet pour commencer.</p>}
       <ul className="v2-projets">
         {projets?.map((p) => (
@@ -185,7 +185,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
   onNouveau: (projet: string) => Promise<unknown>;
 }) {
   const { t } = useHeureMinute();
-  const { valeur: projet, erreur } = useLecture<Projet>(service, "projet.lire", JSON.stringify({ nom }), SUIVIS);
+  const { valeur: projet, avis } = useLecture<Projet>(service, "projet.lire", JSON.stringify({ nom }), SUIVIS);
   const [ouverture, setOuverture] = useState(false);
   const [lu, setLu] = useState<string | null>(null);
   const { ouvertes, passees } = ranger(projet?.missions ?? []);
@@ -218,7 +218,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
           {ouverture ? "Ouverture…" : "+ Ouvrir un agent"}
         </button>
       </header>
-      {erreur && <p role="alert" className="v2-vide">{erreur}</p>}
+      {avis && <p role="alert" className="v2-vide">{avis}</p>}
       {projet && (
         <>
           {lu && <Lecture key={lu} chemin={lu} service={service} onFermer={() => setLu(null)} />}

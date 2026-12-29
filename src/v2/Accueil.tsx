@@ -117,7 +117,7 @@ function SansPrincipal({ service, principal, onCreer }: { service: Service; prin
 export function Accueil({ service, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRallumer, onNouveau, onCreerPrincipal, onConnecter }: {
   agents: FicheAgent[];
   notes: Note[] | null;
-  reglages: Reglages | null;
+  reglages: Reglages | null | undefined;
   service: Service;
   gestesNotes: GestesNotes;
   ouverture: boolean;
@@ -130,7 +130,7 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
 }) {
   const { hh, mm, t } = useHeureMinute();
   const visible = useFenetreVisible();
-  const { valeur: aujourdhui } = useLecture<Aujourdhui>(service, "aujourdhui.lire", "{}", "aujourdhui.change");
+  const { valeur: aujourdhui, avis } = useLecture<Aujourdhui>(service, "aujourdhui.lire", "{}", "aujourdhui.change");
   const lignes = lignesAccueil(agents);
   // Service coupé : l'horloge continue, ce qu'on sait des agents s'arrête là.
   const tAgents = service.coupure?.depuis ?? t;
@@ -140,7 +140,7 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
   return (
     <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
       <h1 className="sr-only">Accueil</h1>
-      <Ciel hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} />
+      <Ciel hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} avis={avis} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} />
       <Liens liens={reglages && (reglages.liens ?? [])}>
         <button type="button" data-action="ouvrir-agent" disabled={ouverture} onClick={onNouveau} className="v2-ouvrir">
           {ouverture ? "Ouverture…" : "+ Ouvrir un agent"}

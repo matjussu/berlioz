@@ -1,6 +1,7 @@
 // Ce qu'un écran lit du service, et relit quand un événement dit que ça a changé.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { neSeRelitPlus } from "./mission";
 import type { Service } from "./useService";
 
 const REPIT = 300;
@@ -16,6 +17,7 @@ export function useLecture<T>(
   /** undefined : pas encore de réponse. */
   const [valeur, setValeur] = useState<T | undefined>(undefined);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [lu, setLu] = useState("");
   const tour = useRef(0);
   const relire = useCallback(() => {
     const ici = (tour.current += 1);
@@ -24,6 +26,7 @@ export function useLecture<T>(
         if (ici !== tour.current) return;
         setValeur(v);
         setErreur(null);
+        setLu(new Date().toISOString());
       },
       // Une coupure n'est pas une erreur de l'écran : il garde ce qu'il montrait.
       (e: Error) => ici === tour.current && client.liaison === "branche" && setErreur(e.message),
@@ -47,5 +50,8 @@ export function useLecture<T>(
     };
   }, [client, liaison, relire, evenements]);
   const jamaisLu = liaison === "coupe" && valeur === undefined;
-  return { valeur, erreur: jamaisLu ? "Pas encore lu : ce sera fait au retour du service." : erreur, relire };
+  const raison = jamaisLu ? "Pas encore lu : ce sera fait au retour du service." : erreur;
+  /** Ce qu'un écran dit de l'échec : s'il montre encore la dernière lecture, il dit aussi son heure. */
+  const avis = raison && valeur !== undefined ? neSeRelitPlus(lu, Date.now(), raison) : raison;
+  return { valeur, erreur: raison, avis, relire };
 }

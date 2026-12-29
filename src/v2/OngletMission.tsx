@@ -7,7 +7,7 @@ import { LIBELLE_ETAT, nomCourt } from "./agents";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { ListeCourrier } from "./Courrier";
-import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, ligneJournal, moment } from "./mission";
+import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, ligneJournal, moment, neSeRelitPlus, type MissionLue } from "./mission";
 import { EnLigne, Lignes } from "./Texte";
 import type { FicheAgent, LigneCourrier, Mission } from "./types";
 
@@ -86,7 +86,7 @@ function Terminer({ agent, mission, enCloture, onTerminer }: {
 export function OngletMission({ agent, mission, courrier, enCloture, onTerminer, onCourrier, onOuvrir, ouvrables }: {
   agent: FicheAgent;
   /** null : elle ne se lit pas. undefined : pas encore lue, ou l'agent n'en a pas. */
-  mission: Mission | null | undefined;
+  mission: MissionLue | null | undefined;
   courrier: LigneCourrier[] | null;
   enCloture: boolean;
   onTerminer: () => void;
@@ -111,6 +111,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
   return (
     <>
       <div role="region" aria-label="Fiche de mission" tabIndex={0} className="v2-panneau">
+        {mission.perimee && <p role="alert" className="v2-capot-attente v2-refus">{neSeRelitPlus(mission.lu, t)}</p>}
         {agent.etat === "t-attend" && agent.question && (
           <p className="v2-question">
             <strong>T'attend</strong>

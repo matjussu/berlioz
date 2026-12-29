@@ -33,15 +33,17 @@ function Entete({ titre, lien, url, filet }: { titre: ReactNode; lien?: string; 
 }
 
 /** Ce qu'une source a rendu, ou pourquoi il n'y a rien. Une erreur s'ajoute à la dernière lecture. */
-function Source({ etat, absent, t, onConnecter, children }: {
+function Source({ etat, absent, avis, t, onConnecter, children }: {
   /** undefined : pas encore de réponse du service. */
   etat: SourceDuJour | undefined;
   absent: string;
+  /** Pourquoi le service n'a pas répondu, ou null. */
+  avis: string | null;
   t: number;
   onConnecter: () => void;
   children: ReactNode;
 }) {
-  if (!etat) return <p className="rk-ciel-vide v2-jour-vide" />;
+  if (!etat) return avis ? <p role="alert" className="rk-ciel-vide v2-jour-erreur">{avis}</p> : <p className="rk-ciel-vide v2-jour-vide" />;
   if (!etat.connecte)
     return (
       <p className="rk-ciel-vide v2-jour-vide">
@@ -190,12 +192,14 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
   );
 }
 
-export function Ciel({ hh, mm, t, aujourdhui, notes, gestes, onConnecter }: {
+export function Ciel({ hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter }: {
   hh: string;
   mm: string;
   t: number;
   /** undefined : pas encore de réponse du service. */
   aujourdhui: Aujourdhui | undefined;
+  /** Pourquoi il n'a pas répondu, ou depuis quand il ne répond plus. */
+  avis: string | null;
   notes: Note[] | null;
   gestes: GestesNotes;
   onConnecter: () => void;
@@ -226,7 +230,8 @@ export function Ciel({ hh, mm, t, aujourdhui, notes, gestes, onConnecter }: {
         </div>
         <section aria-label="Aujourd'hui" className="rk-ciel-carte rk-ombre-dure">
           <Entete titre="Aujourd'hui" lien="Planning →" url={AGENDA} />
-          <Source etat={agenda} absent="Agenda non connecté." t={t} onConnecter={onConnecter}>
+          {aujourdhui && avis && <p role="alert" className="rk-ciel-vide v2-jour-erreur">{avis}</p>}
+          <Source etat={agenda} absent="Agenda non connecté." avis={avis} t={t} onConnecter={onConnecter}>
             {agenda && <Creneaux agenda={agenda} t={t} />}
           </Source>
           <Entete
@@ -239,7 +244,7 @@ export function Ciel({ hh, mm, t, aujourdhui, notes, gestes, onConnecter }: {
             }
             lien="Boîte →" url={BOITE}
           />
-          <Source etat={emails} absent="Non connecté." t={t} onConnecter={onConnecter}>
+          <Source etat={emails} absent="Non connecté." avis={avis} t={t} onConnecter={onConnecter}>
             {emails && <Boite emails={emails} t={t} />}
           </Source>
         </section>

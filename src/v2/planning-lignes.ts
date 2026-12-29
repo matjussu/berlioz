@@ -7,6 +7,8 @@ import type { FicheAgent } from "./types.ts";
 export type LignePlanning = {
   agent: FicheAgent;
   illisible: boolean;
+  /** L'heure de la dernière lecture, si la suivante a échoué. */
+  perimee: string | null;
   aFaire: string[];
   enCours: string[];
   attend: string[];
@@ -21,7 +23,7 @@ export function lignesPlanning(agents: FicheAgent[], missions: Missions): LigneP
     const de = (etat: string) => (mission?.sections.taches ?? []).filter((t) => t.etat === etat).map((t) => t.texte);
     const attend = de("t-attend");
     if (!attend.length && agent.etat === "t-attend" && agent.question) attend.push(agent.question);
-    return { agent, illisible: !mission, aFaire: de("a-faire"), enCours: de("en-cours"), attend, faites: de("fait").length };
+    return { agent, illisible: !mission, perimee: mission?.perimee ? mission.lu : null, aFaire: de("a-faire"), enCours: de("en-cours"), attend, faites: de("fait").length };
   });
 }
 

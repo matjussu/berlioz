@@ -35,7 +35,8 @@ export function useService(creer?: (adresse: string) => Prise) {
   const [quota, setQuota] = useState<Quota | null>(null);
   /** null : le service ne les a pas données. */
   const [notes, setNotes] = useState<Note[] | null>(null);
-  const [reglages, setReglages] = useState<Reglages | null>(null);
+  /** null : ils ne se lisent pas. undefined : pas encore lus. */
+  const [reglages, setReglages] = useState<Reglages | null | undefined>(undefined);
   /** Les fiches de mission lues, par nom d'agent. */
   const [missions, setMissions] = useState<Missions>({});
   /** Les clôtures demandées ici, le temps que la fiche de mission le dise elle-même. */
@@ -62,16 +63,16 @@ export function useService(creer?: (adresse: string) => Prise) {
   useEffect(() => {
     const finCloture = (nom: string) => setClotures((l) => l.filter((n) => n !== nom));
     const suivies = new Set<string>();
-    // Une fiche déjà lue reste. Une coupure n'est pas une fiche illisible : elle se relira au retour.
+    // Une fiche déjà lue reste, et dit qu'elle date. Une coupure n'est pas une fiche illisible : elle se relira au retour.
     const illisible = (nom: string) => {
-      if (client.liaison === "branche") setMissions((l) => (l[nom] ? l : { ...l, [nom]: null }));
+      if (client.liaison === "branche") setMissions((l) => ({ ...l, [nom]: l[nom] ? { ...l[nom], perimee: true } : null }));
     };
     const lireMission = (nom: string) => {
       suivies.add(nom);
       client.demander<Mission>("mission.lire", { agent: nom }).then(
         (m) => {
           if (!m?.sections) return illisible(nom);
-          setMissions((l) => ({ ...l, [nom]: m }));
+          setMissions((l) => ({ ...l, [nom]: { ...m, lu: new Date().toISOString() } }));
           if (m.faits?.etat !== "ouverte") finCloture(nom);
         },
         () => illisible(nom),
@@ -288,7 +289,7 @@ export function useCourrier({ client, liaison }: Pick<Service, "client" | "liais
     const fin = client.ecouter(({ event, params }) => {
       if (event !== "courrier.nouveau") return;
       const ligne = params.ligne as LigneCourrier;
-      if (ligne.de === agent || ligne.vers === agent) setLignes((l) => [...(l ?? []), ligne]);
+      if (ligne.de === agent || ligne.vers === agent) setLignes((l) => l && [...l, ligne]);
     });
     return () => {
       ici = false;

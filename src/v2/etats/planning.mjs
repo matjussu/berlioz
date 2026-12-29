@@ -1,5 +1,5 @@
 // Les états du planning (voir accueil.mjs pour la forme d'un état).
-import { jouer, service } from "../photo.mjs";
+import { jouer, nePlusRelire, service } from "../photo.mjs";
 
 const SOMBRE = "sombre", PETIT = "1024x720";
 const ancre = "planning";
@@ -40,6 +40,7 @@ export const etats = [
   { nom: "longs", variantes: [PETIT], ancre, cas: "noms-longs", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom.startsWith("boutique-lyon-12")), missions: (m) => { const t = m["boutique-lyon-12"].sections.taches; t[2].texte = "Page du panier : le total, les frais de livraison, le code de réduction et le délai, lisibles sans descendre sur un petit téléphone"; t[3].texte = "Reprendre `src/commande/adresse-de-livraison-et-de-facturation.ts`, qui mélange les deux adresses"; return m; } }), voir: '[data-colonne="en-cours"] .v2-carte-tache', montre: "Un nom d'agent long et des tâches longues : rien n'est coupé, la ligne grandit.", vrai: "Un agent qui écrit des tâches en deux phrases." },
   { nom: "avec-fiche", variantes: [PETIT], ancre, poser: fiche, voir: '[data-fiche="boutique-5"]', montre: "Une fiche ouverte à côté : le nom de l'agent passe au-dessus de ses colonnes. En 1024, les colonnes s'empilent.", vrai: "Un clic sur un agent, ou sur une tâche (la fiche s'ouvre alors sur Mission)." },
   { nom: "fiche-illisible", ancre, depart: () => ({ refus: { "mission.lire": "fiche absente" } }), voir: "text=Fiche illisible", montre: "Les fiches de mission ne se lisent pas : chaque agent garde sa ligne, et la question qui t'attend reste.", vrai: "Le service refuse de rendre les fiches." },
+  { nom: "fiche-pas-relue", ancre, poser: async (p) => { await attendre('[data-planning="boutique-5"]')(p); await nePlusRelire("mission.lire", "mission.change", { agent: "boutique-5" })(p); }, voir: "text=Ne se relit plus", montre: "La fiche de boutique-5 était lue, sa relecture échoue : ses tâches restent, et la ligne dit de quelle heure elles datent.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
   { nom: "service-coupe", ancre, avant: service("absent"), poser: async (p) => { await attendre(".v2-planning-ligne")(p); await jouer("couper")(p); }, voir: "[data-coupure]", montre: "Le service ne répond plus : le planning reste, en gris.", vrai: "Le service s'arrête." },
 ];
 export const manques = [

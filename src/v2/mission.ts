@@ -17,8 +17,11 @@ export const TITRES_COMPTE_RENDU = [
   "Les règles à revoir",
 ];
 
+/** `perimee` : la relecture suivante a échoué, ceci est ce qu'on avait lu à l'heure `lu`. */
+export type MissionLue = Mission & { lu: string; perimee?: boolean };
+
 /** Les fiches lues, par nom d'agent. null : elle ne se lit pas. Absente : pas encore lue. */
-export type Missions = Record<string, Mission | null>;
+export type Missions = Record<string, MissionLue | null>;
 
 const parEtat = (m: Mission, etat: EtatTache): Tache[] => m.sections.taches.filter((t) => t.etat === etat);
 
@@ -36,7 +39,7 @@ export function bande(m: Mission): { enCours: string | null; autres: number; ens
   };
 }
 
-export type MissionOuverte = { agent: FicheAgent; mission: Mission | null };
+export type MissionOuverte = { agent: FicheAgent; mission: MissionLue | null };
 
 /** Les missions que personne n'a terminées, même si leur agent est éteint : dans
  *  l'ordre des agents, que l'appelant a trié. Une fiche illisible compte : rien ne
@@ -57,6 +60,16 @@ export function moment(iso: string, maintenant: number): string {
   const heure = `${deux(d.getHours())}h${deux(d.getMinutes())}`;
   return d.toDateString() === new Date(maintenant).toDateString() ? heure : `${jourMois(d)} ${heure}`;
 }
+
+/** « lu à 14h50 », « lu le 28/12 20h02 ». */
+export function luA(iso: string, maintenant: number): string {
+  const m = moment(iso, maintenant);
+  return m.includes(" ") ? `lu le ${m}` : `lu à ${m}`;
+}
+
+/** Une donnée gardée quand sa relecture échoue ne passe jamais pour fraîche. */
+export const neSeRelitPlus = (lu: string, maintenant: number, pourquoi?: string): string =>
+  `Ne se relit plus, ${luA(lu, maintenant)}${pourquoi ? ` : ${pourquoi}` : ""}`;
 
 /** Une ligne de journal, « 29/12 20h00 : texte ». L'agent l'écrit à la main : si le
  *  moment ne se reconnaît pas, la ligne entière reste le texte. */
