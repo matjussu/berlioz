@@ -23,8 +23,8 @@ export class Regles {
   #files = new Map(); // agent -> promesse : les messages de Berlioz partent dans l'ordre
 
   // `sabotage` : courrier-ouvert (aucun refus d'envoi), controle-muet (aucun controle de fin de tour).
-  constructor({ lieux, agents, emettre, noter = () => {}, sabotage = "", patience = PATIENCE_MS }) {
-    Object.assign(this, { lieux, agents, emettre, noter, sabotage, patience });
+  constructor({ lieux, agents, emettre, noter = () => {}, abimes = null, sabotage = "", patience = PATIENCE_MS }) {
+    Object.assign(this, { lieux, agents, emettre, noter, abimes, sabotage, patience });
     this.courrier = registreCourrier(lieux.courrier);
     this.boucles = veilleurDeBoucles();
     this.minuterie = setInterval(() => this.veiller(), VEILLE_MS);
@@ -80,9 +80,18 @@ export class Regles {
     return manque ? rappelCompteRendu(manque, ...suite) : demandeCompteRendu(...suite);
   }
 
+  // null aussi quand le fichier est abime : l'agent continue, l'utilisateur est prevenu, et rien n'est ecrit par-dessus.
   faits(fiche) {
-    const faits = fiche.mission ? lireJson(path.join(fiche.mission, "faits.json")) : null;
-    return faits && { coupures: [], ...faits };
+    if (!fiche.mission) return null;
+    const fichier = path.join(fiche.mission, "faits.json");
+    try {
+      const faits = lireJson(fichier);
+      if (faits && !Array.isArray(faits.equipiers)) throw new Error("it isn't a mission");
+      return faits && { coupures: [], ...faits };
+    } catch (e) {
+      this.abimes?.signaler("mission", fiche.nom, fichier, e.message);
+      return null;
+    }
   }
 
   #changerFaits(fiche, changement) {
@@ -96,7 +105,9 @@ export class Regles {
     const fiche = this.agents.fiche(nom);
     if (!fiche.mission) throw new ErreurRequete(`${fiche.nom_affiche} has no mission.`);
     const { texte, ...sections } = this.#lire(fiche);
-    return { faits: this.faits(fiche), texte, sections };
+    const faits = this.faits(fiche);
+    if (!faits) throw new ErreurRequete(`Berlioz can't read this mission: ${path.join(fiche.mission, "faits.json")} is missing or damaged. Ask an agent to repair it, then restart Berlioz.`);
+    return { faits, texte, sections };
   }
 
   // ---- ce que les agents demandent aux regles ----

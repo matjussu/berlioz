@@ -29,6 +29,9 @@ RestartSec=5
 RestartPreventExitStatus=2
 # Le service ferme lui-meme ses agents ; ce qui resterait apres lui est arrete.
 KillMode=mixed
+# Un agent, ou un programme qu'il a lance, tue faute de memoire n'arrete ni le service ni les autres agents. Essaye le
+# 29/12/2026 dans une unite bornee : avec le defaut de systemd (stop), tout s'arretait.
+OOMPolicy=continue
 TimeoutStopSec=20
 
 [Install]

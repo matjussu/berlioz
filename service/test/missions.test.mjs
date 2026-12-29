@@ -750,6 +750,12 @@ test("limite d'usage : sans heure de retour ou reglage coupe, rien ne repart seu
   assert.deepEqual([a.etat().etat, a.etat().interruption.reprise_prevue, a.t.tape], ["interrompu", null, ""]);
   ecrireJson(m.l.reglages, {});
   m.agents.replanifier();
+  // Illisible : ce que l'utilisateur a choisi n'est plus connu.
+  fs.writeFileSync(m.l.reglages, '{"reprise_lim');
+  await m.agents.reprendreLimites(retour + 100_000);
+  assert.deepEqual([a.etat().etat, a.etat().interruption.reprise_prevue, a.t.tape], ["interrompu", null, ""]);
+  ecrireJson(m.l.reglages, {});
+  m.agents.replanifier();
 
   await m.agents.arreter();
   const n = monterRegles({ l: m.l });

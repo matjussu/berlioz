@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { attendre, monter, neuf } from "./faux.mjs";
 import { ouvrirFenetres } from "../src/fenetre.mjs";
+import { demarrerService } from "../src/service.mjs";
 import { ecrireJson, heure, jour, lireJson } from "../src/fichiers.mjs";
 import { gestesGraphe } from "../src/graphe.mjs";
 import { gestesNotes } from "../src/notes.mjs";
@@ -555,4 +556,70 @@ test("claude-code : version exigee, relue tant qu'elle ne convient pas", async (
 test("claude-code : un refus de fin de tour n'est pas une erreur de hook", () => {
   // `decision: "block"` laisse « stop hook problem » dans le terminal (mesure du 29/12/2026).
   assert.deepEqual(refuser("Stop", "r"), { hookSpecificOutput: { hookEventName: "Stop", additionalContext: "r" } });
+});
+
+test("ecriture : sur le disque avant de remplacer l'ancien fichier ; un echec ne laisse ni trou ni brouillon", (t) => {
+  const l = neuf();
+  const f = path.join(l.dossier, "x.json");
+  const suite = [];
+  const ouverts = new Map();
+  const { openSync, fsyncSync, renameSync } = fs;
+  t.mock.method(fs, "openSync", (c, ...r) => { const d = openSync(c, ...r); ouverts.set(d, c); return d; });
+  let plein = false;
+  t.mock.method(fs, "fsyncSync", (d) => { if (plein) throw new Error("disque plein"); suite.push(`force ${path.basename(ouverts.get(d)).replace(/\d+/, "N")}`); return fsyncSync(d); });
+  t.mock.method(fs, "renameSync", (de, vers) => { suite.push(`renomme ${path.basename(vers)}`); return renameSync(de, vers); });
+  ecrireJson(f, { a: 1 });
+  assert.deepEqual(suite, ["force x.json.N.tmp", "renomme x.json", `force ${path.basename(l.dossier).replace(/\d+/, "N")}`]);
+  plein = true;
+  assert.throws(() => ecrireJson(f, { a: 2 }), /disque plein/);
+  assert.deepEqual(lireJson(f), { a: 1 });
+  assert.deepEqual(fs.readdirSync(l.dossier).filter((n) => n.startsWith("x.json")), ["x.json"]);
+});
+
+test("fichier abime : le service demarre, chaque fenetre l'apprend avec le fichier et quoi faire, une fois", async () => {
+  const { l, agents } = monter();
+  const { nom: sain } = agents.ouvrir({ type: "travail" });
+  await agents.arreter();
+  for (const [nom, contenu] of [["scout", ""], ["designer", "[]"], ["tester", '{"nom":"tes']]) {
+    fs.mkdirSync(l.agent(nom).dossier);
+    fs.writeFileSync(l.agent(nom).fiche, contenu);
+  }
+  fs.mkdirSync(l.automatisations);
+  fs.writeFileSync(path.join(l.automatisations, "morning.json"), "{");
+  // Un agent en etat, dont seule la mission est abimee.
+  const mission = path.join(l.missions, "abimee");
+  fs.mkdirSync(mission);
+  fs.writeFileSync(path.join(mission, "faits.json"), "\0\0\0");
+  fs.writeFileSync(path.join(mission, "mission.md"), "## Objectif\n");
+  ecrireJson(l.agent(sain).fiche, { ...lireJson(l.agent(sain).fiche), mission, etat: "eteint" });
+  const notes = [];
+  const s = await demarrerService({ dossier: l.dossier, port: 0, noter: (x) => notes.push(x), sabotage: "" });
+  try {
+    const { jeton } = lireJson(l.service);
+    const lire = async () => {
+      const ws = new WebSocket(`ws://127.0.0.1:${s.port}/?jeton=${jeton}`);
+      const recus = [];
+      ws.on("message", (m) => recus.push(JSON.parse(m)));
+      await new Promise((ok) => ws.on("open", ok));
+      ws.send('{"id":1,"method":"service.etat"}');
+      ws.send('{"id":2,"method":"agents.lister"}');
+      ws.send(JSON.stringify({ id: 3, method: "mission.lire", params: { agent: sain } })); // relit le fichier
+      await attendre(() => [1, 2, 3].every((id) => recus.some((r) => r.id === id)));
+      ws.close();
+      return recus;
+    };
+    for (const recus of [await lire(), await lire()]) {
+      const abimes = recus.filter((r) => r.event === "fichier.abime").map((r) => r.params);
+      assert.deepEqual(abimes.map((a) => [a.quoi, a.nom]).sort(), [["agent", "designer"], ["agent", "scout"], ["agent", "tester"], ["automatisation", "morning"], ["mission", sain]]);
+      for (const a of abimes) assert.ok(a.message.includes(a.fichier) && /repair/.test(a.message) && fs.existsSync(a.fichier), a.message);
+      assert.deepEqual(recus.find((r) => r.id === 1).result.abimes, abimes);
+      assert.match(recus.find((r) => r.id === 3).error, /can't read this mission.*faits\.json.*repair/);
+      assert.deepEqual(recus.find((r) => r.id === 2).result.map((a) => a.nom), [sain]);
+    }
+    assert.equal(notes.filter((n) => n.startsWith("damaged file")).length, 5);
+    // Rien n'est ecrit par-dessus : le fichier reste a reparer.
+    assert.equal(fs.readFileSync(path.join(mission, "faits.json"), "utf8"), "\0\0\0");
+  } finally {
+    await s.arreter();
+  }
 });

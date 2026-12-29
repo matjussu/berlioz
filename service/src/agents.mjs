@@ -45,15 +45,22 @@ export class Agents {
   #agents = new Map(); // nom -> { fiche, vie, terminal, lancement, dernier, ... }
   #gele = false;
   #derniereReprise = 0;
+  #memoire = { avant: null, vu: tuesFauteDeMemoire() };
   // Posees par le service (regles.mjs) ; sans elles, un agent n'a ni mission ni courrier controle.
   regles = null;
 
   // `sabotage` : leviers de falsification de la recette (reprise-neuve, mort-muette).
-  constructor({ lieux, harnais, emettre, noter = () => {}, sabotage = "" }) {
+  constructor({ lieux, harnais, emettre, noter = () => {}, abimes = null, sabotage = "" }) {
     Object.assign(this, { lieux, harnais, emettre, noter, sabotage });
     for (const nom of fs.readdirSync(lieux.agents)) {
       let fiche = null;
-      try { fiche = lireJson(lieux.agent(nom).fiche); } catch (e) { noter(e.message); }
+      try {
+        fiche = lireJson(lieux.agent(nom).fiche);
+        if (fiche && typeof fiche.nom !== "string") throw new Error("it isn't an agent");
+      } catch (e) {
+        fiche = null;
+        abimes?.signaler("agent", nom, lieux.agent(nom).fiche, e.message);
+      }
       if (!fiche || fiche.retire) continue;
       this.#ajouter(fiche);
     }
@@ -422,6 +429,7 @@ export class Agents {
 
   // Appele toutes les cinq secondes. Un seul agent a la fois, meme si l'ordinateur etait eteint a l'heure prevue.
   async reprendreLimites(maintenant = Date.now()) {
+    this.#memoire = { avant: this.#memoire.vu, vu: tuesFauteDeMemoire() };
     if (this.#gele || maintenant - this.#derniereReprise < ECART_MS) return;
     const dus = [...this.#agents.values()].filter((a) => estSuspendu(a.fiche) && Date.parse(a.fiche.interruption.reprise_prevue) <= maintenant);
     const a = dus.sort((x, y) => Date.parse(x.fiche.interruption.reprise_prevue) - Date.parse(y.fiche.interruption.reprise_prevue))[0];
@@ -673,6 +681,9 @@ export class Agents {
       ordinateur_redemarre: false, code: fin.code ?? null, signal: fin.signal || null, erreur: null,
       detail: null, retour: null, reprise_prevue: null, ...pourquoi,
     };
+    if (!pourquoi && fin.signal === 9 && tuesFauteDeMemoire() > (this.#memoire.avant ?? this.#memoire.vu)) {
+      Object.assign(interruption, { cause: "memoire", erreur: "The computer ran out of memory and stopped this agent. Close something, then turn it on again." });
+    }
     const vie = suivant(a.vie, { signal: "fin-programme", demandee: a.demandee });
     this.#journal({ heure: heure(), agent: a.fiche.nom, signal: "fin-programme", etat: vie.etat, code: fin.code ?? null, tue: fin.signal ?? null });
     this.#poser(a, vie, { interruption });
@@ -744,6 +755,16 @@ export class Agents {
 }
 
 const recente = (a) => a.activite.filter((g) => Date.parse(g.heure) >= Date.now() - ACTIVITE_MS);
+
+// Combien de programmes de ce groupe, service et agents, le systeme a tues faute de memoire. Linux seulement ; 0 ailleurs.
+function tuesFauteDeMemoire() {
+  try {
+    const groupe = /^0::(.*)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))[1];
+    return Number(/^oom_kill (\d+)$/m.exec(fs.readFileSync(path.join("/sys/fs/cgroup", groupe, "memory.events"), "utf8"))[1]);
+  } catch {
+    return 0;
+  }
+}
 
 function debutProgramme(pid) {
   try {
