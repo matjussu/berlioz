@@ -9,8 +9,6 @@
 }
 
 /* ---------- accueil ---------- */
-.v2-ciel-rangee { grid-template-columns: minmax(0, 1fr); }
-.v2-reglette { justify-content: space-between; }
 .v2-ouvrir {
   padding: 0 24px;
   background: var(--rk-act);
@@ -27,43 +25,53 @@
 .v2-ouvrir:disabled { background: var(--rk-dim); cursor: progress; }
 .v2-vide { padding: 28px 30px; font-size: 13.5px; color: var(--rk-dim); }
 
-/* Une seule grille pour la liste, les lignes en sous-grille : les colonnes
- * s'alignent d'un agent à l'autre quelle que soit la largeur des puces. */
+.v2-jour-vide { min-height: 62px; }
+.v2-composeur { display: flex; align-items: center; gap: 8px; padding: 10px 16px 12px; background: var(--rk-panel); }
+
+/* Une seule grille pour la liste, les lignes en sous-grille : les colonnes, et
+ * surtout l'axe du temps des sismographes, s'alignent d'un agent à l'autre. */
 .v2-lignes {
   display: grid;
-  grid-template-columns: 250px 150px minmax(0, 1fr) auto;
+  grid-template-columns: 232px minmax(0, 120px) 150px minmax(0, 1fr) 64px;
   align-content: start;
   column-gap: 18px;
 }
-.v2-ligne { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 72px; padding-inline: 30px; }
+.v2-ligne { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 72px; padding: 10px 30px; }
+.v2-ligne--sous { min-height: 44px; padding-block: 4px; background: var(--rk-panel); }
+.v2-ligne--sous .rk-flotte-id { gap: 10px; padding-left: 52px; }
+.v2-ligne--sous .rk-flotte-nom { font-size: 11px; }
+.v2-ligne--sous .v2-puce { padding: 3px 8px; font-size: 9px; }
+.v2-ligne--sous .v2-sismo { height: 30px; }
 .v2-role-projet { display: none; }
+/* L'onde a sa place à droite de l'axe, sur toutes les lignes : posée dessus, elle
+ * cachait les gestes de la dernière minute. */
+.v2-sismo { margin-right: 40px; }
+.v2-sismo.rk-sismo--onde .rk-sismo-axe { right: 0; }
+.v2-sismo .rk-sismo-onde { right: -40px; }
+.v2-ligne-trace { display: block; min-width: 0; }
+.v2-ligne-projet, .v2-ligne-question { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.v2-ligne-duree { justify-self: end; font-size: 11px; color: var(--rk-dim); white-space: nowrap; }
 
-/* L'accueil se resserre quand une fiche s'ouvre : l'état et le projet restent,
- * la question et la durée se replient, puis le projet prend la place du rôle. */
+/* L'accueil se resserre quand une fiche s'ouvre. Le ciel ne garde que l'heure, le
+ * projet prend la place du rôle ; l'état et le sismographe restent. */
 .v2-accueil { container-type: inline-size; }
-.v2-accueil .rk-ciel-heure { font-size: min(clamp(76px, 9vw, 148px), 28cqw); }
+.v2-accueil .rk-ciel-heure { font-size: clamp(60px, 9cqw, 148px); }
 @container (max-width: 860px) {
-  .v2-lignes { grid-template-columns: minmax(0, 1fr) minmax(0, 110px) auto; }
-  .v2-ligne-question, .v2-ligne-duree { display: none; }
+  .rk-ciel-rangee { grid-template-columns: minmax(0, 1fr); }
+  .rk-ciel-carte, .v2-liens-titre { display: none; }
+  .v2-accueil .rk-ciel-heure, .rk-ciel-heure { font-size: min(129px, 28cqw); }
+  .v2-lignes { grid-template-columns: minmax(0, 1.2fr) 150px minmax(0, 1fr); column-gap: 14px; }
+  .v2-ligne { padding-inline: 18px; }
+  .v2-ligne--sous .rk-flotte-id { padding-left: 26px; }
+  .v2-ligne-projet, .v2-ligne-question, .v2-ligne-duree, .v2-role-type { display: none; }
+  .v2-role-projet { display: inline; }
 }
 @container (max-width: 520px) {
   .v2-lignes { grid-template-columns: minmax(0, 1fr) auto; }
-  .v2-ligne { padding-inline: 14px; }
-  .v2-ligne-projet { display: none; }
-  .v2-role-type { display: none; }
-  .v2-role-projet { display: inline; }
-  .v2-reglette .rk-reglette-etiquette { display: none; }
-  .v2-ouvrir { flex: 1; }
+  .v2-ligne { row-gap: 2px; padding-inline: 14px; }
+  .v2-ligne-trace { grid-column: 1 / -1; }
+  .v2-sismo { height: 30px; }
 }
-.v2-ligne-projet {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-}
-.v2-ligne-etat { display: flex; min-width: 0; align-items: center; gap: 14px; }
-.v2-ligne-question { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.v2-ligne-duree { justify-self: end; font-size: 11px; color: var(--rk-dim); white-space: nowrap; }
 .v2-puce { font-size: 10px; padding: 5px 10px; }
 
 /* ---------- fiche ---------- */

@@ -3,7 +3,8 @@
 // 28/12/2026, statut-essai-b.json), les fiches et le terminal sont écrits à la main.
 
 import type { Prise } from "../client";
-import type { FicheAgent, Jauge } from "../types";
+import { LIENS_UTILES } from "@/lib/liens-utiles.mjs";
+import type { FicheAgent, Geste, Jauge, Note } from "../types";
 
 const JAUGE: Jauge = {
   contexte_pct: 9,
@@ -13,6 +14,9 @@ const JAUGE: Jauge = {
 };
 
 const ilYA = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+
+const L = "lecture", E = "ecriture", C = "commit", D = "delegation";
+const gestes = (...l: [number, Geste["sens"]][]): Geste[] => l.map(([min, sens]) => ({ heure: ilYA(min), sens }));
 
 function fiche(nom: string, plus: Partial<FicheAgent>): FicheAgent {
   return {
@@ -26,19 +30,22 @@ function fiche(nom: string, plus: Partial<FicheAgent>): FicheAgent {
     depuis: ilYA(3),
     question: null,
     jauge: JAUGE,
+    activite: [],
     ...plus,
   };
 }
 
 const AGENTS = (): FicheAgent[] => [
-  fiche("ridkod-1", { projet: "ridkod", etat: "travaille", depuis: ilYA(12), jauge: { ...JAUGE, contexte_pct: 61 } }),
-  fiche("berlioz-1", { projet: "berlioz", etat: "travaille", depuis: ilYA(4), jauge: { ...JAUGE, contexte_pct: 38 } }),
+  fiche("ridkod-1", { projet: "ridkod", etat: "travaille", depuis: ilYA(12), jauge: { ...JAUGE, contexte_pct: 61 }, activite: gestes([9.4, L], [9.2, L], [8.9, L], [7.6, E], [7.1, E], [6.8, C], [5, L], [4.6, L], [3.1, E], [2.2, E], [1.4, L], [0.6, C]) }),
+  fiche("berlioz-1", { projet: "berlioz", etat: "travaille", depuis: ilYA(4), jauge: { ...JAUGE, contexte_pct: 38 }, activite: gestes([4, L], [3.8, L], [3.5, L], [2.9, D], [1.6, E], [1.2, E], [0.8, E]) }),
   fiche("jarvis", { type: "principal", depuis: ilYA(26) }),
-  fiche("berlioz-1.claudette-1", { type: "equipier", parent: "berlioz-1", projet: "berlioz", depuis: ilYA(8) }),
+  fiche("berlioz-1.claudette-1", { type: "equipier", parent: "berlioz-1", projet: "berlioz", depuis: ilYA(8), activite: gestes([9.8, L], [9.1, E], [8.7, E], [8.2, C]) }),
+  fiche("berlioz-1.relecteur-1", { type: "equipier", parent: "berlioz-1", projet: "berlioz", etat: "travaille", depuis: ilYA(2), activite: gestes([1.9, L], [1.7, L], [1.3, L], [0.9, L], [0.4, L]) }),
   fiche("clairiere-2", {
     projet: "clairiere",
     etat: "t-attend",
     depuis: ilYA(41),
+    activite: [],
     question: "Je fusionne la branche des prépas, ou tu veux la relire avant ?",
   }),
   fiche("sans-projet-3", { depuis: ilYA(95) }),
@@ -69,6 +76,16 @@ const ecran = (colonnes: number) =>
 
 export function priseExemple(): Prise {
   let agents = AGENTS();
+  let notes: Note[] = [
+    { id: "1", texte: "Relire le contrat de Berlioz", fait: false, creee: ilYA(300) },
+    { id: "2", texte: "Changer la batterie du portable", fait: false, creee: ilYA(200) },
+    { id: "3", texte: "Rendre le dossier de stats", fait: true, creee: ilYA(100) },
+  ];
+  const poserNotes = (l: Note[]) => {
+    notes = l;
+    dire({ event: "notes.change", params: { notes } });
+    return null;
+  };
   const prise: Prise = { onopen: null, onmessage: null, onclose: null, onerror: null, close() {}, send };
   const dire = (m: unknown) => prise.onmessage?.({ data: JSON.stringify(m) });
 
@@ -89,6 +106,16 @@ export function priseExemple(): Prise {
         return poser(p.nom, { etat: "eteint" });
       case "agent.rallumer":
         return poser(p.nom, { etat: "libre" });
+      case "notes.lister":
+        return notes;
+      case "notes.ajouter":
+        return poserNotes([...notes, { id: String(Date.now()), texte: String(p.texte), fait: false, creee: ilYA(0) }]);
+      case "notes.cocher":
+        return poserNotes(notes.map((n) => (n.id === p.id ? { ...n, fait: !n.fait } : n)));
+      case "notes.retirer":
+        return poserNotes(notes.filter((n) => n.id !== p.id));
+      case "reglages.lire":
+        return { liens: LIENS_UTILES.map(({ nom, url }) => ({ nom, url })) };
       case "terminal.attacher":
         return { tampon: ecran(Number(p.colonnes)) };
       case "terminal.frappe":

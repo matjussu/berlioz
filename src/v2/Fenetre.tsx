@@ -160,6 +160,9 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
         <div className="relative flex min-h-0 flex-1">
           <Accueil
             agents={agents}
+            notes={service.notes}
+            liens={service.liens}
+            gestesNotes={service.gestesNotes}
             ouverture={ouverture}
             onOuvrir={ouvrirLaFiche}
             onNouveau={() => void ouvrirUnAgent()}

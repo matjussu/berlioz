@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService } from "./connexion";
-import { poserFiche, poserJauge } from "./agents";
-import type { FicheAgent, Jauge, Quota, TypeAgent } from "./types";
+import { poserFiche, poserGeste, poserJauge } from "./agents";
+import type { FicheAgent, Geste, Jauge, Lien, Note, Quota, TypeAgent } from "./types";
 
 export type Service = ReturnType<typeof useService>;
 
@@ -13,6 +13,9 @@ export function useService(creer?: (adresse: string) => Prise) {
   /** null tant que le service n'a jamais répondu : ni vide, ni plein. */
   const [agents, setAgents] = useState<FicheAgent[] | null>(null);
   const [quota, setQuota] = useState<Quota | null>(null);
+  /** null : le service ne les a pas données. */
+  const [notes, setNotes] = useState<Note[] | null>(null);
+  const [liens, setLiens] = useState<Lien[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   const refCreer = useRef(creer);
@@ -38,7 +41,10 @@ export function useService(creer?: (adresse: string) => Prise) {
         .catch((e: Error) => setErreur(e.message));
     const finLiaison = client.suivreLiaison((l) => {
       setLiaison(l);
-      if (l === "branche") void lister();
+      if (l !== "branche") return;
+      void lister();
+      client.demander<Note[]>("notes.lister").then(setNotes, () => setNotes(null));
+      client.demander<{ liens?: Lien[] }>("reglages.lire").then((r) => setLiens(r?.liens ?? []), () => setLiens(null));
     });
     const finEvenements = client.ecouter(({ event, params }) => {
       if (event === "agent.change") {
@@ -48,6 +54,11 @@ export function useService(creer?: (adresse: string) => Prise) {
         const { nom, ...jauge } = params as unknown as Jauge & { nom: string };
         setAgents((l) => (l ? poserJauge(l, nom, jauge) : l));
         if (jauge.quota) setQuota(jauge.quota);
+      } else if (event === "agent.activite") {
+        const { nom, ...geste } = params as unknown as Geste & { nom: string };
+        setAgents((l) => (l ? poserGeste(l, nom, geste) : l));
+      } else if (event === "notes.change") {
+        setNotes(params.notes as Note[]);
       }
     });
     client.demarrer();
@@ -74,11 +85,35 @@ export function useService(creer?: (adresse: string) => Prise) {
     [client],
   );
 
+  /** Un geste sur les notes : la liste revient par `notes.change`. */
+  const gesteNote = useCallback(
+    (methode: string, params: Record<string, unknown>) =>
+      client.demander(methode, params).then(
+        () => true,
+        (e: Error) => {
+          setErreur(e.message);
+          return false;
+        },
+      ),
+    [client],
+  );
+  const gestesNotes = useMemo(
+    () => ({
+      ajouter: (texte: string) => gesteNote("notes.ajouter", { texte }),
+      cocher: (id: string) => void gesteNote("notes.cocher", { id }),
+      retirer: (id: string) => void gesteNote("notes.retirer", { id }),
+    }),
+    [gesteNote],
+  );
+
   return {
     client,
     liaison,
     agents,
     quota,
+    notes,
+    liens,
+    gestesNotes,
     erreur,
     oublierErreur: useCallback(() => setErreur(null), []),
     ouvrir: useCallback((type: TypeAgent = "travail") => geste("agent.ouvrir", { type }), [geste]),
