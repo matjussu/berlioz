@@ -32,7 +32,7 @@ try {
   await page.locator("[data-creneau]").first().waitFor();
   const statuts = await page.locator("[data-creneau]").evaluateAll((l) => l.map((e) => e.dataset.statut).join());
   check(statuts === "journee,passe,en-cours,a-venir", `les événements du jour : ${statuts}`);
-  check(/12 rue des Lilas/.test(await bloc.innerText()), "le lieu se lit");
+  check(/Atelier/.test(await bloc.innerText()), "le lieu se lit");
   check((await page.locator("[data-email]").count()) === 4 && (await page.locator("[data-non-lus]").getAttribute("data-non-lus")) === "5", "les derniers emails, et le nombre de non lus");
   await poser({ agenda: { connecte: true, lu: new Date().toISOString(), erreur: "le serveur du calendrier est injoignable", evenements: [{ debut: new Date().toISOString(), fin: new Date().toISOString(), titre: "Gardé", lieu: null, journee: false }] } });
   await bloc.getByRole("alert").waitFor();
@@ -84,8 +84,8 @@ try {
     const champ = await contraste(page.locator(".v2-phrase textarea"), "::placeholder");
     const inactif = await contraste(page.getByRole("button", { name: "Continuer" }));
     await page.locator('[data-page="accueil"]').click();
-    await page.locator('[data-agent="berlioz-1"] button').first().click();
-    await page.locator('[data-fiche="berlioz-1"]').getByRole("tab", { name: "Mission" }).click();
+    await page.locator('[data-agent="boutique-5"] button').first().click();
+    await page.locator('[data-fiche="boutique-5"]').getByRole("tab", { name: "Mission" }).click();
     const lien = await contraste(page.locator(".v2-pied .v2-lien:disabled"));
     check(champ >= 4.5 && lien >= 4.5 && inactif >= 3, `${mode} : phrase indicative ${champ}, « détail » ${lien}, bouton inactif ${inactif}`);
     await page.locator("[data-fermer]").first().click();

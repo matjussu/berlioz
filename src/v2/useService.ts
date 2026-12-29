@@ -7,9 +7,12 @@ import type { Pulse } from "@/lib/pulse-graphe.mjs";
 import { poserFiche, poserGeste, poserJauge } from "./agents";
 import type { Pos } from "./graphe-calcul";
 import type { Missions } from "./mission";
-import type { EtatService, FicheAgent, Geste, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
+import type { EtatService, FicheAgent, Geste, Harnais, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
 
 export type Service = ReturnType<typeof useService>;
+
+/** Claude Code absent ou trop ancien : on redemande, il peut être installé pendant ce temps. */
+const DELAI_HARNAIS = 10_000;
 
 /** Ce que dit une alerte du service, ou null si l'écran le montre déjà. */
 function phraseAlerte(type: string, nom: string, manque: string[]): string | null {
@@ -25,7 +28,8 @@ export function useService(creer?: (adresse: string) => Prise) {
   const [liaison, setLiaison] = useState<Liaison>("connexion");
   /** `motif` : null tant qu'aucun essai de se rebrancher n'a échoué. */
   const [coupure, setCoupure] = useState<{ depuis: number; motif: Motif | null } | null>(null);
-  const [sansClaude, setSansClaude] = useState(false);
+  /** Le harnais qui empêche les agents de s'allumer, ou null. */
+  const [harnaisRefuse, setHarnaisRefuse] = useState<Harnais | null>(null);
   /** null tant que le service n'a jamais répondu : ni vide, ni plein. */
   const [agents, setAgents] = useState<FicheAgent[] | null>(null);
   const [quota, setQuota] = useState<Quota | null>(null);
@@ -88,7 +92,6 @@ export function useService(creer?: (adresse: string) => Prise) {
       // Un service redémarré abandonne les clôtures en route : les fiches de mission diront où elles en sont.
       setClotures([]);
       void lister();
-      client.demander<EtatService>("service.etat").then((e) => setSansClaude(!!e?.harnais.some((h) => !h.version)), () => {});
       client.demander<Note[]>("notes.lister").then(setNotes, () => setNotes(null));
       client.demander<Record<string, Pos>>("graphe.lire").then((p) => setPosees(p ?? {}), () => {});
       client.demander<Reglages>("reglages.lire").then(setReglages, () => setReglages(null));
@@ -135,6 +138,16 @@ export function useService(creer?: (adresse: string) => Prise) {
       client.arreter();
     };
   }, [client]);
+
+  const refuse = !!harnaisRefuse;
+  useEffect(() => {
+    if (liaison !== "branche") return;
+    const lire = () => void client.demander<EtatService>("service.etat").then((e) => setHarnaisRefuse(e?.harnais.find((h) => !h.convient) ?? null), () => {});
+    lire();
+    if (!refuse) return;
+    const id = window.setInterval(lire, DELAI_HARNAIS);
+    return () => window.clearInterval(id);
+  }, [client, liaison, refuse]);
 
   /** Demande un geste sur un agent et pose la fiche que le service rend. */
   const geste = useCallback(
@@ -228,7 +241,7 @@ export function useService(creer?: (adresse: string) => Prise) {
     client,
     liaison,
     coupure,
-    sansClaude,
+    harnaisRefuse,
     agents,
     quota,
     notes,

@@ -17,9 +17,9 @@ const liens = () => page.locator("[data-lien]").evaluateAll((l) => l.map((e) => 
 try {
   await page.goto("http://localhost:1421/v2.html?exemple");
   await page.waitForSelector("[data-agent]");
-  await capot("sans-projet-3");
+  await capot("travail-3");
   check((await page.locator(".v2-capot-attente").count()) === 1 && (await page.locator("[data-serveur]").count()) === 0, "avant son premier message, la liste se dit incomplète");
-  await capot("berlioz-1");
+  await capot("boutique-5");
   check((await page.locator(".v2-capot-attente").count()) === 0, "ensuite, elle ne le dit plus");
   check((await page.locator('[data-serveur="branche"]').count()) === 4 && /en échec/.test(await page.locator('[data-serveur="en-echec"]').innerText()), "les serveurs branchés, et celui en échec");
   const texte = page.locator(".v2-capot-texte");

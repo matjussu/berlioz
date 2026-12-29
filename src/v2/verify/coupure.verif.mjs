@@ -14,7 +14,8 @@ const racine = fs.mkdtempSync(path.join(os.tmpdir(), "ecrans-coupure-"));
 const dossier = path.join(racine, "berlioz");
 // Un « Claude Code » qui échoue : le service le tient pour absent.
 const faux = path.join(racine, "claude");
-fs.writeFileSync(faux, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+const repond = (suite) => fs.writeFileSync(faux, `#!/bin/sh\n${suite}\n`, { mode: 0o755 });
+repond("exit 1");
 
 let service = null;
 const demarrer = () =>
@@ -54,8 +55,20 @@ try {
   await page.locator('[data-surface="accueil"]').waitFor();
   check((await page.locator("[data-coupure]").count()) === 0, "le bon jeton collé, elle se branche");
 
-  await page.locator("[data-sans-claude]").waitFor();
-  check((await page.locator("[data-sans-claude]").boundingBox()).y < (await page.locator('[data-surface="accueil"]').boundingBox()).y, "Claude Code absent : dit avant tout le reste");
+  await page.locator('[data-harnais="absent"]').waitFor();
+  check((await page.locator('[data-harnais="absent"]').boundingBox()).y < (await page.locator('[data-surface="accueil"]').boundingBox()).y, "Claude Code absent : dit avant tout le reste");
+  repond('echo "2.1.100 (Claude Code)"');
+  const ancien = page.locator('[data-harnais="ancien"]');
+  await ancien.waitFor({ timeout: 15000 });
+  const { harnais } = await page.evaluate(({ port, jeton }) => new Promise((ok) => {
+    const w = new WebSocket(`ws://127.0.0.1:${port}/?jeton=${jeton}`);
+    w.onopen = () => w.send(JSON.stringify({ id: 1, method: "service.etat", params: {} }));
+    w.onmessage = (m) => { const r = JSON.parse(m.data); if (r.id === 1) { w.close(); ok(r.result); } };
+  }), { port: PORT, jeton });
+  check((await ancien.innerText()).includes("2.1.100") && (await ancien.innerText()).includes(harnais[0].minimum), `trop ancien : les deux numéros se lisent (${await ancien.innerText()})`);
+  repond(`echo "${harnais[0].minimum} (Claude Code)"`);
+  await page.locator("[data-harnais]").waitFor({ state: "detached", timeout: 15000 });
+  check(true, "mis à jour, le bandeau part seul, sans rien redémarrer");
   const vides = { planning: /Ouvre un agent/, graphe: /Ouvre-en un/, projets: /Ajoute le dossier/ };
   for (const [nom, quoi] of Object.entries(vides)) {
     await page.locator(`[data-page="${nom}"]`).click();

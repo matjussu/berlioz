@@ -18,14 +18,14 @@ try {
   await page.goto("http://localhost:1421/v2.html?exemple#reglages/automatisations");
   await une("resume-du-matin").waitFor();
   check((await compte()) === 3, "l'adresse mène droit aux trois automatisations");
-  check(/demain à 8h30/.test(await une("resume-du-matin").innerText()) && /texte remis à jarvis, aujourd'hui/.test(await une("resume-du-matin").innerText()), "prochain et dernier passage se lisent");
+  check(/demain à 8h30/.test(await une("resume-du-matin").innerText()) && /texte remis à principal, aujourd'hui/.test(await une("resume-du-matin").innerText()), "prochain et dernier passage se lisent");
   check((await une("dependances").locator('[data-dernier="abandonne"]').count()) === 1 && /posait une question/.test(await une("dependances").innerText()), "un passage abandonné dit pourquoi");
   check(/en pause/i.test(await une("sauvegarde").innerText()) && /pas encore passé/.test(await une("sauvegarde").innerText()), "une automatisation en pause le dit");
 
-  await phrase.fill("tous les jours à 18h, demande à jarvis le résumé");
+  await phrase.fill("tous les jours à 18h, demande à principal le résumé");
   await continuer.click();
   await proposition.waitFor();
-  check(/Tous les jours à 18h, écrire à jarvis/.test(await proposition.innerText()) && (await compte()) === 3, "Berlioz montre ce qu'il a compris, et n'a rien créé");
+  check(/Tous les jours à 18h, écrire à principal/.test(await proposition.innerText()) && (await compte()) === 3, "Berlioz montre ce qu'il a compris, et n'a rien créé");
   await proposition.getByRole("button", { name: "Annuler" }).click();
   check((await proposition.count()) === 0 && (await compte()) === 3, "annuler ne crée rien");
   await continuer.click();
@@ -42,7 +42,7 @@ try {
   check((await creer.isDisabled()) && /Choisis à qui/.test(await manque.innerText()), "aucun destinataire n'est choisi à ma place, et « Créer » reste éteint");
   await proposition.getByRole("button", { name: "Annuler" }).click();
 
-  await phrase.fill("demande le résumé à jarvis");
+  await phrase.fill("demande le résumé à principal");
   await continuer.click();
   await proposition.waitFor();
   check(/à quelle heure/.test(await proposition.innerText()) && (await proposition.locator("[data-correction]").count()) === 1, "une phrase incomplète ouvre la correction et dit ce qui manque");
@@ -53,11 +53,11 @@ try {
   await proposition.locator('input[type="time"]').fill("07:15");
   for (const j of ["mardi", "mercredi", "jeudi", "vendredi"]) await proposition.getByRole("button", { name: j }).click();
   await proposition.locator('[data-champ="agent"]').selectOption("");
-  await proposition.locator('[data-champ="projet"]').selectOption("berlioz");
+  await proposition.locator('[data-champ="projet"]').selectOption("boutique");
   check((await creer.isEnabled()) && (await manque.count()) === 0 && (await compte()) === 4, "complet, « Créer » s'allume");
   await creer.click();
   await page.waitForFunction(() => document.querySelectorAll("[data-automatisation]").length === 5);
-  check(/^Chaque lundi à 7h15, à un agent neuf sur berlioz/.test(await page.locator(".v2-automatisation-phrase").last().innerText()), "corrigée, sa phrase dit ce qui se passera");
+  check(/^Chaque lundi à 7h15, à un agent neuf sur boutique/.test(await page.locator(".v2-automatisation-phrase").last().innerText()), "corrigée, sa phrase dit ce qui se passera");
 
   await une("sauvegarde").getByRole("switch").click();
   await page.locator('[data-automatisation="sauvegarde"][data-active="true"]').waitFor();
@@ -84,7 +84,7 @@ try {
   }
 
   await page.locator('[data-page="accueil"]').click();
-  await page.locator('[data-agent="berlioz-1"] button').first().click();
+  await page.locator('[data-agent="boutique-5"] button').first().click();
   await page.locator('[data-page="reglages"]').click();
   await page.locator('[data-onglet="automatisations"]').click();
   await une("resume-du-matin").locator('[data-action="modifier"]').click();
@@ -93,15 +93,15 @@ try {
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('[data-page="projets"]').click();
-  await page.locator('[data-projet="ridkod"]').click();
+  await page.locator('[data-projet="application"]').click();
   await page.locator('[data-action="ouvrir-ici"]:enabled').waitFor();
   const blocs = (n) => page.getByRole("region", { name: n }).count();
   check((await blocs("Où en est-on")) + (await blocs("Décisions")) + (await blocs("Artefacts")) === 0, "sans donnée, pas de bloc vide");
   await page.locator('[data-action="liste-projets"]').click();
-  await page.locator('[data-projet="berlioz"]').click();
+  await page.locator('[data-projet="boutique"]').click();
   await page.getByRole("region", { name: "Où en est-on" }).waitFor();
   check((await blocs("Décisions")) === 1 && (await blocs("Artefacts")) === 1, "où en est-on, décisions et artefacts sont à leur place");
-  check(await page.locator('[data-document="prototype-terminal.html"]').isDisabled(), "ni texte ni image : ça ne s'ouvre pas");
+  check(await page.locator('[data-document="maquette-panier.html"]').isDisabled(), "ni texte ni image : ça ne s'ouvre pas");
   await page.locator('[data-document="README.md"]').click();
   const panneau = page.locator("[data-lecture]");
   await panneau.getByText("montre le texte tel quel", { exact: false }).waitFor();

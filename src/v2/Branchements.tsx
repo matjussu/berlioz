@@ -3,6 +3,7 @@
 // l'envoi, réussi ou non.
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { surEchap, useRetour } from "./clavier";
 import { DELAI_LONG } from "./client";
 import { jour } from "./projets-lecture";
 import type { Aujourdhui, SourceDuJour } from "./types";
@@ -54,6 +55,7 @@ function Branchement({ nom, titre, etat, detail, t, service, relire, children }:
 }) {
   const [geste, setGeste] = useState<"reconnecter" | "deconnecter" | null>(null);
   const [refus, setRefus] = useState<string | null>(null);
+  const debrancher = useRetour<HTMLButtonElement>(geste !== null || !etat.connecte);
   const fini = () => {
     setGeste(null);
     void relire();
@@ -67,7 +69,7 @@ function Branchement({ nom, titre, etat, detail, t, service, relire, children }:
       (e: Error) => setRefus(e.message),
     );
   return (
-    <section aria-label={titre} data-branchement={nom} data-connecte={etat.connecte} className="v2-branchement">
+    <section aria-label={titre} data-branchement={nom} data-connecte={etat.connecte} onKeyDown={geste ? surEchap(() => setGeste(null)) : undefined} className="v2-branchement">
       <div className="v2-branchement-tete">
         <h3>{titre}</h3>
         <p>
@@ -77,11 +79,11 @@ function Branchement({ nom, titre, etat, detail, t, service, relire, children }:
           <div className="v2-automatisation-gestes">
             {geste === "deconnecter" ? (
               <>
-                <span>Berlioz oubliera ce branchement.</span>
+                <span id={`oublier-${nom}`}>Berlioz oubliera ce branchement.</span>
                 <button type="button" data-action="deconnecter-oui" onClick={() => void deconnecter()} className="v2-lien">
                   oui, déconnecter
                 </button>
-                <button type="button" onClick={() => setGeste(null)} className="v2-lien">
+                <button type="button" autoFocus aria-describedby={`oublier-${nom}`} onClick={() => setGeste(null)} className="v2-lien">
                   non
                 </button>
               </>
@@ -92,7 +94,7 @@ function Branchement({ nom, titre, etat, detail, t, service, relire, children }:
                     reconnecter
                   </button>
                 )}
-                <button type="button" data-action="deconnecter" onClick={() => setGeste("deconnecter")} className="v2-lien">
+                <button ref={debrancher} type="button" data-action="deconnecter" onClick={() => setGeste("deconnecter")} className="v2-lien">
                   déconnecter
                 </button>
               </>

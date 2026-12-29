@@ -8,6 +8,7 @@ import { useMouvementReduit } from "@/hooks/useMouvementReduit";
 import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "@/lib/graphe-layout.mjs";
 import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { LIBELLE_TYPE, nomCourt } from "./agents";
+import { Nom } from "./Nom";
 import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe-calcul";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import type { FicheAgent } from "./types";
@@ -169,6 +170,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
       onPointerUp={lacher}
       onPointerCancel={annuler}
     >
+      <h1 className="sr-only">Graphe</h1>
       {positions.size === 0 && <p className="v2-vide">Aucun agent allumé. Ouvre-en un depuis l'accueil : sa carte apparaîtra ici.</p>}
       <div className="v2-graphe-monde" style={{ transform: `translate(${vue.x}px, ${vue.y}px) scale(${vue.k})` }}>
         <svg className="v2-graphe-traits" width="1" height="1">
@@ -186,7 +188,11 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
                 aria-label={`Courrier entre ${parent} et ${enfant}`}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={ouvrir}
-                onKeyDown={(e) => e.key === "Enter" && ouvrir()}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  ouvrir();
+                }}
               >
                 <polyline points={trace} className="v2-trait-prise" />
                 <polyline points={trace} className={plein ? "rk-graphe-fil" : "rk-graphe-fil rk-graphe-fil--silencieux"} />
@@ -214,7 +220,14 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
               data-glisse={enMain?.nom === a.nom ? "" : undefined}
               title={a.nom}
               onPointerDown={saisir(a.nom, p)}
+              aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
               onKeyDown={(e) => {
+                const pas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+                if (pas) {
+                  e.preventDefault();
+                  setVue(vue);
+                  onPoser(a.nom, { x: caler(p.x + pas[0] * TRAME * 2), y: caler(p.y + pas[1] * TRAME * 2) });
+                }
                 if (e.key !== "Enter" && e.key !== " ") return;
                 e.preventDefault();
                 onOuvrir(a.nom);
@@ -224,7 +237,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
             >
               <AgentAvatar slug={a.nom} taille={40} etat={cadreAvatar(a.etat)} />
               <span className="min-w-0 flex-1">
-                <span className="rk-graphe-nom">{nomCourt(a)}</span>
+                <span className="rk-graphe-nom"><Nom>{nomCourt(a)}</Nom></span>
                 <span className="rk-graphe-role">{a.type === "travail" ? (a.projet ?? "Sans projet") : LIBELLE_TYPE[a.type]}</span>
                 <PuceEtat etat={a.etat} />
               </span>

@@ -1,7 +1,8 @@
 // Un dossier à donner : son chemin se tape, ou se choisit en parcourant les dossiers.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { court } from "./chemin";
+import { focusPerdu, surEchap, useRetour } from "./clavier";
 import type { Dossiers } from "./types";
 import { useLecture } from "./useLecture";
 import type { Service } from "./useService";
@@ -16,12 +17,18 @@ function Parcours({ service, depart, onChoisir }: { service: Prise; depart: stri
   useEffect(() => {
     if (erreur && !valeur) setChemin("");
   }, [erreur, valeur]);
+  // Entrer dans un dossier remplace la liste : le focus passe au premier de la nouvelle.
+  const cadre = useRef<HTMLDivElement>(null);
+  const la = valeur?.chemin;
+  useEffect(() => {
+    if (chemin && la === chemin && focusPerdu()) cadre.current?.querySelector<HTMLElement>("[data-dossier], [data-action]")?.focus();
+  }, [la, chemin]);
   const aller = (vers: string) => {
     setChemin(vers);
     onChoisir(vers);
   };
   return (
-    <div className="v2-parcours" data-parcours={valeur?.chemin}>
+    <div ref={cadre} className="v2-parcours" data-parcours={valeur?.chemin}>
       {valeur && (
         <header>
           <span title={valeur.chemin}>{court(valeur.chemin)}</span>
@@ -58,17 +65,22 @@ export function ChampDossier({ service, libelle, valeur, onValeur, exemple, auto
   children: ReactNode;
 }) {
   const [ouvert, setOuvert] = useState(false);
+  const bouton = useRetour<HTMLButtonElement>(ouvert);
   return (
     <>
       <label className="v2-reglage" data-champ="dossier">
         <span className="v2-etiquette">{libelle}</span>
         <input autoFocus={autoFocus} value={valeur} onChange={(e) => onValeur(e.target.value)} spellCheck={false} placeholder={exemple} className="rk-champ" />
       </label>
-      <button type="button" data-action="parcourir" aria-expanded={ouvert} onClick={() => setOuvert((v) => !v)} className="rk-btn-2">
+      <button ref={bouton} type="button" data-action="parcourir" aria-expanded={ouvert} onClick={() => setOuvert((v) => !v)} className="rk-btn-2">
         Parcourir
       </button>
       {children}
-      {ouvert && <Parcours service={service} depart={valeur.trim()} onChoisir={onValeur} />}
+      {ouvert && (
+        <div className="v2-parcours-cadre" onKeyDown={surEchap(() => setOuvert(false))}>
+          <Parcours service={service} depart={valeur.trim()} onChoisir={onValeur} />
+        </div>
+      )}
     </>
   );
 }

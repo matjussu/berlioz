@@ -15,7 +15,7 @@ try {
   await page.locator('[data-page="projets"]').click();
   await page.locator("[data-projet]").first().waitFor();
   check((await page.locator("[data-projet]").count()) === 5, "un projet par ligne");
-  const ecart = await page.locator('[data-projet="berlioz"]').evaluate((e) => {
+  const ecart = await page.locator('[data-projet="boutique"]').evaluate((e) => {
     const image = e.querySelector(".v2-projet-image").getBoundingClientRect();
     return e.querySelector(".v2-projet-nom").getBoundingClientRect().left - image.right;
   });
@@ -48,21 +48,21 @@ try {
   await page.locator("[data-fermer]").click();
 
   await page.locator('[data-action="liste-projets"]').click();
-  await page.locator('[data-projet="berlioz"]').click();
-  await bloc("Reste à faire, laissé par berlioz-0").waitFor();
+  await page.locator('[data-projet="boutique"]').click();
+  await bloc("Reste à faire, laissé par boutique-4").waitFor();
   check((await bloc(/^Reste à faire/).locator("li").count()) === 3, "trois lignes, le reste à un clic");
   await bloc(/^Reste à faire/).getByRole("button").click();
   check((await bloc(/^Reste à faire/).locator("li").count()) === 4, "« les 4 » les montre toutes");
   await page.reload();
-  await page.locator('[data-surface="projet"][data-projet="berlioz"] [data-passee]').first().waitFor();
+  await page.locator('[data-surface="projet"][data-projet="boutique"] [data-passee]').first().waitFor();
   check(true, "recharger la fenêtre revient au projet");
 
-  await page.locator('[data-passee="berlioz-0"]').click();
-  await page.locator('[data-fiche="berlioz-0"] .v2-rendu').waitFor();
+  await page.locator('[data-passee="boutique-4"]').click();
+  await page.locator('[data-fiche="boutique-4"] .v2-rendu').waitFor();
   check((await page.locator('[data-action="terminer"], [data-action="basculer"]').count()) === 0, "une mission passée s'ouvre sur son compte rendu, sans geste");
-  await page.locator('[data-passee="berlioz-mac"]').click();
+  await page.locator('[data-passee="boutique-3"]').click();
   await page.locator("[data-lecture] pre").waitFor();
-  check((await page.locator("[data-lecture]").getAttribute("data-lecture")).endsWith("berlioz-mac/mission.md"), "une mission dont l'agent n'est plus là se lit dans sa fiche");
+  check((await page.locator("[data-lecture]").getAttribute("data-lecture")).endsWith("boutique-3/mission.md"), "une mission dont l'agent n'est plus là se lit dans sa fiche");
   await page.keyboard.press("Escape");
   await bloc("Documents clés").getByRole("button", { name: "les 4" }).click();
   await page.locator('[data-document=".brouillon.md"]').click();

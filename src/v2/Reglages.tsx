@@ -1,6 +1,6 @@
 // Les réglages : ceux de `berlioz.json`, écrits un par un, et le mode de la fenêtre.
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useMode } from "@/hooks/useMode";
 import { poserMode, type Mode } from "@/lib/mode";
@@ -9,6 +9,7 @@ import { Automatisations } from "./Automatisations";
 import { Branchements } from "./Branchements";
 import { ChampDossier } from "./ChampDossier";
 import { court } from "./chemin";
+import { focusPerdu } from "./clavier";
 import { CreerPrincipal, type Principal } from "./CreerPrincipal";
 import type { FicheAgent, Lien, Reglages as Valeurs } from "./types";
 import type { Service } from "./useService";
@@ -54,7 +55,19 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
   const [refus, setRefus] = useState<string | null>(null);
   const [nom, setNom] = useState("");
   const [url, setUrl] = useState("");
-  const poser = async (l: Lien[]) => {
+  // Déplacer ou retirer un lien redessine sa ligne : le focus suit le lien déplacé, ou passe au voisin.
+  const liste = useRef<HTMLUListElement>(null);
+  const viser = useRef<number | null>(null);
+  useEffect(() => {
+    const i = viser.current;
+    viser.current = null;
+    if (i === null || !focusPerdu()) return;
+    const ligne = liste.current?.children[Math.min(i, liens.length - 1)];
+    (ligne?.querySelector<HTMLElement>("button:not(:disabled)") ?? champNom.current)?.focus();
+  }, [liens]);
+  const champNom = useRef<HTMLInputElement>(null);
+  const poser = async (l: Lien[], i: number | null = null) => {
+    viser.current = i;
     const r = await onEcrire({ liens: l });
     setRefus(r);
     return !r;
@@ -62,7 +75,7 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
   const deplacer = (i: number, sens: 1 | -1) => {
     const l = [...liens];
     [l[i], l[i + sens]] = [l[i + sens], l[i]];
-    void poser(l);
+    void poser(l, i + sens);
   };
   const ajouter = async (e: FormEvent) => {
     e.preventDefault();
@@ -77,10 +90,10 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
   return (
     <>
       {liens.length === 0 && <p className="v2-rien">Aucun lien.</p>}
-      <ul className="v2-liens-regles">
+      <ul ref={liste} className="v2-liens-regles">
         {liens.map((l, i) => (
           <li key={`${i} ${l.url}`} data-lien={l.nom}>
-            <span className="v2-lien-nom">{l.nom}</span>
+            <span className="v2-lien-nom" title={l.nom}>{l.nom}</span>
             <span className="v2-lien-url" title={l.url}>
               {l.url.replace(/^https?:\/\//, "")}
             </span>
@@ -91,7 +104,7 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
               <button type="button" aria-label={`Descendre ${l.nom}`} disabled={i === liens.length - 1} onClick={() => deplacer(i, 1)} className="rk-btn-2">
                 ↓
               </button>
-              <button type="button" aria-label={`Retirer ${l.nom}`} onClick={() => void poser(liens.filter((_, j) => j !== i))} className="rk-btn-2">
+              <button type="button" aria-label={`Retirer ${l.nom}`} onClick={() => void poser(liens.filter((_, j) => j !== i), i)} className="rk-btn-2">
                 Retirer
               </button>
             </span>
@@ -101,7 +114,7 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
       <form onSubmit={(e) => void ajouter(e)} className="v2-champs v2-champs--lien">
         <label className="v2-reglage">
           <span className="v2-etiquette">Nom</span>
-          <input value={nom} onChange={(e) => setNom(e.target.value)} className="rk-champ" />
+          <input ref={champNom} value={nom} onChange={(e) => setNom(e.target.value)} className="rk-champ" />
         </label>
         <label className="v2-reglage">
           <span className="v2-etiquette">Adresse</span>
