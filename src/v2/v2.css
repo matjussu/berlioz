@@ -1,0 +1,192 @@
+/* Berlioz V1. Les jetons et les classes rk- viennent de src/index.css ; ici, ce
+ * que la fiche au terminal et l'accueil trié ajoutent. */
+
+/* src/index.css retire toute ombre portée, avec !important, dans la couche base.
+ * xterm dessine son curseur en barre avec une ombre : l'exception doit être dans
+ * une couche déclarée avant, seule façon de l'emporter en !important. */
+@layer theme {
+  .xterm .xterm-cursor-bar { box-shadow: 1px 0 0 #FF4A00 inset !important; }
+}
+
+/* ---------- accueil ---------- */
+.v2-ouvrir {
+  padding: 0 24px;
+  background: var(--rk-act);
+  color: var(--rk-act-fg);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color .12s linear, color .12s linear;
+}
+.v2-ouvrir:hover:not(:disabled) { background: var(--rk-accent); color: var(--rk-accent-fg); }
+.v2-ouvrir:focus-visible { outline-offset: -4px; }
+.v2-ouvrir:disabled { background: var(--rk-dim); cursor: progress; }
+.v2-vide { padding: 28px 30px; font-size: 13.5px; color: var(--rk-dim); }
+
+.v2-jour-vide { min-height: 62px; }
+.v2-composeur { display: flex; align-items: center; gap: 8px; padding: 10px 16px 12px; background: var(--rk-panel); }
+
+/* Une seule grille pour la liste, les lignes en sous-grille : les colonnes, et
+ * surtout l'axe du temps des sismographes, s'alignent d'un agent à l'autre. */
+.v2-lignes {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 120px) 150px minmax(0, 1fr) 64px;
+  align-content: start;
+  column-gap: 18px;
+}
+.v2-ligne { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 72px; padding: 10px 30px; }
+.v2-ligne--sous { min-height: 44px; padding-block: 4px; background: var(--rk-panel); }
+.v2-ligne--sous .rk-flotte-id { gap: 10px; padding-left: 52px; }
+.v2-ligne--sous .rk-flotte-nom { font-size: 11px; }
+.v2-ligne--sous .v2-puce { padding: 3px 8px; font-size: 9px; }
+.v2-ligne--sous .v2-sismo { height: 30px; }
+.v2-role-projet { display: none; }
+/* L'onde a sa place à droite de l'axe, sur toutes les lignes : posée dessus, elle
+ * cachait les gestes de la dernière minute. */
+.v2-sismo { margin-right: 40px; }
+.v2-sismo.rk-sismo--onde .rk-sismo-axe { right: 0; }
+.v2-sismo .rk-sismo-onde { right: -40px; }
+.v2-ligne-trace { display: block; min-width: 0; }
+.v2-ligne-projet, .v2-ligne-question { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.v2-ligne-duree { justify-self: end; font-size: 11px; color: var(--rk-dim); white-space: nowrap; }
+
+/* L'accueil se resserre quand une fiche s'ouvre. Le ciel ne garde que l'heure, le
+ * projet prend la place du rôle ; l'état et le sismographe restent. */
+.v2-accueil { container-type: inline-size; }
+.v2-accueil .rk-ciel-heure { font-size: clamp(60px, 9cqw, 148px); }
+@container (max-width: 860px) {
+  .rk-ciel-rangee { grid-template-columns: minmax(0, 1fr); }
+  .rk-ciel-carte, .v2-liens-titre { display: none; }
+  .v2-accueil .rk-ciel-heure, .rk-ciel-heure { font-size: min(129px, 28cqw); }
+  .v2-lignes { grid-template-columns: minmax(0, 1.2fr) 150px minmax(0, 1fr); column-gap: 14px; }
+  .v2-ligne { padding-inline: 18px; }
+  .v2-ligne--sous .rk-flotte-id { padding-left: 26px; }
+  .v2-ligne-projet, .v2-ligne-question, .v2-ligne-duree, .v2-role-type { display: none; }
+  .v2-role-projet { display: inline; }
+}
+@container (max-width: 520px) {
+  .v2-lignes { grid-template-columns: minmax(0, 1fr) auto; }
+  .v2-ligne { row-gap: 2px; padding-inline: 14px; }
+  .v2-ligne-trace { grid-column: 1 / -1; }
+  .v2-sismo { height: 30px; }
+}
+/* Deux fiches dans une petite fenêtre : le nom garde sa ligne entière. */
+@container (max-width: 380px) {
+  .v2-lignes { grid-template-columns: auto minmax(0, 1fr); }
+  .v2-ligne { row-gap: 4px; }
+  .v2-ligne-etat { grid-column: 1 / -1; }
+  .v2-ligne .rk-flotte-id { grid-column: 1 / -1; }
+  .v2-ouvrir { flex: 1; }
+  .rk-reglette-piste, .rk-reglette-chevron { display: none; }
+  .rk-reglette-controles { flex: 1; }
+}
+.v2-puce { font-size: 10px; padding: 5px 10px; }
+
+/* ---------- fiche ---------- */
+.v2-etiquette {
+  display: block;
+  font-size: 10px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--rk-dim);
+}
+.v2-tete-ligne { gap: 14px; padding: 16px 18px 12px; }
+.v2-nom { margin: 0; font-size: 22px; font-weight: 400; }
+.v2-type { margin-top: 6px; font-size: 11px; letter-spacing: .2em; }
+.v2-gestes { padding: 0 18px 14px; }
+.v2-gestes .rk-btn-2 { padding: 7px 12px; letter-spacing: .16em; }
+
+.v2-equipiers { border-top: 1px solid var(--rk-line); }
+.v2-equipiers-vide { border-top: 1px solid var(--rk-line); padding: 10px 18px; font-size: 13px; color: var(--rk-dim); }
+.v2-equipier { display: flex; width: 100%; align-items: center; gap: 12px; padding: 8px 18px; text-align: left; cursor: pointer; }
+.v2-equipier:hover { background: var(--rk-sel); }
+.v2-equipier-nom { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+
+.v2-bande {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(auto, 1fr) 2fr 2fr;
+  margin: 0;
+  border-bottom: 1px solid var(--rk-rule);
+  background: var(--rk-header);
+}
+.v2-bande > div { min-width: 0; padding: 10px 18px; border-right: 1px solid var(--rk-rule); }
+.v2-bande > div:last-child { border-right: 0; }
+.v2-bande dd {
+  margin: 4px 0 0;
+  min-height: 21px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 700;
+}
+.v2-rien { font-weight: 400; color: var(--rk-dim); }
+
+.v2-onglets { display: grid; flex: none; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--rk-rule); background: var(--rk-header); }
+.v2-onglets button {
+  padding: 12px 6px;
+  border-right: 1px solid var(--rk-rule);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--rk-dim);
+  cursor: pointer;
+}
+.v2-onglets button:last-child { border-right: 0; }
+.v2-onglets button:hover { background: var(--rk-sel); color: var(--rk-text); }
+.v2-onglets button:focus-visible { outline-offset: -3px; }
+.v2-onglets button[aria-selected="true"] { background: var(--v7-encre); color: var(--v7-papier); }
+.v2-bientot { display: flex; flex: 1; align-items: center; justify-content: center; font-size: 13.5px; color: var(--rk-dim); }
+
+/* La marge est sur le cadre, jamais sur la boîte que xterm mesure : l'ajustement
+ * compterait la marge comme des colonnes. Fond fixe, le même dans les deux modes. */
+.v2-terminal { position: relative; flex: 1; min-height: 0; padding: 14px 6px 8px 18px; background: #171614; }
+.v2-terminal-boite { height: 100%; }
+.v2-terminal-erreur { position: absolute; inset: 14px 18px auto; z-index: 2; font-size: 12.5px; color: #ECECE8; }
+.v2-avis {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 18px;
+  border-top: 1px solid var(--rk-rule);
+  background: var(--rk-accent);
+  color: var(--rk-accent-fg);
+  font-size: 12.5px;
+}
+
+.v2-pied { display: grid; flex: none; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--rk-rule); background: var(--rk-footer); }
+.v2-pied > div { min-width: 0; padding: 10px 18px; border-right: 1px solid var(--rk-rule); }
+.v2-pied > div:last-child { border-right: 0; }
+.v2-pied-valeur { display: flex; min-width: 0; align-items: center; gap: 10px; margin-top: 4px; font-size: 13px; }
+.v2-lien { flex: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.v2-lien:hover:not(:disabled) { color: var(--rk-accent-txt); }
+.v2-avis .v2-lien:hover, .v2-bandeau .v2-lien:hover { color: inherit; }
+.v2-lien:disabled { color: var(--rk-mute); cursor: not-allowed; }
+.v2-jauge { position: relative; display: inline-block; flex: none; width: 74px; height: 10px; overflow: hidden; border: 1px solid var(--rk-rule); background: var(--rk-bg); }
+.v2-jauge > i { position: absolute; inset: 0; transform-origin: left; background: var(--v7-encre); transition: transform .3s ease-out; }
+.v2-jauge--hachure > i { background: var(--rk-hachure); }
+
+/* ---------- cadre ---------- */
+.v2-dock.rk-dock { position: relative; flex: none; box-shadow: none; }
+.v2-bandeau {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--rk-rule);
+  background: var(--rk-accent);
+  color: var(--rk-accent-fg);
+  font-size: 13px;
+}
+.v2-reglage { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.v2-reglage input { min-width: 0; width: 100%; }
+.v2-exemple { display: flex; align-items: center; padding: 0 14px; color: var(--rk-accent-txt); font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-jauge > i { transition: none; }
+}

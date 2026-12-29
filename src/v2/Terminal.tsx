@@ -1,0 +1,188 @@
+// Le vrai terminal de l'agent, tel quel. Le service le garde : cette vue s'y
+// attache, reçoit son tampon, puis suit ce qu'il écrit. La fermer n'arrête rien.
+
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { Terminal as Xterm } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import "@xterm/xterm/css/xterm.css";
+import type { ClientService, Liaison } from "./client";
+import { effacer, saisiePorte } from "./saisie";
+
+const POLICE = '"Space Mono", monospace';
+const CORPS = 12.5;
+const DELAI_TAILLE = 120;
+const DELAI_ECHO = 400;
+
+export type PriseTerminal = {
+  /** Tape une commande et la valide si la ligne de saisie ne porte qu'elle. */
+  commander: (commande: string) => Promise<boolean>;
+};
+
+const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export const Terminal = forwardRef<
+  PriseTerminal,
+  { nom: string; client: ClientService; liaison: Liaison }
+>(function Terminal({ nom, client, liaison }, ref) {
+  const refBoite = useRef<HTMLDivElement>(null);
+  const refTerm = useRef<Xterm | null>(null);
+  const refFit = useRef<FitAddon | null>(null);
+  const [pret, setPret] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  // Le terminal naît une fois les fontes là : xterm mesure sa cellule à
+  // l'ouverture, une fonte arrivée après fausserait la grille.
+  useEffect(() => {
+    let vivant = true;
+    const term = new Xterm({
+      fontFamily: POLICE,
+      fontSize: CORPS,
+      lineHeight: 1.08,
+      fontWeight: 400,
+      fontWeightBold: 700,
+      cursorBlink: false,
+      minimumContrastRatio: 4.5,
+      scrollback: 10_000,
+      theme: {
+        background: "#171614",
+        foreground: "#ECECE8",
+        cursor: "#FF4A00",
+        cursorAccent: "#171614",
+        selectionBackground: "#423E37",
+      },
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    // Deux touches qu'un terminal de bureau règle lui-même et pas xterm.js :
+    // Maj+Entrée (sinon confondue avec Entrée, donc le message part) et la copie.
+    term.attachCustomKeyEventHandler((e) => {
+      const nouvelleLigne = e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey;
+      const copie = e.code === "KeyC" && e.ctrlKey && e.shiftKey;
+      if (!nouvelleLigne && !copie) return true;
+      e.preventDefault();
+      if (e.type === "keydown" && nouvelleLigne) term.input("\x1b\r");
+      if (e.type === "keydown" && copie && term.hasSelection()) {
+        void navigator.clipboard.writeText(term.getSelection());
+      }
+      return false;
+    });
+    void Promise.all([
+      document.fonts.load(`400 ${CORPS}px "Space Mono"`),
+      document.fonts.load(`700 ${CORPS}px "Space Mono"`),
+    ]).finally(() => {
+      if (!vivant || !refBoite.current) return;
+      term.open(refBoite.current);
+      fit.fit();
+      refTerm.current = term;
+      refFit.current = fit;
+      setPret(true);
+    });
+    return () => {
+      vivant = false;
+      refTerm.current = null;
+      refFit.current = null;
+      setPret(false);
+      term.dispose();
+    };
+  }, [nom]);
+
+  // L'attache suit la liaison : une coupure la perd, le retour la refait.
+  useEffect(() => {
+    const term = refTerm.current;
+    const boite = refBoite.current;
+    if (!pret || !term || !boite || liaison !== "branche") return;
+    let vivant = true;
+    // Muet tant que le tampon n'est pas rejoué : il contient d'anciennes
+    // questions au terminal (position, couleurs) auxquelles xterm répondrait,
+    // et ces réponses seraient tapées dans la saisie de l'agent.
+    let ecoute = false;
+    let attache = false;
+
+    const finSortie = client.ecouter(({ event, params }) => {
+      if (attache && event === "terminal.sortie" && params.nom === nom) {
+        term.write(String(params.donnees));
+      }
+    });
+    const frappe = term.onData((donnees) => {
+      if (ecoute) client.demander("terminal.frappe", { nom, donnees }).catch(() => {});
+    });
+
+    client
+      .demander<{ tampon: string }>("terminal.attacher", {
+        nom,
+        colonnes: term.cols,
+        lignes: term.rows,
+      })
+      .then(({ tampon }) => {
+        if (!vivant) return;
+        setErreur(null);
+        term.reset();
+        attache = true;
+        term.write(tampon, () => {
+          ecoute = true;
+          term.scrollToBottom();
+          term.focus();
+        });
+      })
+      .catch((e: Error) => vivant && setErreur(e.message));
+
+    let minuterie: number | undefined;
+    const suivre = new ResizeObserver(() => {
+      window.clearTimeout(minuterie);
+      minuterie = window.setTimeout(() => {
+        const avant = `${term.cols}x${term.rows}`;
+        refFit.current?.fit();
+        if (`${term.cols}x${term.rows}` === avant) return;
+        client
+          .demander("terminal.taille", { nom, colonnes: term.cols, lignes: term.rows })
+          .catch(() => {});
+      }, DELAI_TAILLE);
+    });
+    suivre.observe(boite);
+
+    return () => {
+      vivant = false;
+      window.clearTimeout(minuterie);
+      suivre.disconnect();
+      frappe.dispose();
+      finSortie();
+      client.demander("terminal.detacher", { nom }).catch(() => {});
+    };
+  }, [pret, nom, client, liaison]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      async commander(commande) {
+        const term = refTerm.current;
+        if (!term) return false;
+        const taper = (donnees: string) => client.demander("terminal.frappe", { nom, donnees });
+        const ecran = () => {
+          const b = term.buffer.active;
+          return Array.from(
+            { length: term.rows },
+            (_, i) => b.getLine(b.baseY + i)?.translateToString(true) ?? "",
+          );
+        };
+        term.scrollToBottom();
+        term.focus();
+        await taper(commande);
+        await attendre(DELAI_ECHO);
+        if (!saisiePorte(ecran(), commande)) {
+          await taper(effacer(commande));
+          return false;
+        }
+        await taper("\r");
+        return true;
+      },
+    }),
+    [client, nom],
+  );
+
+  return (
+    <div className="v2-terminal" data-surface="terminal">
+      {erreur && <p className="v2-terminal-erreur">Terminal indisponible : {erreur}</p>}
+      <div ref={refBoite} className="v2-terminal-boite" />
+    </div>
+  );
+});

@@ -1,0 +1,109 @@
+// L'accueil : le ciel, les liens, et les agents allumés, celui qui t'attend en
+// premier. Les équipiers se rangent sous leur agent.
+
+import type { ReactNode } from "react";
+import { AgentAvatar } from "@/components/roster/AgentAvatar";
+import { useHeureMinute } from "@/components/roster/Horloge";
+import { useFenetreVisible } from "@/hooks/useFenetreVisible";
+import { LIBELLE_TYPE, dernierGeste, estAllume, lignesAccueil, nomCourt } from "./agents";
+import { Ciel, type GestesNotes } from "./Ciel";
+import { duree } from "./duree";
+import { Liens } from "./Liens";
+import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import { Sismographe } from "./Sismographe";
+import type { FicheAgent, Lien, Note } from "./types";
+
+function Ligne({ agent, sous, fin, t, onOuvrir, children }: {
+  agent: FicheAgent;
+  /** Vrai pour un équipier rangé sous son agent. */
+  sous?: boolean;
+  fin: number;
+  t: number;
+  onOuvrir: (nom: string) => void;
+  children?: ReactNode;
+}) {
+  const question = agent.etat === "t-attend" ? agent.question : null;
+  return (
+    <>
+      <li
+        data-agent={agent.nom}
+        data-etat={agent.etat}
+        data-sous={sous ? "" : undefined}
+        className={`rk-flotte-ligne v2-ligne${sous ? " v2-ligne--sous" : ""}`}
+      >
+        <button type="button" onClick={() => onOuvrir(agent.nom)} className="rk-flotte-id rk-flotte-ouvrir">
+          <AgentAvatar slug={agent.nom} taille={sous ? 24 : 40} etat={cadreAvatar(agent.etat)} />
+          <span className="min-w-0">
+            <span className="rk-flotte-nom block uppercase" title={agent.nom}>
+              {sous ? nomCourt(agent) : agent.nom}
+            </span>
+            {!sous && (
+              <span className="rk-flotte-role">
+                <span className="v2-role-type">
+                  {agent.type === "equipier" && agent.parent ? `Équipier de ${agent.parent}` : LIBELLE_TYPE[agent.type]}
+                </span>
+                <span className="v2-role-projet">{agent.projet ?? "Sans projet"}</span>
+              </span>
+            )}
+          </span>
+        </button>
+        <span className="v2-ligne-projet">{!sous && (agent.projet ?? <span className="v2-rien">Sans projet</span>)}</span>
+        <span className="v2-ligne-etat">
+          <PuceEtat etat={agent.etat} />
+        </span>
+        <span className="v2-ligne-trace">
+          {question && (
+            <span className="v2-ligne-question" title={question}>
+              {question}
+            </span>
+          )}
+          {estAllume(agent) && <Sismographe activite={agent.activite} etat={agent.etat} fin={fin} />}
+        </span>
+        <span className="v2-ligne-duree">{duree(agent.depuis, t)}</span>
+      </li>
+      {children}
+    </>
+  );
+}
+
+export function Accueil({ agents, notes, liens, gestesNotes, ouverture, onOuvrir, onNouveau }: {
+  agents: FicheAgent[];
+  notes: Note[] | null;
+  liens: Lien[] | null;
+  gestesNotes: GestesNotes;
+  ouverture: boolean;
+  onOuvrir: (nom: string) => void;
+  onNouveau: () => void;
+}) {
+  const { hh, mm, t } = useHeureMinute();
+  const visible = useFenetreVisible();
+  const lignes = lignesAccueil(agents);
+  // L'horloge avance toutes les 20 s : un geste plus récent qu'elle la devance, sinon
+  // il n'apparaîtrait qu'au tour suivant. Une seule fin pour toutes les lignes.
+  const fin = Math.max(t, dernierGeste(agents));
+  return (
+    <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
+      <Ciel hh={hh} mm={mm} t={t} notes={notes} gestes={gestesNotes} />
+      <Liens liens={liens}>
+        <button type="button" data-action="ouvrir-agent" disabled={ouverture} onClick={onNouveau} className="v2-ouvrir">
+          {ouverture ? "Ouverture…" : "+ Ouvrir un agent"}
+        </button>
+      </Liens>
+      <div data-cache={visible ? undefined : ""} className="rk-flotte">
+        {lignes.length === 0 ? (
+          <p className="v2-vide">Aucun agent allumé.</p>
+        ) : (
+          <ul className="rk-flotte-lignes v2-lignes">
+            {lignes.map(({ agent, equipiers }) => (
+              <Ligne key={agent.nom} agent={agent} fin={fin} t={t} onOuvrir={onOuvrir}>
+                {equipiers.map((e) => (
+                  <Ligne key={e.nom} sous agent={e} fin={fin} t={t} onOuvrir={onOuvrir} />
+                ))}
+              </Ligne>
+            ))}
+          </ul>
+        )}
+      </div>
+    </main>
+  );
+}

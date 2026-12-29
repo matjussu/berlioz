@@ -1,0 +1,123 @@
+// L'état de la fenêtre : la liaison, les agents, le quota. Tout vient du service.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ClientService, type Liaison, type Prise } from "./client";
+import { adresseService } from "./connexion";
+import { poserFiche, poserGeste, poserJauge } from "./agents";
+import type { FicheAgent, Geste, Jauge, Lien, Note, Quota, TypeAgent } from "./types";
+
+export type Service = ReturnType<typeof useService>;
+
+export function useService(creer?: (adresse: string) => Prise) {
+  const [liaison, setLiaison] = useState<Liaison>("connexion");
+  /** null tant que le service n'a jamais répondu : ni vide, ni plein. */
+  const [agents, setAgents] = useState<FicheAgent[] | null>(null);
+  const [quota, setQuota] = useState<Quota | null>(null);
+  /** null : le service ne les a pas données. */
+  const [notes, setNotes] = useState<Note[] | null>(null);
+  const [liens, setLiens] = useState<Lien[] | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  const refCreer = useRef(creer);
+  const client = useMemo(
+    () =>
+      new ClientService({
+        adresse: adresseService,
+        creer: refCreer.current ?? ((a) => new WebSocket(a) as unknown as Prise),
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    const lister = () =>
+      client
+        .demander<FicheAgent[]>("agents.lister")
+        .then((l) => {
+          setAgents(l);
+          setErreur(null);
+          const q = l.find((a) => a.jauge?.quota)?.jauge?.quota;
+          if (q) setQuota((avant) => avant ?? q);
+        })
+        .catch((e: Error) => setErreur(e.message));
+    const finLiaison = client.suivreLiaison((l) => {
+      setLiaison(l);
+      if (l !== "branche") return;
+      void lister();
+      client.demander<Note[]>("notes.lister").then(setNotes, () => setNotes(null));
+      client.demander<{ liens?: Lien[] }>("reglages.lire").then((r) => setLiens(r?.liens ?? []), () => setLiens(null));
+    });
+    const finEvenements = client.ecouter(({ event, params }) => {
+      if (event === "agent.change") {
+        const fiche = params.agent as FicheAgent;
+        setAgents((l) => (l ? poserFiche(l, fiche) : l));
+      } else if (event === "agent.jauge") {
+        const { nom, ...jauge } = params as unknown as Jauge & { nom: string };
+        setAgents((l) => (l ? poserJauge(l, nom, jauge) : l));
+        if (jauge.quota) setQuota(jauge.quota);
+      } else if (event === "agent.activite") {
+        const { nom, ...geste } = params as unknown as Geste & { nom: string };
+        setAgents((l) => (l ? poserGeste(l, nom, geste) : l));
+      } else if (event === "notes.change") {
+        setNotes(params.notes as Note[]);
+      }
+    });
+    client.demarrer();
+    return () => {
+      finLiaison();
+      finEvenements();
+      client.arreter();
+    };
+  }, [client]);
+
+  /** Demande un geste sur un agent et pose la fiche que le service rend. */
+  const geste = useCallback(
+    async (methode: string, params: Record<string, unknown>) => {
+      try {
+        const fiche = await client.demander<FicheAgent>(methode, params);
+        setAgents((l) => poserFiche(l ?? [], fiche));
+        setErreur(null);
+        return fiche;
+      } catch (e) {
+        setErreur((e as Error).message);
+        return null;
+      }
+    },
+    [client],
+  );
+
+  /** Un geste sur les notes : la liste revient par `notes.change`. */
+  const gesteNote = useCallback(
+    (methode: string, params: Record<string, unknown>) =>
+      client.demander(methode, params).then(
+        () => true,
+        (e: Error) => {
+          setErreur(e.message);
+          return false;
+        },
+      ),
+    [client],
+  );
+  const gestesNotes = useMemo(
+    () => ({
+      ajouter: (texte: string) => gesteNote("notes.ajouter", { texte }),
+      cocher: (id: string) => void gesteNote("notes.cocher", { id }),
+      retirer: (id: string) => void gesteNote("notes.retirer", { id }),
+    }),
+    [gesteNote],
+  );
+
+  return {
+    client,
+    liaison,
+    agents,
+    quota,
+    notes,
+    liens,
+    gestesNotes,
+    erreur,
+    oublierErreur: useCallback(() => setErreur(null), []),
+    ouvrir: useCallback((type: TypeAgent = "travail") => geste("agent.ouvrir", { type }), [geste]),
+    eteindre: useCallback((nom: string) => geste("agent.eteindre", { nom }), [geste]),
+    rallumer: useCallback((nom: string) => geste("agent.rallumer", { nom }), [geste]),
+  };
+}
