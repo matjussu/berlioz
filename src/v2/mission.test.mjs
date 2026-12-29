@@ -48,6 +48,12 @@ test("une coupure dit ce que Berlioz sait, et n'invente pas le reste", () => {
   assert.equal(dit(le(29, 8, 32), null), "Service stopped at 08:32.");
   assert.equal(dit(null, le(28, 14, 35)), "Service stopped at an unknown time, resumed on 28 Dec 14:35.");
   assert.equal(dit(null, null), "Service stopped at an unknown time.");
+  // Une vieille ligne n'a pas de cause : c'était le service.
+  const parCause = (cause, reprise = le(29, 8, 35)) => direCoupure({ heure: le(29, 8, 32), reprise, cause }, midi);
+  assert.equal(parCause("service"), "Service stopped at 08:32, resumed at 08:35.");
+  assert.equal(parCause("limite-usage"), "Usage limit reached at 08:32, resumed at 08:35.");
+  assert.equal(parCause("fournisseur", null), "Stopped by a Claude error at 08:32.");
+  assert.equal(parCause("une-cause-a-venir"), "Stopped at 08:32, resumed at 08:35.");
 });
 
 test("un moment ne porte sa date que s'il n'est pas d'aujourd'hui", () => {

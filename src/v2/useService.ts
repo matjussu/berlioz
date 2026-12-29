@@ -7,15 +7,16 @@ import { cleArete, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { nomDe, poserFiche, poserGeste, poserJauge } from "./agents";
 import type { Pos } from "./graphe-calcul";
 import { libelleTitre, type Missions } from "./mission";
-import type { EtatService, FicheAgent, Geste, Harnais, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
+import type { Abime, EtatService, FicheAgent, Geste, Harnais, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
 
 export type Service = ReturnType<typeof useService>;
 
 /** Claude Code absent ou trop ancien : on redemande, il peut être installé pendant ce temps. */
 const DELAI_HARNAIS = 10_000;
 
-/** Une alerte, et l'échange qu'elle propose de lire. */
-export type Alerte = { phrase: string; echange?: { nom: string; avec: string } };
+/** Une alerte, et l'échange qu'elle propose de lire. `arret` : l'agent qui s'est arrêté ; sa phrase se
+ *  lit dans sa fiche, où l'heure de reprise peut encore changer. */
+export type Alerte = { phrase: string; echange?: { nom: string; avec: string }; arret?: undefined } | { arret: string; phrase?: undefined; echange?: undefined };
 /** La fiche rendue par `agent.ouvrir`, avec ce qu'il faut savoir d'un dossier partagé. */
 type Ouvert = FicheAgent & { avertissement?: string | null };
 /** Un message remis, pour relier au graphe deux agents qui se parlent. */
@@ -57,6 +58,8 @@ export function useService(creer?: (adresse: string) => Prise) {
   /** Les derniers messages passés, pour les carrés et les traits pleins du graphe. */
   const [passages, setPassages] = useState<Pulse[]>([]);
   const refPassage = useRef(0);
+  /** Les fichiers de Berlioz qu'il n'arrive plus à lire. */
+  const [abimes, setAbimes] = useState<Abime[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [alerte, setAlerte] = useState<Alerte | null>(null);
   const [echanges, setEchanges] = useState<Echange[]>([]);
@@ -132,10 +135,11 @@ export function useService(creer?: (adresse: string) => Prise) {
         setAgents((l) => (l ? poserFiche(l, fiche) : l));
         if (fiche.mission && !suivies.has(fiche.nom)) lireMission(fiche.nom);
         if (fiche.etat === "interrompu") finCloture(fiche.nom);
+        else setAlerte((a) => (a?.arret === fiche.nom ? null : a));
       } else if (event === "agent.retire") {
         const nom = params.nom as string;
         setAgents((l) => l && l.filter((a) => a.nom !== nom));
-        setAlerte((a) => (a?.echange && [a.echange.nom, a.echange.avec].includes(nom) ? null : a));
+        setAlerte((a) => (a?.echange && [a.echange.nom, a.echange.avec].includes(nom) || a?.arret === nom ? null : a));
       } else if (event === "mission.change") {
         lireMission(params.agent as string);
       } else if (event === "courrier.nouveau") {
@@ -155,6 +159,8 @@ export function useService(creer?: (adresse: string) => Prise) {
           setAlerte({ phrase, echange: { nom: agent.nom, avec: avec.nom } });
           return;
         }
+        // Un arrêt se lit aussi sur la ligne de l'agent : il ne chasse pas une alerte qui n'est écrite qu'ici.
+        if (params.type === "interrompu") return setAlerte((a) => (a?.phrase ? a : { arret: agent.nom }));
         const phrase = phraseAlerte(String(params.type), agent, (params.manque as string[] | undefined) ?? []);
         if (phrase) setAlerte({ phrase });
       } else if (event === "agent.jauge") {
@@ -166,6 +172,9 @@ export function useService(creer?: (adresse: string) => Prise) {
         setAgents((l) => (l ? poserGeste(l, nom, geste) : l));
       } else if (event === "reglages.change") {
         setReglages(params.reglages as Reglages);
+      } else if (event === "fichier.abime") {
+        const neuf = params as unknown as Abime;
+        setAbimes((l) => [...l.filter((a) => a.fichier !== neuf.fichier), neuf]);
       } else if (event === "graphe.change") {
         setPosees((params.positions as Record<string, Pos> | undefined) ?? {});
       } else if (event === "notes.change") {
@@ -183,7 +192,13 @@ export function useService(creer?: (adresse: string) => Prise) {
   const refuse = !!harnaisRefuse;
   useEffect(() => {
     if (liaison !== "branche") return;
-    const lire = () => void client.demander<EtatService>("service.etat").then((e) => setHarnaisRefuse(e?.harnais.find((h) => !h.convient) ?? null), () => {});
+    const lire = () => void client.demander<EtatService>("service.etat").then(
+        (e) => {
+          setHarnaisRefuse(e?.harnais.find((h) => !h.convient) ?? null);
+          setAbimes(e?.abimes ?? []);
+        },
+        () => {},
+      );
     lire();
     if (!refuse) return;
     const id = window.setInterval(lire, DELAI_HARNAIS);
@@ -308,6 +323,7 @@ export function useService(creer?: (adresse: string) => Prise) {
     liaison,
     coupure,
     harnaisRefuse,
+    abimes,
     agents,
     quota,
     notes,

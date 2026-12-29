@@ -239,11 +239,11 @@ export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser
               className="rk-graphe-carte rk-ombre-dure v2-carte"
               style={{ left: p.x - CARTE.l / 2, top: p.y - CARTE.h / 2, width: CARTE.l, height: CARTE.h }}
             >
-              <Avatar nom={a.nom} taille={40} etat={a.etat} />
+              <Avatar nom={a.nom} taille={40} agent={a} />
               <span className="min-w-0 flex-1">
                 <span className="rk-graphe-nom"><Nom>{nomCourt(a)}</Nom></span>
                 <span className="rk-graphe-role">{a.type === "travail" ? (a.projet ?? "No project") : LIBELLE_TYPE[a.type]}</span>
-                <PuceEtat etat={a.etat} />
+                <PuceEtat agent={a} />
               </span>
             </button>
           );

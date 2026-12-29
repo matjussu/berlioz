@@ -5,7 +5,7 @@ import { MarqueBerlioz } from "@/components/roster/MarqueBerlioz";
 import { dockVide, fermerFiche, lireDock, ouvrirFiche, serialiserDock, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
 import { Accueil } from "./Accueil";
 import { BasculeTheme } from "./BasculeTheme";
-import { estAllume } from "./agents";
+import { estAllume, nomDe, phraseInterruption } from "./agents";
 import { nouvelles } from "./annonces";
 import { focusPerdu } from "./clavier";
 import type { Prise } from "./client";
@@ -19,7 +19,7 @@ import { Projets } from "./Projets";
 import { jour } from "./projets-lecture";
 import type { Neuf } from "./CreerAgent";
 import { Reglages } from "./Reglages";
-import type { FicheAgent, Harnais, Quota } from "./types";
+import type { Abime, FicheAgent, Harnais, Quota } from "./types";
 import { useService, type Service } from "./useService";
 
 const CLE_DOCK = "berlioz.v2.dock";
@@ -168,13 +168,38 @@ const phraseHarnais = ({ version, minimum }: Harnais) =>
     : "Claude Code isn't answering on this computer, so no agent can turn on. Install it, and this message will go away.";
 
 /** Lu par un lecteur d'écran, jamais affiché : l'écran le montre déjà. */
-function Annonces({ agents, coupee, harnais }: { agents: FicheAgent[] | null; coupee: boolean; harnais: Service["harnaisRefuse"] }) {
+/** Les fichiers abîmés, tant que le service les annonce. Un seul se lit tout de suite ; plusieurs se déplient. */
+function Abimes({ abimes }: { abimes: Abime[] }) {
+  const [voir, setVoir] = useState(false);
+  if (abimes.length === 0) return null;
+  if (abimes.length === 1) return <p data-abimes="1" className="v2-bandeau v2-bandeau--calme v2-abime">{abimes[0].message}</p>;
+  return (
+    <div data-abimes={abimes.length} className="v2-bandeau v2-bandeau--calme v2-abime">
+      <p>
+        {phraseAbimes(abimes)}{" "}
+        <button type="button" aria-expanded={voir} onClick={() => setVoir((v) => !v)} className="v2-lien">
+          {voir ? "hide" : "what to do"}
+        </button>
+      </p>
+      {voir && (
+        <ul tabIndex={0} aria-label="Damaged files">
+          {abimes.map((a) => (
+            <li key={a.fichier}>{a.message}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+const phraseAbimes = (l: Abime[]): string => (l.length === 1 ? l[0].message : `${l.length} files of Berlioz are damaged: ${l.map((a) => a.nom).join(", ")}.`);
+
+function Annonces({ agents, coupee, harnais, abimes }: { agents: FicheAgent[] | null; coupee: boolean; abimes: Abime[]; harnais: Service["harnaisRefuse"] }) {
   const [dit, setDit] = useState("");
   const vus = useRef<FicheAgent[] | null>(null);
   const etaitCoupee = useRef(false);
   useEffect(() => {
     if (!agents) return;
-    const l = nouvelles(vus.current, agents);
+    const l = nouvelles(vus.current, agents, Date.now());
     vus.current = agents;
     if (l.length) setDit(l.join(" "));
   }, [agents]);
@@ -185,6 +210,9 @@ function Annonces({ agents, coupee, harnais }: { agents: FicheAgent[] | null; co
   useEffect(() => {
     if (harnais) setDit(phraseHarnais(harnais));
   }, [harnais?.version, !harnais]);
+  useEffect(() => {
+    if (abimes.length) setDit(phraseAbimes(abimes));
+  }, [abimes.length]);
   return (
     <p role="status" data-annonce="" className="sr-only">
       {dit}
@@ -277,12 +305,13 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
     ouvrirLaFiche(r.fiche.nom);
     return null;
   };
+  const arrete = agents?.find((a) => a.etat === "interrompu" && a.nom === service.alerte?.arret);
   const creerPrincipal = (a: Neuf) => creer(service.creerPrincipal(a));
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
       <BarreHaute page={page} onPage={(p) => allerA(p)} allumes={agents && agents.filter(estAllume).length} quota={quota} exemple={!!prise} />
-      <Annonces agents={agents} coupee={!!agents && !!coupure} harnais={service.harnaisRefuse} />
+      <Annonces agents={agents} coupee={!!agents && !!coupure} harnais={service.harnaisRefuse} abimes={service.abimes} />
       {agents && coupure && (
         <p data-coupure={coupure.motif ?? "absent"} className="v2-bandeau">
           {coupure.motif === "refuse" || coupure.motif === "sans-jeton"
@@ -295,6 +324,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
           {phraseHarnais(service.harnaisRefuse)}
         </p>
       )}
+      <Abimes abimes={service.abimes} />
       {erreur && liaison === "branche" && (
         <p role="alert" className="v2-bandeau">
           {erreur}
@@ -303,7 +333,21 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
           </button>
         </p>
       )}
-      {service.alerte && (
+      {/* À l'accueil, la ligne de l'agent le dit déjà. Lu par `Annonces`. */}
+      {arrete && page !== "accueil" && (
+        <p data-arret={arrete.nom} className="v2-bandeau v2-bandeau--calme">
+          <span>
+            <button type="button" onClick={() => ouvrirLaFiche(arrete.nom)} className="v2-lien">
+              {nomDe(arrete)}
+            </button>
+            : {phraseInterruption(arrete.interruption, Date.now()) ?? "it stopped."}
+          </span>
+          <button type="button" onClick={service.oublierAlerte} className="v2-lien">
+            close
+          </button>
+        </p>
+      )}
+      {service.alerte?.phrase && (
         <p role="alert" className="v2-bandeau">
           <span>
             {service.alerte.phrase}{" "}

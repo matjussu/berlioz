@@ -129,9 +129,9 @@ export function Dock({
               onClick={() => onOuvrir(a.nom)}
               className={L.compacte ? "rk-bande rk-bande--compacte" : "rk-bande"}
             >
-              <Avatar nom={a.nom} taille={L.compacte ? 32 : 40} etat={a.etat} />
+              <Avatar nom={a.nom} taille={L.compacte ? 32 : 40} agent={a} />
               {!L.compacte && <span className="rk-bande-nom">{nomDe(a)}</span>}
-              <PuceEtat etat={a.etat} />
+              <PuceEtat agent={a} />
             </button>
           </section>
         ),

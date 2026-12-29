@@ -3,6 +3,10 @@
 import { rendezVous } from "./horaire.ts";
 import type { EtatAgent, FicheAgent, Geste, Interruption, Jauge, Mission, TypeAgent } from "./types.ts";
 
+/** Coupé par sa limite d'usage, et il n'y a rien à faire : Berlioz le relancera, ou cherche encore à quelle heure. */
+export const attendSaLimite = (a: Pick<FicheAgent, "etat" | "interruption">): boolean =>
+  a.etat === "interrompu" && a.interruption?.cause === "limite-usage" && !!(a.interruption.reprise_prevue || a.interruption.cherche);
+
 /** Les trois groupes de l'accueil : ce qui attend un geste de l'utilisateur, ce qui
  *  travaille, ce qui est prêt. */
 const GROUPE: Record<EtatAgent, number> = {
@@ -14,6 +18,9 @@ const GROUPE: Record<EtatAgent, number> = {
   eteint: 2,
 };
 
+/** Celui qui attend sa limite reste avec ceux qui travaillent : son tour est en cours et repartira seul. */
+const groupeDe = (a: FicheAgent): number => (attendSaLimite(a) ? GROUPE.travaille : GROUPE[a.etat]);
+
 export const LIBELLE_ETAT: Record<EtatAgent, string> = {
   demarre: "Starting",
   travaille: "Working",
@@ -22,6 +29,12 @@ export const LIBELLE_ETAT: Record<EtatAgent, string> = {
   eteint: "Off",
   interrompu: "Interrupted",
 };
+
+/** Le mot de la puce : coupé par Claude ne se lit pas comme un programme mort. */
+export function libelleEtat(a: Pick<FicheAgent, "etat" | "interruption">): string {
+  const cause = a.etat === "interrompu" ? a.interruption?.cause : null;
+  return cause === "limite-usage" ? "Usage limit" : cause === "fournisseur" ? "Claude error" : LIBELLE_ETAT[a.etat];
+}
 
 export const LIBELLE_TYPE: Record<TypeAgent, string> = {
   principal: "Main agent",
@@ -50,9 +63,20 @@ export const nomParmi = (agents: FicheAgent[], nom: string): string => {
 /** Depuis quand il est dans cet état. Un agent interrompu : l'heure de l'arrêt, si elle est connue. */
 export const depuisQuand = (a: FicheAgent): string | null => (a.etat === "interrompu" ? (a.interruption?.quand ?? null) : a.depuis);
 
+/** « Resumes at 21:42 », « Resumes tomorrow at 09:00 » : l'heure donnée par le service, ou null. */
+export function phraseReprise(i: Interruption | null | undefined, maintenant: number): string | null {
+  const moment = i?.reprise_prevue && rendezVous(i.reprise_prevue, maintenant).replace(/^today /, "");
+  return moment ? `Resumes ${moment}` : null;
+}
+
+/** Ces arrêts ont leur phrase entière dans `erreur` : l'heure et le tour coupé n'y ajoutent rien. */
+const DITS = ["limite-usage", "fournisseur", "memoire"];
+
 /** Ce que Berlioz sait de l'arrêt d'un agent, en phrases ; null quand il ne sait rien. */
 export function phraseInterruption(i: Interruption | null | undefined, maintenant: number): string | null {
   if (!i) return null;
+  const reprise = phraseReprise(i, maintenant);
+  if (i.erreur && DITS.includes(i.cause ?? "")) return reprise ? `${i.erreur} ${reprise}.` : i.erreur;
   const moment = [i.quand && rendezVous(i.quand, maintenant), i.cause === "jamais-pret" ? "before it was ready" : i.en_tour && "halfway through"].filter(Boolean).join(", ");
   // L'erreur d'abord : elle dit quoi faire, et la ligne de l'accueil peut couper la fin.
   const phrases = [
@@ -93,7 +117,7 @@ export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): Ligne
       const equipiers = tetes.has(agent.nom)
         ? visibles.filter((a) => a.type === "equipier" && a.parent === agent.nom).sort((a, b) => a.nom.localeCompare(b.nom, "en", { numeric: true }))
         : [];
-      return { agent, equipiers, groupe: equipiers.some((e) => GROUPE[e.etat] === 0) ? 0 : GROUPE[agent.etat] };
+      return { agent, equipiers, groupe: equipiers.some((e) => groupeDe(e) === 0) ? 0 : groupeDe(agent) };
     })
     .sort(
       (a, b) =>
@@ -145,12 +169,18 @@ export const dernierGeste = (agents: FicheAgent[]): number =>
   Math.max(0, ...agents.flatMap((a) => (a.activite ?? []).map((g) => Date.parse(g.heure) || 0)));
 
 /** Pose une fiche reçue. La jauge et l'activité vivent dans leurs propres
- *  événements : une fiche qui arrive sans elles n'efface pas les dernières connues. */
+ *  événements : une fiche qui arrive sans elles n'efface pas les dernières connues.
+ *
+ *  Une limite d'usage arrive en deux fiches : l'arrêt, puis l'heure du retour une à trois
+ *  secondes après. `cherche` marque la première, pour ne pas dire « il ne repartira pas »
+ *  puis se corriger. */
 export function poserFiche(agents: FicheAgent[], fiche: FicheAgent): FicheAgent[] {
   const i = agents.findIndex((a) => a.nom === fiche.nom);
   if (i < 0) return [...agents, { ...fiche, activite: fiche.activite ?? [] }];
   const suite = agents.slice();
-  suite[i] = { ...fiche, jauge: fiche.jauge ?? agents[i].jauge ?? null, activite: fiche.activite ?? agents[i].activite };
+  const arret = fiche.interruption;
+  const neuf = arret?.cause === "limite-usage" && !arret.retour && !arret.reprise_prevue && agents[i].interruption?.quand !== arret.quand;
+  suite[i] = { ...fiche, interruption: neuf ? { ...arret, cherche: true } : arret, jauge: fiche.jauge ?? agents[i].jauge ?? null, activite: fiche.activite ?? agents[i].activite };
   return suite;
 }
 

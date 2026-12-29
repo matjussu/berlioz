@@ -2,18 +2,22 @@
 // qui s'est arrêté, le service coupé puis revenu. Une seule zone, toujours là : une zone
 // posée avec son texte n'est pas lue partout.
 
-import { nomDe } from "./agents.ts";
+import { nomDe, phraseReprise } from "./agents.ts";
 import type { FicheAgent } from "./types";
 
-type Vu = Pick<FicheAgent, "nom" | "nom_affiche" | "etat" | "question">;
+type Vu = Pick<FicheAgent, "nom" | "nom_affiche" | "etat" | "question" | "interruption">;
 
 /** Ce qui vient de changer d'important, en phrases. Rien au premier regard. */
-export function nouvelles(avant: Vu[] | null, apres: Vu[]): string[] {
+export function nouvelles(avant: Vu[] | null, apres: Vu[], maintenant: number): string[] {
   if (!avant) return [];
   return apres.flatMap((a) => {
     const b = avant.find((x) => x.nom === a.nom);
     if (a.etat === "t-attend" && (b?.etat !== "t-attend" || b.question !== a.question)) return [`${nomDe(a)} is waiting for you.${a.question ? ` ${a.question}` : ""}`];
-    if (a.etat === "interrompu" && b?.etat !== "interrompu") return [`${nomDe(a)} stopped.`];
+    if (a.etat !== "interrompu") return [];
+    const reprise = phraseReprise(a.interruption, maintenant);
+    if (b?.etat !== "interrompu") return [[`${nomDe(a)} stopped.`, a.interruption?.erreur, reprise && `${reprise}.`].filter(Boolean).join(" ")];
+    // L'heure du retour arrive après l'arrêt.
+    if (reprise && !b.interruption?.reprise_prevue) return [`${nomDe(a)}: ${reprise}.`];
     return [];
   });
 }

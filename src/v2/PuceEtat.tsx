@@ -1,5 +1,5 @@
-import { LIBELLE_ETAT } from "./agents";
-import type { EtatAgent } from "./types";
+import { attendSaLimite, libelleEtat } from "./agents";
+import type { EtatAgent, FicheAgent } from "./types";
 
 const FORME: Record<EtatAgent, { variante: string; puce: "plein" | "creux" | null }> = {
   demarre: { variante: "", puce: "plein" },
@@ -10,12 +10,13 @@ const FORME: Record<EtatAgent, { variante: string; puce: "plein" | "creux" | nul
   interrompu: { variante: "rk-chip-etat--alerte", puce: null },
 };
 
-export function PuceEtat({ etat }: { etat: EtatAgent }) {
-  const { variante, puce } = FORME[etat];
+export function PuceEtat({ agent }: { agent: Pick<FicheAgent, "etat" | "interruption"> }) {
+  const pause = attendSaLimite(agent);
+  const { variante, puce } = pause ? { variante: "", puce: null } : FORME[agent.etat];
   return (
-    <span data-etat={etat} className={`rk-chip-etat v2-puce ${variante}`}>
+    <span data-etat={agent.etat} data-pause={pause ? "" : undefined} className={`rk-chip-etat v2-puce ${variante}`}>
       {puce && <span aria-hidden className={puce === "plein" ? "rk-chip-sq" : "rk-chip-sqh"} />}
-      <span>{LIBELLE_ETAT[etat]}</span>
+      <span>{libelleEtat(agent)}</span>
     </span>
   );
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, poserFiche, poserGeste, poserJauge, tenirOrdre } from "./agents.ts";
+import { attendSaLimite, libelleEtat, dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, poserFiche, poserGeste, poserJauge, tenirOrdre } from "./agents.ts";
 
 const fiche = (nom, etat, plus = {}) => ({
   nom, etat, type: "travail", dossier: "/x", projet: null, mission: null, parent: null,
@@ -140,4 +140,40 @@ test("la raison d'un arrêt ne dit que ce que le service sait", () => {
   assert.equal(dit({ cause: "programme-arrete", quand: hier, en_tour: false, ordinateur_redemarre: false }), "Stopped yesterday at 23:10.");
   assert.equal(dit({ cause: "jamais-pret" }), "Stopped before it was ready.");
   assert.equal(dit({ cause: "pas-repris", ordinateur_redemarre: true, erreur: "The folder is gone." }), "The folder is gone. The computer has restarted.");
+});
+
+const LIMITE = { cause: "limite-usage", quand: "2026-12-29T13:00:00.000Z", erreur: "Usage limit reached.", detail: "You've hit your session limit", retour: null, reprise_prevue: null };
+const coupe = (plus) => ({ nom: "x", type: "travail", etat: "interrompu", depuis: LIMITE.quand, activite: [], interruption: { ...LIMITE, ...plus } });
+
+test("un agent coupé par Claude dit sa raison et l'heure de reprise donnée par le service", () => {
+  const t = new Date(2026, 11, 29, 14, 50).getTime();
+  const dit = (plus) => phraseInterruption({ ...LIMITE, en_tour: true, ...plus }, t);
+  assert.equal(dit({ reprise_prevue: new Date(2026, 11, 29, 21, 42).toISOString() }), "Usage limit reached. Resumes at 21:42.");
+  assert.equal(dit({ reprise_prevue: new Date(2026, 11, 30, 9, 0).toISOString() }), "Usage limit reached. Resumes tomorrow at 09:00.");
+  assert.equal(dit({ retour: new Date(2026, 11, 29, 21, 41).toISOString() }), "Usage limit reached.", "le retour de la limite n'est pas une reprise");
+  assert.equal(dit({ cause: "memoire", erreur: "The computer ran out of memory." }), "The computer ran out of memory.");
+  assert.deepEqual([libelleEtat(coupe({})), libelleEtat(coupe({ cause: "fournisseur" })), libelleEtat(coupe({ cause: "memoire" })), libelleEtat({ etat: "libre", interruption: null })], ["Usage limit", "Claude error", "Interrupted", "Ready"]);
+});
+
+test("un agent que Berlioz relancera reste avec ceux qui travaillent ; les autres montent", () => {
+  const groupe = (a) => lignesAccueil([a])[0].groupe;
+  assert.equal(groupe(coupe({ reprise_prevue: "2026-12-29T20:42:00.000Z" })), 1);
+  assert.equal(groupe(coupe({ retour: "2026-12-29T20:41:00.000Z" })), 0);
+  assert.equal(groupe(coupe({ cause: "fournisseur" })), 0);
+  assert.equal(groupe(coupe({ cause: "memoire" })), 0);
+});
+
+test("entre l'arrêt et l'heure du retour, la ligne ne monte pas pour redescendre", () => {
+  const avant = [{ ...coupe({}), etat: "travaille", interruption: null }];
+  const un = poserFiche(avant, coupe({}));
+  assert.equal(lignesAccueil(un)[0].groupe, 1);
+  assert.equal(attendSaLimite(un[0]), true);
+  // Le service n'a pas trouvé d'heure : la deuxième fiche le dit, et l'agent attend un geste.
+  const sans = poserFiche(un, coupe({ erreur: "Usage limit reached. It won't start again by itself." }));
+  assert.equal(attendSaLimite(sans[0]), false);
+  assert.equal(lignesAccueil(sans)[0].groupe, 0);
+  // Relu entier (fenêtre rouverte) : rien ne dit que le service cherche encore.
+  assert.equal(attendSaLimite(coupe({})), false);
+  // Une panne n'attend pas d'heure.
+  assert.equal(poserFiche(avant, coupe({ cause: "fournisseur" }))[0].interruption.cherche, undefined);
 });
