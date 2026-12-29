@@ -1,10 +1,10 @@
 //! La fenetre native de Berlioz : un cadre autour de la page que sert le service.
 //!
-//! La page vient d'une adresse, pas du paquet. Elle n'a aucun droit sur la machine : aucune commande
-//! n'est declaree, aucun plugin n'est charge, aucune `capability` n'existe. Fermer la fenetre n'arrete
-//! que la fenetre.
+//! La page vient d'une adresse, pas du paquet. Elle n'a qu'un droit sur la machine : lire l'image du presse-papiers
+//! (presse_papiers.rs). Aucun plugin n'est charge. Fermer la fenetre n'arrete que la fenetre.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod presse_papiers;
 mod service;
 
 use std::process::{Command, Stdio};
@@ -43,13 +43,25 @@ fn ouvrir_dehors(url: &Url) {
     }
 }
 
+/// Le seul droit de la page, pour la seule adresse du service : ni les pages de la coque, ni un autre port.
+fn droit(port: u16) -> String {
+    serde_json::json!({
+        "identifier": format!("page-{port}"), "windows": [FENETRE], "local": false,
+        "remote": { "urls": [format!("http://127.0.0.1:{port}")] }, "permissions": ["allow-lire-image"],
+    })
+    .to_string()
+}
+
 /// Hors du fil de l'interface : le service peut mettre plusieurs secondes a demarrer.
 fn rejoindre(app: AppHandle, port: Arc<AtomicU16>) {
     std::thread::spawn(move || {
         let Some(fenetre) = app.get_webview_window(FENETRE) else { return };
         let page = match service::rejoindre() {
             Ok(c) => {
-                port.store(c.port, Ordering::Relaxed);
+                if port.swap(c.port, Ordering::Relaxed) != c.port {
+                    // Sans ce droit, la page marche : elle ne pourra pas coller d'image, et le dira.
+                    let _ = app.add_capability(droit(c.port));
+                }
                 Url::parse(&format!("http://127.0.0.1:{0}/?port={0}&jeton={1}", c.port, c.jeton)).ok()
             }
             Err(p) => fenetre.url().ok().and_then(|u| u.join("/panne.html").ok()).map(|mut u| {
@@ -81,6 +93,7 @@ fn main() {
     #[cfg(target_os = "macos")]
     par_la_commande();
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![presse_papiers::lire_image])
         .setup(|app| {
             let port = Arc::new(AtomicU16::new(0));
             let (poignee, port_nav, port_neuve) = (app.handle().clone(), port.clone(), port.clone());
@@ -135,6 +148,43 @@ mod tests {
         }
         // Avant d'avoir joint le service, aucune adresse locale n'est la sienne.
         assert_eq!(vers("http://127.0.0.1:80/", 0), Destination::Navigateur);
+    }
+
+    /// Un repondeur qui accepte toute commande : ce qui est refuse l'est par le controle des droits de Tauri.
+    #[test]
+    fn seule_la_page_du_service_lit_une_image() {
+        let app = tauri::test::mock_builder().invoke_handler(|demande| { demande.resolver.resolve("image"); true }).build(tauri::generate_context!()).unwrap();
+        let fenetre = |nom: &str| WebviewWindowBuilder::new(&app, nom, WebviewUrl::App("index.html".into())).build().unwrap();
+        let (la_notre, une_autre) = (fenetre(FENETRE), fenetre("autre"));
+        let demander = |fenetre: &tauri::WebviewWindow<tauri::test::MockRuntime>, commande: &str, page: &str| {
+            let (rappel, erreur) = (tauri::ipc::CallbackFn(0), tauri::ipc::CallbackFn(1));
+            tauri::test::get_ipc_response(fenetre, tauri::webview::InvokeRequest {
+                cmd: commande.into(), callback: rappel, error: erreur, url: page.parse().unwrap(),
+                body: Default::default(), headers: Default::default(), invoke_key: tauri::test::INVOKE_KEY.into(),
+            }).is_ok()
+        };
+        let page = "http://127.0.0.1:8791/?port=8791&jeton=x";
+        assert!(!demander(&la_notre, "lire_image", page), "avant d'avoir joint le service");
+        app.add_capability(droit(8791)).unwrap();
+        assert!(demander(&la_notre, "lire_image", page));
+        assert!(demander(&la_notre, "lire_image", "http://127.0.0.1:8791/v2.html#accueil"));
+        for u in ["http://127.0.0.1:8792/", "http://127.0.0.1/", "https://127.0.0.1:8791/", "http://localhost:8791/", "http://exemple.org:8791/", "tauri://localhost/panne.html"] {
+            assert!(!demander(&la_notre, "lire_image", u), "{u}");
+        }
+        assert!(!demander(&une_autre, "lire_image", page), "une autre fenetre");
+        for c in ["autre", "plugin:app|version", "plugin:event|emit"] {
+            assert!(!demander(&la_notre, c, page), "{c}");
+        }
+    }
+
+    #[test]
+    fn une_image_png_de_dix_mo_au_plus() {
+        let png = |taille: usize| { let mut o = b"\x89PNG\r\n\x1a\n".to_vec(); o.resize(taille, 7); Some(o) };
+        assert_eq!(presse_papiers::rendre(png(9)).unwrap().unwrap(), "iVBORw0KGgoH");
+        assert!(presse_papiers::rendre(png(presse_papiers::MAX)).unwrap().is_some());
+        assert!(presse_papiers::rendre(png(presse_papiers::MAX + 1)).unwrap_err().starts_with("This image is too big"));
+        assert_eq!(presse_papiers::rendre(None), Ok(None));
+        assert_eq!(presse_papiers::rendre(Some(b"<svg/>".to_vec())), Ok(None));
     }
 
     /// Un port tenu par un autre programme, un ancien service.json : sans porte, rien n'est joint.
