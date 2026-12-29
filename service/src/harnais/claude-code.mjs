@@ -10,7 +10,6 @@
 //   SessionEnd (raison « other »), SIGKILL n'emet rien ; /clear emet SessionEnd (« clear ») puis
 //   SessionStart avec une nouvelle session.
 import { execFile } from "node:child_process";
-import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,11 +25,13 @@ const debut = (t, n = 200) => String(t ?? "").slice(0, n);
 
 const cite = (t) => `'${String(t).replaceAll("'", `'\\''`)}'`;
 
-export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGNAL, ligneEtat = null } = {}) {
+export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGNAL, ligneEtat = null, tenus = [] } = {}) {
   const appel = (plus = {}, matcher) => [
     { ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: node, args: [signal], timeout: 5, ...plus }] },
   ];
   return {
+    // Une regle Edit vaut pour tous les outils qui ecrivent un fichier ; « // » ouvre un chemin complet.
+    ...(tenus.length ? { permissions: { allow: tenus.flatMap((f) => [`Read(/${f})`, `Edit(/${f})`]) } } : {}),
     hooks: {
       SessionStart: appel(),
       UserPromptSubmit: appel(),
@@ -68,18 +69,24 @@ export function traduire(c) {
     case "SessionStart":
       return { signal: "allume", session: c.session_id, modele: c.model ?? null, source: c.source };
     case "UserPromptSubmit": {
-      const pair = /^\s*<cross-session-message\b[^>]*?\bfrom-name="([^"]*)"[^>]*>\s*/.exec(c.prompt ?? "");
+      const texte = c.prompt ?? "";
+      const pair = /^\s*<cross-session-message\b([^>]*)>\s*/.exec(texte);
+      if (!pair) {
+        // Suppose, non mesure : la fin d'une tache de fond peut arriver comme un message.
+        const auteur = texte.startsWith("[Berlioz]") ? "berlioz" : /^\s*<task-notification\b/.test(texte) ? "harnais" : "utilisateur";
+        return { signal: "message", auteur, debut: debut(texte) };
+      }
+      const champ = (nom) => new RegExp(`\\b${nom}="([^"]*)"`).exec(pair[1])?.[1] ?? null;
       return {
-        signal: "message",
-        auteur: pair ? pair[1] : "utilisateur",
-        debut: debut(pair ? c.prompt.slice(pair[0].length) : c.prompt),
+        signal: "message", auteur: champ("from-name") ?? champ("from") ?? "inconnu", adresse: champ("from"),
+        debut: debut(texte.slice(pair[0].length).replace(/\s*<\/cross-session-message>\s*$/, "")),
       };
     }
     case "PreToolUse":
       return {
         signal: "outil", outil: c.tool_name, ...sousAgent,
         sens: sensOutil(c.tool_name, c.tool_input, { sousAgent: !!c.agent_id }),
-        ...(c.tool_name === "SendMessage" ? { vers: String(c.tool_input?.to ?? ""), debut: debut(c.tool_input?.message) } : {}),
+        ...(c.tool_name === "SendMessage" ? { ...destinataire(c.tool_input?.to), debut: debut(c.tool_input?.message) } : {}),
       };
     case "PostToolUse":
     case "PostToolUseFailure":
@@ -89,7 +96,7 @@ export function traduire(c) {
         // Un questionnaire peut compter plusieurs questions : une touche Entree ne le clot pas.
         ...(c.tool_name === "AskUserQuestion" ? { questionnaire: true } : {}), ...sousAgent };
     case "Stop":
-      return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, reponse: debut(c.last_assistant_message, 500) };
+      return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, relance: !!c.stop_hook_active, reponse: debut(c.last_assistant_message, 500) };
     case "StopFailure":
       return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, erreur: debut(c.error ?? "erreur") };
     case "Notification":
@@ -99,6 +106,52 @@ export function traduire(c) {
     default:
       return null;
   }
+}
+
+// « nom [ref] » choisit une session parmi plusieurs du meme nom.
+function destinataire(to) {
+  const [, vers, ref] = /^(.*?)( \[[^\]]*\])?$/s.exec(String(to ?? ""));
+  return ref ? { vers, reference: true } : { vers };
+}
+
+// La reponse a un signal que Berlioz refuse.
+export function refuser(evenement, raison) {
+  if (evenement === "Stop") return { decision: "block", reason: raison };
+  if (evenement === "PreToolUse") {
+    return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: raison } };
+  }
+  return null;
+}
+
+// L'adresse d'une session locale porte le numero de son programme (mesure du 29/12/2026 :
+// « uds:/run/user/1000/cc-socks/<pid>.sock », pid egal a celui du terminal).
+export function adresseDe(pid, base = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`) {
+  const chemin = path.join(base, "cc-socks", `${pid}.sock`);
+  return fs.existsSync(chemin) ? `uds:${chemin}` : null;
+}
+export const programmeDe = (adresse) => Number(/^uds:.*\/(\d+)\.sock$/.exec(adresse ?? "")?.[1]) || null;
+
+// La saisie de Claude Code : une ligne « ❯ » en premiere colonne entre deux filets. Dans une question
+// ouverte, le « ❯ » d'un choix est decale et aucun filet ne le suit (ecrans releves le 29/12/2026).
+const FILET = /^─{10,}/;
+function saisie({ lignes, curseur }) {
+  let bas = -1;
+  for (let y = lignes.length - 1; y > curseur.y; y--) if (FILET.test(lignes[y].texte)) bas = y;
+  let haut = curseur.y;
+  while (haut >= 0 && !FILET.test(lignes[haut].texte)) haut--;
+  if (bas < 0 || haut < 0 || !lignes[haut + 1].texte.startsWith("❯")) return null;
+  return { vif: lignes.slice(haut + 1, bas).map((l) => l.vif).join("").slice(1), curseur };
+}
+
+export function saisieLibre(ecran) {
+  const s = saisie(ecran);
+  return !!s && s.curseur.x === 2 && !s.vif.trim();
+}
+
+const serre = (t) => t.replace(/\s+/g, "");
+export function saisieFinitPar(ecran, texte) {
+  const s = saisie(ecran);
+  return !!s && serre(s.vif).endsWith(serre(texte).slice(-20));
 }
 
 const pct = (v) => (typeof v === "number" ? v : null);
@@ -138,7 +191,7 @@ export class ClaudeCode {
   nom = "claude-code";
   #lieux;
   #ouvrirTerminal;
-  #emetteur = new EventEmitter();
+  #ecouteurs = new Map();
   #agents = new Map(); // nom -> { terminal, jauge, tour, file }
 
   constructor({ lieux, ouvrirTerminal, env = process.env }) {
@@ -176,14 +229,21 @@ export class ClaudeCode {
 
   // ---- les gestes ----
 
-  lancer(agent, consigne = null, tailleTerminal = {}) {
-    return this.#demarrer(agent, consigne, [], tailleTerminal);
+  // `options` : la taille du terminal, et les fichiers que l'agent tient sans demander (`tenus`).
+  lancer(agent, consigne = null, options = {}) {
+    return this.#demarrer(agent, consigne, [], options);
   }
 
-  reprendre(agent, consigne = null, tailleTerminal = {}) {
+  reprendre(agent, consigne = null, options = {}) {
     // Un agent ouvert sans qu'on lui ait jamais parle n'a rien a reprendre : il repart neuf.
     const args = agent.session && this.#conversation(agent.session) ? ["--resume", agent.session] : [];
-    return this.#demarrer(agent, consigne, args, tailleTerminal);
+    return this.#demarrer(agent, consigne, args, options);
+  }
+
+  // La saisie est-elle vide et ouverte ? Une question peut s'ouvrir a l'ecran sans aucun signal.
+  pretAEcrire(agent) {
+    const t = this.#agents.get(agent.nom)?.terminal;
+    return !!t?.vivant && saisieLibre(t.ecran());
   }
 
   // Une frappe a la fois par agent : deux messages simultanes ne se melangent pas.
@@ -197,17 +257,26 @@ export class ClaudeCode {
         a.terminal.frapper(propre.slice(i, i + 100));
         await dors(10);
       }
-      if (entree) {
-        await dors(200);
-        a.terminal.frapper("\r");
+      if (!entree) return;
+      // Entree seulement quand le texte est visible dans la saisie : si une question s'est ouverte
+      // entre-temps, elle ne doit pas recevoir de reponse.
+      for (const limite = Date.now() + 3000; !saisieFinitPar(a.terminal.ecran(), propre); await dors(50)) {
+        if (Date.now() > limite) throw new Error(`texte tapé chez ${agent.nom} mais pas envoyé : la saisie n'est plus visible`);
       }
+      await dors(100);
+      a.terminal.frapper("\r");
     });
     return a.file;
   }
 
+  // `ecouteur(signal)` rend la raison d'un refus, ou rien.
   signaux(agent, ecouteur) {
-    this.#emetteur.on(agent.nom, ecouteur);
-    return () => this.#emetteur.off(agent.nom, ecouteur);
+    this.#ecouteurs.set(agent.nom, ecouteur);
+    return () => this.#ecouteurs.delete(agent.nom);
+  }
+
+  #dire(nom, signal) {
+    return this.#ecouteurs.get(nom)?.(signal) ?? null;
   }
 
   jauge(agent) {
@@ -244,32 +313,49 @@ export class ClaudeCode {
       const jauge = lireJauge(charge);
       if (a && JSON.stringify(jauge) !== JSON.stringify(a.jauge)) {
         a.jauge = jauge;
-        this.#emetteur.emit(nom, { signal: "jauge", ...jauge });
+        this.#dire(nom, { signal: "jauge", ...jauge });
       }
       return null;
     }
     const s = traduire(charge);
     if (!s) return null;
     if (a && s.signal === "message") this.#ouvrirTour(nom, a, charge.transcript_path);
-    if (a && (s.signal === "fin-de-tour" || s.signal === "eteint")) this.#finirTour(a);
-    this.#emetteur.emit(nom, s);
+    if (s.vers !== undefined) {
+      s.vers = this.#agentA(s.vers) ?? s.vers;
+      const cible = this.#agents.get(s.vers)?.terminal;
+      if (cible?.vivant) s.adresse_vers = adresseDe(cible.pid);
+    }
+    if (s.adresse !== undefined) {
+      const connu = this.#agentA(s.adresse);
+      if (connu) s.auteur = connu; else s.externe = true;
+      delete s.adresse;
+    }
+    const refus = this.#dire(nom, s);
+    if (a && !refus && (s.signal === "fin-de-tour" || s.signal === "eteint")) this.#finirTour(a);
+    return refus ? refuser(charge.hook_event_name, refus) : null;
+  }
+
+  // Une session repond a l'adresse de celle qui lui a ecrit, pas a son nom.
+  #agentA(adresse) {
+    const pid = programmeDe(adresse);
+    for (const [nom, a] of this.#agents) if (pid && a.terminal.vivant && a.terminal.pid === pid) return nom;
     return null;
   }
 
   // Ce que l'utilisateur tape dit deux choses qu'aucun signal ne dit : il interrompt, ou il repond
   // a une permission. Une erreur ici se corrige d'elle-meme au signal suivant.
   observerFrappe(nom, donnees) {
-    if (ECHAP.has(donnees)) this.#emetteur.emit(nom, { signal: "interruption", vu: "frappe" });
-    else if (VALIDATION.test(donnees)) this.#emetteur.emit(nom, { signal: "reponse" });
+    if (ECHAP.has(donnees)) this.#dire(nom, { signal: "interruption", vu: "frappe" });
+    else if (VALIDATION.test(donnees)) this.#dire(nom, { signal: "reponse" });
   }
 
   // ---- interne ----
 
-  #demarrer(agent, consigne, args, { colonnes, lignes } = {}) {
+  #demarrer(agent, consigne, args, { colonnes, lignes, tenus = [] } = {}) {
     const programme = this.#programme();
     const l = this.#lieux.agent(agent.nom);
     const ligneEtat = this.#ligneEtatUtilisateur(agent.dossier);
-    ecrireJson(l.reglages, reglagesAgent({ ligneEtat }));
+    ecrireJson(l.reglages, reglagesAgent({ ligneEtat, tenus }));
     const env = { ...this.env };
     for (const nom of Object.keys(env)) if (HERITAGE.includes(nom) || nom.startsWith("BERLIOZ_")) delete env[nom];
     Object.assign(env, {
@@ -326,7 +412,7 @@ export class ClaudeCode {
       lu = ou;
       if (!textes.some(estInterruption)) return;
       this.#finirTour(a);
-      this.#emetteur.emit(nom, { signal: "interruption", vu: "conversation" });
+      this.#dire(nom, { signal: "interruption", vu: "conversation" });
     }, 2000);
     a.tour.unref();
   }

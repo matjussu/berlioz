@@ -11,6 +11,9 @@ importers:
       '@lydell/node-pty':
         specifier: 1.2.0-beta.19
         version: 1.2.0-beta.19
+      '@xterm/headless':
+        specifier: ^6.0.0
+        version: 6.0.0
       ws:
         specifier: 8.23.4
         version: 8.23.4
@@ -49,6 +52,9 @@ packages:
 
   '@lydell/node-pty@1.2.0-beta.19':
     resolution: {integrity: sha512-/L5do6rkKDreqfWshbcVrb4U49hiGcl2NKe4wMn/XfukEqC209qLIcSdNdD76dZp3d++aHemO49TDIfBgUXsTQ==}
+
+  '@xterm/headless@6.0.0':
+    resolution: {integrity: sha512-5Yj1QINYCyzrZtf8OFIHi47iQtI+0qYFPHmouEfG8dHNxbZ9Tb9YGSuLcsEwj9Z+OL75GJqPyJbyoFer80a2Hw==}
 
   ws@8.23.4:
     resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
@@ -90,5 +96,7 @@ snapshots:
       '@lydell/node-pty-linux-x64': 1.2.0-beta.19
       '@lydell/node-pty-win32-arm64': 1.2.0-beta.19
       '@lydell/node-pty-win32-x64': 1.2.0-beta.19
+
+  '@xterm/headless@6.0.0': {}
 
   ws@8.23.4: {}

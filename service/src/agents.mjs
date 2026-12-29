@@ -23,6 +23,8 @@ export const enNom = (t) =>
 export class Agents {
   #agents = new Map(); // nom -> { fiche, vie, terminal, lancement, dernier, ... }
   #gele = false;
+  // Posees par le service (regles.mjs) ; sans elles, un agent n'a ni mission ni courrier controle.
+  regles = null;
 
   // `sabotage` : leviers de falsification de la recette (reprise-neuve, mort-muette).
   constructor({ lieux, harnais, emettre, noter = () => {}, sabotage = "" }) {
@@ -42,7 +44,7 @@ export class Agents {
       dernier: 0, activite: [], taille: {}, extinction: null, demandee: false,
     };
     this.#agents.set(fiche.nom, a);
-    a.desabonner = this.harnais[fiche.harnais]?.signaux(fiche, (s) => this.#signal(a, s));
+    a.desabonner = this.harnais[fiche.harnais]?.signaux(fiche, (s) => this.#signal(a, s)) ?? null;
     return a;
   }
 
@@ -62,6 +64,8 @@ export class Agents {
 
   fiche(nom) { return { ...this.#trouver(nom).fiche }; }
 
+  fiches() { return [...this.#agents.values()].map((a) => a.fiche); }
+
   lister() {
     return [...this.#agents.values()].map((a) => ({
       ...a.fiche,
@@ -72,7 +76,7 @@ export class Agents {
 
   // ---- vie d'un agent ----
 
-  ouvrir({ type, projet = null, parent = null, role = null }) {
+  ouvrir({ type, projet = null, parent = null, role = null, sans_fin = false }) {
     if (!TYPES.includes(type)) throw new ErreurRequete(`type : ${TYPES.join(", ")} attendu`);
     let place;
     if (type === "principal") {
@@ -102,11 +106,14 @@ export class Agents {
     fs.mkdirSync(this.lieux.agent(fiche.nom).dossier, { mode: 0o700, recursive: true });
     const a = this.#ajouter(fiche);
     try {
+      if (type === "travail") fiche.mission = this.regles?.ouvrirMission(fiche, { sansFin: sans_fin }) ?? null;
+      if (type === "equipier") this.regles?.ajouterEquipier(fiche, role);
       this.#demarrer(a, false);
     } catch (e) {
       a.desabonner?.();
       this.#agents.delete(fiche.nom);
       fs.rmSync(this.lieux.agent(fiche.nom).dossier, { recursive: true, force: true });
+      if (fiche.mission) fs.rmSync(fiche.mission, { recursive: true, force: true });
       throw e;
     }
     return { ...a.fiche };
@@ -116,6 +123,7 @@ export class Agents {
     const a = this.#trouver(nom);
     await a.extinction;
     if (a.terminal?.vivant) return { ...a.fiche };
+    if (this.regles?.estClose(a.fiche)) throw new ErreurRequete(`la mission de ${nom} est close : ouvrir un agent neuf`);
     a.reprise ??= this.#finirAncien(a)
       .then(() => this.#demarrer(a, this.sabotage !== "reprise-neuve"))
       .finally(() => { a.reprise = null; });
@@ -130,14 +138,17 @@ export class Agents {
       a.extinction ??= this.#harnais(a).eteindre(a.fiche).then(() => a.constat).finally(() => { a.extinction = null; });
       await a.extinction;
     }
+    // Un equipier s'eteint avec son agent de travail.
+    await Promise.all(this.fiches().filter((f) => f.parent === nom && estAllume(f.etat)).map((f) => this.eteindre(f.nom)));
     return { ...a.fiche };
   }
 
-  // Au demarrage du service : chaque agent qui etait allume reprend sa conversation, l'un apres
+  // Au demarrage du service : l'agent principal, les agents sans fin, et chaque agent qui etait allume reprend sa conversation, l'un apres
   // l'autre pour ne pas tous les lancer dans la meme seconde.
   async reprendreTous() {
     for (const a of this.#agents.values()) {
-      if (!estAllume(a.fiche.etat) || a.fiche.origine !== "berlioz" || a.terminal) continue;
+      const permanent = a.fiche.etat === "eteint" && this.regles?.estPermanent(a.fiche);
+      if (!(estAllume(a.fiche.etat) || permanent) || a.fiche.origine !== "berlioz" || a.terminal) continue;
       try {
         await this.rallumer(a.fiche.nom);
         this.noter(`${a.fiche.nom} : repris`);
@@ -161,23 +172,32 @@ export class Agents {
 
   // ---- terminal ----
 
-  async ecrire(nom, texte, entree = true) {
+  // Tant qu'une question est ouverte a l'ecran (dossier de confiance, permission) ou qu'un brouillon
+  // est dans la saisie, un texte suivi d'Entree y repondrait ou l'enverrait a la place de
+  // l'utilisateur : on attend, puis on renonce. `attendreAllume` : attendre aussi un agent eteint.
+  async ecrire(nom, texte, { entree = true, patience = PRET_MS, attendreAllume = false } = {}) {
     const a = this.#trouver(nom);
-    if (!a.terminal?.vivant) throw new ErreurRequete(`${nom} n'est pas allumé`);
-    // Tant qu'une question est ouverte a l'ecran (dossier de confiance, permission), un texte suivi
-    // d'Entree y repondrait a la place de l'utilisateur.
-    await this.#attendrePret(a, PRET_MS);
-    await this.#harnais(a).ecrire(a.fiche, texte, { entree });
+    if (!a.terminal?.vivant && !attendreAllume) throw new ErreurRequete(`${nom} n'est pas allumé`);
+    await this.#attendrePret(a, patience, () => (attendreAllume || a.terminal?.vivant) && !a.occupe
+      && (this.sabotage.includes("saisie-aveugle") || this.#harnais(a).pretAEcrire(a.fiche)), attendreAllume);
+    a.occupe = true;
+    try {
+      await this.#harnais(a).ecrire(a.fiche, texte, { entree });
+    } finally {
+      a.occupe = false;
+    }
   }
 
-  async #attendrePret(a, ms) {
+  async #attendrePret(a, ms, libre = () => true, attendreAllume = false) {
     const limite = Date.now() + ms;
-    while (!a.vie.pret || a.vie.demandes.length) {
-      if (!a.terminal?.vivant) throw new ErreurRequete(`${a.fiche.nom} n'est pas allumé`);
+    while (!a.terminal?.vivant || !a.vie.pret || a.vie.demandes.length || !libre()) {
+      if (!a.terminal?.vivant && !attendreAllume) throw new ErreurRequete(`${a.fiche.nom} n'est pas allumé`);
       if (Date.now() > limite) {
-        throw new ErreurRequete(a.vie.pret
-          ? `${a.fiche.nom} attend une réponse dans son terminal : ${a.vie.question}`
-          : `${a.fiche.nom} n'a pas fini de démarrer : une question attend peut-être dans son terminal`);
+        const { nom } = a.fiche;
+        throw new ErreurRequete(!a.terminal?.vivant ? `${nom} n'est pas allumé`
+          : !a.vie.pret ? `${nom} n'a pas fini de démarrer : une question attend peut-être dans son terminal`
+          : a.vie.demandes.length ? `${nom} attend une réponse dans son terminal : ${a.vie.question}`
+          : `la saisie de ${nom} n'est pas libre : un brouillon ou une question y est ouvert`);
       }
       await dors(100);
     }
@@ -229,15 +249,22 @@ export class Agents {
       return;
     }
     const applique = !a.perime && !this.#gele;
+    const refus = applique && !a.retard ? this.regles?.juger(a.fiche, s) ?? null : null;
+    if (refus && s.signal === "fin-de-tour") s = { ...s, signal: "fin-refusee" };
+    if (s.signal === "fin-de-tour" || (s.signal === "allume" && s.source === "resume" && a.relire)) {
+      s = { ...s, question: this.regles?.question(a.fiche) ?? null };
+    }
     const vie = applique ? suivant(a.vie, s) : a.vie;
     const change = vie !== a.vie;
     if (DERIVES.includes(s.signal) && !change) return;
     const { cle, continue: _, ...contenu } = s;
-    this.#journal({ heure: heure(new Date(a.quand ?? Date.now())), agent: nom, ...contenu, ...(a.retard ? { retard: true } : {}) });
+    this.#journal({ heure: heure(new Date(a.quand ?? Date.now())), agent: nom, ...contenu, ...(refus ? { refus: true } : {}), ...(a.retard ? { retard: true } : {}) });
     if (s.signal === "outil" && s.sens) this.#agir(a, { heure: heure(new Date(a.quand ?? Date.now())), sens: s.sens });
     if (!applique) return;
     a.dernier = a.quand ?? Date.now();
     this.#poser(a, vie, s.session ? { session: s.session } : {});
+    this.regles?.suite(a.fiche, s);
+    return refus;
   }
 
   #agir(a, geste) {
@@ -284,8 +311,12 @@ export class Agents {
     if (!fs.existsSync(a.fiche.dossier)) throw new ErreurRequete(`dossier absent : ${a.fiche.dossier}`);
     a.lancement = randomUUID();
     const pour = { ...a.fiche, lancement: a.lancement };
+    // Sa question tient toujours s'il etait au repos ; s'il a ete coupe en plein tour, elle est perimee.
+    a.relire = reprise && !["travaille", "interrompu", "demarre"].includes(a.vie.etat);
+    const consigne = this.regles?.consigne(a.fiche) ?? null;
+    const options = { ...a.taille, tenus: this.regles?.fichiersTenus(a.fiche) ?? [] };
     const h = this.#harnais(a);
-    const t = reprise ? h.reprendre(pour, null, a.taille) : h.lancer(pour, null, a.taille);
+    const t = reprise ? h.reprendre(pour, consigne, options) : h.lancer(pour, consigne, options);
     a.terminal = t;
     a.demandee = false;
     a.dernier = Date.now();
@@ -323,6 +354,7 @@ export class Agents {
     const vie = suivant(a.vie, { signal: "fin-programme", demandee: a.demandee });
     this.#journal({ heure: heure(), agent: a.fiche.nom, signal: "fin-programme", etat: vie.etat, code: fin.code ?? null, tue: fin.signal ?? null });
     this.#poser(a, vie);
+    this.regles?.fin(a.fiche);
     if (vie.etat === "interrompu") this.emettre("alerte", { type: "interrompu", agent: { ...a.fiche } });
   }
 

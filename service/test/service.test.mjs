@@ -4,20 +4,19 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { Agents } from "../src/agents.mjs";
+import { attendre, monter, neuf } from "./faux.mjs";
 import { ouvrirFenetres } from "../src/fenetre.mjs";
-import { ecrireJson, heure, jour, lieux, lireJson, preparerLieux } from "../src/fichiers.mjs";
+import { ecrireJson, heure, jour, lireJson } from "../src/fichiers.mjs";
+import { gestesGraphe } from "../src/graphe.mjs";
 import { gestesNotes } from "../src/notes.mjs";
 import { ouvrirPorte, viderAttente } from "../src/porte.mjs";
 import { gestesReglages } from "../src/reglages.mjs";
 
 const SIGNAL = fileURLToPath(new URL("../bin/berlioz-signal.cjs", import.meta.url));
-const neuf = () => { const l = lieux(fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-"))); preparerLieux(l); return l; };
 
 function signaler(l, charge, { args = [], env = {} } = {}) {
   return new Promise((ok) => {
@@ -64,44 +63,6 @@ test("ligne d'etat : celle de l'utilisateur s'affiche, service present ou non", 
   assert.equal(r.sortie, '{"MODELE":"OPUS"}');
   assert.equal(fs.existsSync(l.attente), false);
 });
-
-// Un faux harnais : des terminaux qui ne font que retenir ce qu'on leur tape.
-function fauxHarnais() {
-  const h = { lances: [], ecouteurs: new Map(), jauge: () => null };
-  const ouvrir = (mode) => (agent) => {
-    let finir;
-    const t = {
-      pid: 999_999_999, vivant: true, tape: "", agent, mode,
-      fin: new Promise((ok) => { finir = ok; }),
-      surSortie: (f) => { t.dire = f; }, tampon: () => "TAMPON", tailler: () => {},
-      frapper: (d) => { t.tape += d; },
-      tuer: () => { t.vivant = false; finir({ code: 0, signal: 9 }); },
-    };
-    h.lances.push(t);
-    return t;
-  };
-  h.lancer = ouvrir("lancer");
-  h.reprendre = ouvrir("reprendre");
-  h.signaux = (a, f) => { h.ecouteurs.set(a.nom, f); return () => {}; };
-  h.recevoir = (nom, _, charge) => { h.ecouteurs.get(nom)(charge); return null; };
-  h.ecrire = async (a, t) => { h.lances.at(-1).frapper(t); };
-  h.eteindre = async () => { h.lances.at(-1).tuer(); };
-  return h;
-}
-
-function monter(l = neuf()) {
-  const h = fauxHarnais();
-  const evenements = [];
-  const agents = new Agents({ lieux: l, harnais: { "claude-code": h }, emettre: (e, p) => evenements.push([e, p]) });
-  const dire = (signal, plus = {}, t = h.lances.at(-1)) =>
-    agents.recevoir({ agent: t.agent.nom, lancement: t.agent.lancement, heure: Date.now(), genre: "signal", charge: { signal, ...plus } });
-  return { l, h, agents, evenements, dire };
-}
-
-const attendre = async (f, ms = 3000) => {
-  for (const t = Date.now(); Date.now() - t < ms; ) { if (f()) return; await new Promise((r) => setTimeout(r, 20)); }
-  assert.fail("delai depasse");
-};
 
 test("mort sans signal : interrompu et alerte ; fermeture demandee : eteint sans alerte", async () => {
   const { l, h, agents, evenements, dire } = monter();
@@ -229,7 +190,8 @@ test("notes : ajoutees, cochees, retirees, gardees sur disque", () => {
 
 test("reglages : une cle a la fois, valeurs controlees", () => {
   const l = neuf();
-  const g = gestesReglages(l);
+  const pousses = [];
+  const g = gestesReglages(l, (e, p) => pousses.push([e, p.reglages.liens.length]));
   assert.deepEqual(g["reglages.lire"](), { dossier_projets: null, principal: null, liens: [] });
   g["reglages.ecrire"]({ dossier_projets: l.dossier, apparence: { theme: "nuit" } });
   const liens = [{ nom: "Clairière", url: "https://clairiere.eu" }];
@@ -239,4 +201,17 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
     { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "../x" } }, { principal: { nom: "a.b" } },
   ]) assert.throws(() => g["reglages.ecrire"](faux), undefined, JSON.stringify(faux));
   assert.deepEqual(g["reglages.lire"]().liens, liens);
+  assert.ok(pousses.length && pousses.every(([e]) => e === "reglages.change"));
+  assert.equal(pousses.at(-1)[1], g["reglages.lire"]().liens.length);
+});
+
+test("graphe : une place par agent, gardee sur disque", () => {
+  const { l } = monter();
+  assert.deepEqual(gestesGraphe(l)["graphe.lire"](), {});
+  const placer = gestesGraphe(l)["graphe.placer"];
+  placer({ nom: "essai-1", x: 10, y: -4.5 });
+  placer({ nom: "travail-1", x: 0, y: 0 });
+  placer({ nom: "essai-1", x: 12, y: 3 });
+  assert.deepEqual(gestesGraphe(l)["graphe.lire"](), { "essai-1": { x: 12, y: 3 }, "travail-1": { x: 0, y: 0 } });
+  for (const p of [{ nom: "a", x: "1", y: 2 }, { nom: "a", x: 1 }, { x: 1, y: 2 }]) assert.throws(() => placer(p));
 });
