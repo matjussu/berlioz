@@ -6,7 +6,7 @@
 //   fermee   : il a signale une vraie fermeture (pas un /clear, qui ferme la session sans quitter) ;
 //   demandes : les permissions en attente d'une reponse, la plus ancienne d'abord.
 
-export const ALLUMES = ["travaille", "t-attend", "libre"];
+export const ALLUMES = ["demarre", "travaille", "t-attend", "libre"];
 export const estAllume = (etat) => ALLUMES.includes(etat);
 
 export const vieNeuve = (etat = "eteint", question = null) =>
@@ -25,12 +25,16 @@ export function suivant(v, s) {
     // Pose par le service quand il lance ou reprend le programme : un tour coupe ou une permission
     // en attente ne survivent pas a l'arret. (Chantier 2 : la ligne Attente se relira ici.)
     case "lance":
-      return vieNeuve("libre");
+      return vieNeuve("demarre");
+
+    // Pose par le service 5 secondes apres le lancement, si le programme n'a encore rien signale.
+    case "sans-nouvelles":
+      return v.etat === "demarre" ? { ...v, etat: "t-attend", question: "Répondre dans le terminal" } : v;
 
     case "allume":
       // Un resume de contexte rouvre la session en plein tour : l'agent travaille toujours.
       if (s.source === "compact") return { ...v, pret: true };
-      return { ...(v.etat === "travaille" || v.demandes.length ? libre(v) : v), pret: true };
+      return { ...libre(v), pret: true };
 
     case "message":
       return travaille(v);

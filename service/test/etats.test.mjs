@@ -76,3 +76,13 @@ test("tours : resume de contexte, sous-agent attarde, interruption, inactivite",
   assert.equal(suivant(l, { signal: "outil", sous_agent: true }).etat, "libre");
   assert.equal(suivant(l, { signal: "outil" }).etat, "travaille");
 });
+
+test("demarrage : demarre, puis la question au bout de 5 secondes, puis libre", () => {
+  const v = suivant(vieNeuve(), { signal: "lance" });
+  assert.deepEqual([v.etat, v.pret], ["demarre", false]);
+  const q = suivant(v, { signal: "sans-nouvelles" });
+  assert.deepEqual([q.etat, q.question], ["t-attend", "Répondre dans le terminal"]);
+  const l = suivant(q, { signal: "allume", source: "startup" });
+  assert.deepEqual([l.etat, l.question, l.pret], ["libre", null, true]);
+  assert.equal(suivant(l, { signal: "sans-nouvelles" }), l);
+});
