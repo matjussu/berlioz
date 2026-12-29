@@ -13,6 +13,9 @@ export function jour(iso: string, maintenant: number): string {
     : `${deux(d.getDate())}/${deux(d.getMonth() + 1)}`;
 }
 
+/** « 2026-12-28 », écrit par un agent, se lit « 28/12 ». */
+export const jourEcrit = (date: string | null): string => (date ? date.split("-").slice(1).reverse().join("/") : "");
+
 /** Combien de temps une mission a duré : « 12 min », « 3 h », « 5 jours », « 3 semaines ». */
 export function dureeMission(ouverte: string, close: string): string {
   const min = Math.floor((Date.parse(close) - Date.parse(ouverte)) / 60_000);

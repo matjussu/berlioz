@@ -80,7 +80,7 @@ function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onP
         ))}
       </nav>
       <div className="flex min-w-0 flex-1 items-stretch justify-end overflow-hidden">
-        {exemple && <span className="v2-exemple">Données d'exemple</span>}
+        {exemple && <span title="Données d'exemple" className="v2-exemple">Exemple</span>}
         {quota && (
           <>
             <JaugeQuota libelle="5 H" pct={quota.cinq_heures_pct} />
@@ -248,7 +248,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
               onNouveau={ouvrirUnAgent}
             />
           ) : page === "reglages" ? (
-            <Reglages reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} onCreerPrincipal={creerPrincipal} />
+            <Reglages onglet={detail} onOnglet={(o) => allerA("reglages", o)} service={service} reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} onCreerPrincipal={creerPrincipal} />
           ) : <Accueil
             agents={agents}
             notes={service.notes}

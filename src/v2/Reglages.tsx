@@ -4,9 +4,11 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useMode } from "@/hooks/useMode";
 import { poserMode, type Mode } from "@/lib/mode";
 import { adresse } from "./adresse";
+import { Automatisations } from "./Automatisations";
 import { court } from "./chemin";
 import { CreerPrincipal, type Principal } from "./CreerPrincipal";
 import type { FicheAgent, Lien, Reglages as Valeurs } from "./types";
+import type { Service } from "./useService";
 
 type Ecrire = (cles: Partial<Valeurs>) => Promise<string | null>;
 
@@ -124,19 +126,46 @@ const MODES: { id: Mode; libelle: string }[] = [
   { id: "sombre", libelle: "Sombre" },
 ];
 
-export function Reglages({ reglages, agents, onEcrire, onCreerPrincipal }: {
+type PropsGeneral = {
   reglages: Valeurs | null;
   agents: FicheAgent[];
   onEcrire: Ecrire;
   onCreerPrincipal: (p: Principal) => Promise<string | null>;
+};
+
+const ONGLETS = [
+  { id: null, libelle: "Général" },
+  { id: "automatisations", libelle: "Automatisations" },
+];
+
+export function Reglages({ onglet, onOnglet, service, ...general }: PropsGeneral & {
+  onglet: string | null;
+  onOnglet: (id: string | null) => void;
+  service: Service;
 }) {
-  const mode = useMode();
-  const principal = agents.find((a) => a.type === "principal");
+  const lu = ONGLETS.find((o) => o.id === onglet)?.id ?? null;
   return (
     <main data-surface="reglages" className="v2-ecran">
       <header className="v2-ecran-tete">
         <h1 className="rk-libelle-fort">Réglages</h1>
+        <nav aria-label="Réglages" className="v2-sous-pages">
+          {ONGLETS.map((o) => (
+            <button key={o.libelle} type="button" data-onglet={o.id ?? "general"} aria-current={o.id === lu ? "page" : undefined} onClick={() => onOnglet(o.id)} className="v2-page">
+              {o.libelle}
+            </button>
+          ))}
+        </nav>
       </header>
+      {lu ? <Automatisations agents={general.agents} service={service} /> : <General {...general} />}
+    </main>
+  );
+}
+
+function General({ reglages, agents, onEcrire, onCreerPrincipal }: PropsGeneral) {
+  const mode = useMode();
+  const principal = agents.find((a) => a.type === "principal");
+  return (
+    <>
       {reglages ? (
         <>
           <Groupe titre="Projets" aide="Là où sont rangés tes projets. Un dossier devient un projet quand tu l'ajoutes depuis la page Projets, qu'il soit ici ou ailleurs.">
@@ -193,6 +222,6 @@ export function Reglages({ reglages, agents, onEcrire, onCreerPrincipal }: {
         </dl>
         <p className="v2-rien">Le branchement n'est pas encore possible d'ici.</p>
       </Groupe>
-    </main>
+    </>
   );
 }

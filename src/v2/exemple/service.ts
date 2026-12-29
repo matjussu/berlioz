@@ -3,7 +3,7 @@
 // 28/12/2026, statut-essai-b.json), les fiches et le terminal sont écrits à la main.
 
 import type { Prise } from "../client";
-import type { Capot, FicheAgent, Geste, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
+import type { Automatisation, Capot, Compris, FicheAgent, Geste, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
 
 const JAUGE: Jauge = {
   contexte_pct: 9,
@@ -146,6 +146,14 @@ const PROJETS = (): Projet[] => {
   return [
     p("berlioz", {
       derniere_activite: ilYA(2),
+      ou_en_est_on: { texte: "Cadrage de la V1 en cours. Les écrans sont revus un par un.", heure: ilYA(130) },
+      decisions: [
+        { date: "2026-12-28", texte: "La conversation est le vrai terminal Claude Code." },
+        { date: "2026-12-28", texte: "Un projet est un dossier, tout est dedans." },
+        { date: "2026-12-28", texte: "Le graphe se trace seul, on place les cartes à la main." },
+        { date: null, texte: "Une décision sans date reste lisible." },
+      ],
+      artefacts: [["Schéma du moteur.md", "texte"], ["prototype-terminal.html", "page"], ["accueil.png", "image"], ["captures de la revue", "dossier"]].map(([nom, type]) => ({ nom, type, chemin: `/home/exemple/projets/berlioz/.berlioz/artefacts/${nom}` })),
       description: "Application de bureau pour piloter une équipe d'agents.",
       liens: [{ nom: "Dépôt GitHub", url: "https://github.com" }, { nom: "Maquette de référence", url: "https://claude.ai" }],
       documents: ["README.md", "CLAUDE.md", "docs/v2/CONTRAT.md", "docs/v2/CADRAGE.md"].map((d) => ({ nom: d.split("/").pop()!, chemin: `/home/exemple/projets/berlioz/${d}` })),
@@ -165,6 +173,33 @@ const PROJETS = (): Projet[] => {
     p("memoire", { derniere_activite: ilYA(1100) }),
     p("un-projet-au-nom-vraiment-tres-long-pour-voir", {}),
   ];
+};
+
+/** La prochaine fois qu'il sera cette heure-là, dans `jours` jours ou plus. */
+const dans = (jours: number, h: number, m: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + jours);
+  d.setHours(h, m, 0, 0);
+  return d.toISOString();
+};
+const SEMAINE = ["lun", "mar", "mer", "jeu", "ven"];
+const AUTOMATISATIONS = (): Automatisation[] => [
+  { slug: "resume-du-matin", phrase: "tous les matins de semaine à 8h30, demande à jarvis le résumé de la veille", horaire: { type: "weekly", jours: SEMAINE, heure: "08:30" }, cible: { agent: "jarvis" }, texte: "Fais-moi le résumé de la veille.", active: true, prochain: dans(1, 8, 30), passages: [{ heure: dans(-1, 8, 30), reussi: true, pourquoi: null }, { heure: dans(0, 8, 30), reussi: true, pourquoi: null }], en_cours: false },
+  { slug: "dependances", phrase: "chaque lundi à 9h, ouvre un agent sur ridkod pour vérifier les dépendances", horaire: { type: "weekly", jours: ["lun"], heure: "09:00" }, cible: { nouvel_agent: { projet: "ridkod" } }, texte: "Vérifie les dépendances du projet et dis-moi lesquelles sont en retard.", active: true, prochain: dans(6, 9, 0), passages: [{ heure: dans(-1, 9, 0), reussi: false, pourquoi: "texte non remis : l'agent posait une question" }], en_cours: false },
+  { slug: "sauvegarde", phrase: "toutes les 2 heures, demande à memoire-1 de sauvegarder", horaire: { type: "interval", minutes: 120 }, cible: { agent: "memoire-1" }, texte: "Sauvegarde le travail en cours.", active: false, prochain: null, passages: [], en_cours: false },
+];
+/** Une lecture très grossière, pour dessiner : le vrai fait lire la phrase par Claude Code. */
+const comprendre = (phrase: string): Compris => {
+  const heure = /(\d{1,2})\s*h\s*(\d{2})?/.exec(phrase);
+  const horaire = heure ? { heure: `${heure[1].padStart(2, "0")}:${heure[2] ?? "00"}` } : null;
+  return {
+    nom: "essai",
+    phrase,
+    horaire: horaire && (/semaine/.test(phrase) ? { type: "weekly", jours: SEMAINE, ...horaire } : { type: "daily", ...horaire }),
+    cible: { agent: "jarvis" },
+    texte: "Fais-moi le résumé de la veille.",
+    problemes: horaire ? [] : ["La phrase ne dit pas à quelle heure."],
+  };
 };
 
 const COURRIER = (): LigneCourrier[] => [
@@ -231,6 +266,12 @@ export function priseExemple(): Prise {
   const missions = MISSIONS();
   const courrier = COURRIER();
   let projets = PROJETS();
+  let automatisations = AUTOMATISATIONS();
+  const poserAutomatisations = (l: Automatisation[]) => {
+    automatisations = l;
+    dire({ event: "automatisations.change", params: { automatisations } });
+    return null;
+  };
   let reglages: Reglages = {
     dossier_projets: "/home/exemple/projets",
     principal: sansPrincipal ? null : { nom: "jarvis", dossier: "/home/exemple" },
@@ -370,6 +411,22 @@ export function priseExemple(): Prise {
         reglages = { ...reglages, ...p };
         dire({ event: "reglages.change", params: { reglages } });
         return reglages;
+      case "automatisations.lister":
+        return automatisations;
+      case "automatisations.interpreter":
+        return comprendre(String(p.phrase));
+      case "automatisations.creer": {
+        const { nom, ...a } = p as unknown as Automatisation & { nom: string };
+        return poserAutomatisations([...automatisations, { ...a, slug: `${nom}-${automatisations.length}`, active: true, prochain: dans(1, 8, 30), passages: [], en_cours: false }]);
+      }
+      case "automatisations.modifier":
+        return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, ...p, prochain: (p.active ?? a.active) ? (a.prochain ?? dans(1, 8, 30)) : null } : a)));
+      case "automatisations.supprimer":
+        return poserAutomatisations(automatisations.filter((a) => a.slug !== p.slug));
+      case "automatisations.lancer":
+        return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, passages: [...a.passages, { heure: ilYA(0), reussi: true, pourquoi: null }] } : a)));
+      case "fichier.lire":
+        return { chemin: p.chemin, nom: String(p.chemin).split("/").pop(), taille: 1240, tronque: false, texte: "# Un document d'exemple\n\nBerlioz montre le texte tel quel, sans rien y changer.\n\n- Une première ligne\n- Une deuxième\n" };
       case "capot.lire":
         return capot(String(p.agent));
       case "terminal.attacher":

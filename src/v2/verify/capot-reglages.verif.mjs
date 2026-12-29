@@ -68,7 +68,7 @@ try {
       const jauge = document.querySelector("header .v2-jauge--hachure").parentElement.getBoundingClientRect().left;
       return { ecran: e.scrollWidth - e.clientWidth, barre: jauge - nav };
     });
-    check(d.ecran === 0 && d.barre >= 0, `à ${largeur} px, rien ne déborde, ni la barre haute`);
+    check(d.ecran === 0 && d.barre >= 0, `à ${largeur} px, rien ne déborde, ni la barre haute (${JSON.stringify(d)})`);
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });
