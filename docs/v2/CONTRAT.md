@@ -1,0 +1,296 @@
+# Berlioz V1 : le contrat
+
+État : VALIDÉ par Matteo le 29/12/2026. Toute modification passe par Jarvis (session « Projet Berlioz »), jamais par un changement direct dans le code.
+Ce document fixe ce sur quoi le moteur et les écrans s'accordent. Tout le reste est libre.
+Contexte et décisions : `CADRAGE.md`.
+
+Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur Claude Code 2.1.358) ou **à essayer** (avec le chantier où il le sera).
+
+## 1. Vocabulaire
+
+| Mot | Sens |
+|---|---|
+| Agent principal | Unique, toujours allumé, tient l'intendance et la mémoire partagée |
+| Agent de travail | Ouvert pour une mission, sur un projet ou sans projet |
+| Équipier | Allumé par un agent de travail, ne parle qu'à lui |
+| Mission | Ce qu'un agent de travail est venu faire, de son ouverture à son compte rendu |
+| Fiche de mission | Le dossier de fichiers d'une mission |
+| Projet | Un dossier où il y a tout |
+| Courrier | Les messages entre agents |
+| Harnais | Le programme qui fait tourner un agent (Claude Code en V1) |
+
+## 2. Les lieux
+
+### Le dossier de Berlioz : `~/Berlioz/`
+
+```
+~/Berlioz/
+  berlioz.json            réglages (dossier des projets, liens, apparence, connexions)
+  agents/<nom>/
+    agent.json            fiche d'agent, écrite par Berlioz
+    reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
+    terminal.log          dernières lignes du terminal, pour le réafficher
+  missions/               missions sans projet
+  courrier.jsonl          une ligne par message vu
+  signaux/AAAA-MM-JJ.jsonl
+  automatisations/<slug>.json
+  graphe.json             positions des cartes, posées à la main
+  service.sock            porte d'entrée locale du service
+```
+
+Berlioz n'écrit jamais dans `~/.claude/`. Seule exception, sur demande dans les Réglages : voir aussi les agents ouverts hors de Berlioz (section 9).
+
+### Le dossier d'un projet : `<projet>/.berlioz/`
+
+```
+<projet>/
+  ... le code, les documents du projet ...
+  .berlioz/
+    projet.json           nom, description, état, liens, documents clés    (Berlioz)
+    ou-en-est-on.md       trois lignes au plus, datées et signées          (agents)
+    reste-a-faire.md      une ligne lisible par chose à faire              (agents)
+    decisions.md          une ligne datée par décision de l'utilisateur    (agents)
+    missions/
+      AAAA-MM-JJ-<slug>/
+        mission.md        le sens                                          (l'agent)
+        faits.json        les faits                                        (Berlioz)
+    artefacts/            maquettes, captures, prototypes
+```
+
+- `.berlioz/` est ajouté à `.git/info/exclude` à la création : rien ne part en ligne par accident. L'utilisateur peut lever l'exclusion.
+- L'histoire du projet n'est pas un fichier : c'est la liste des dossiers de `missions/`.
+- Commits et langages affichés en haut de la page viennent de git, lus à l'ouverture.
+
+## 3. La fiche de mission
+
+Deux fichiers, un seul auteur chacun, pour que personne n'écrase l'autre.
+
+### `mission.md`, écrit par l'agent
+
+```markdown
+# Mission
+
+## Objectif
+Une phrase, d'après le premier message de l'utilisateur.
+
+## Tâches
+- [x] faite
+- [~] en cours
+- [?] attend l'utilisateur
+- [ ] à faire
+
+## Attente
+Attente : un ordre
+(ou) Attente : une réponse de l'utilisateur : « la question »
+
+## Journal
+- 29/12 20h00 : décision, fait marquant ou difficulté, une ligne.
+
+## Compte rendu
+Vide tant que la mission est ouverte. À la clôture, cinq titres :
+Ce que tu voulais / Ce qui est fait / Ce qui reste / Les difficultés / Les règles à revoir
+```
+
+Les quatre marques de tâche donnent les quatre colonnes du planning : À faire, En cours, T'attend, Fait.
+
+### `faits.json`, écrit par Berlioz
+
+```json
+{
+  "titre": "Reprise de Berlioz",
+  "projet": "berlioz",
+  "agent": "berlioz-1",
+  "ouverte": "2026-12-28T15:10:00+01:00",
+  "ouverte_par": "utilisateur",
+  "dossier": "/home/.../projets/berlioz",
+  "etat": "ouverte",
+  "sans_fin": false,
+  "equipiers": [{ "nom": "berlioz-1.claudette-1", "role": "prototype du terminal", "etat": "rendu" }],
+  "close": null
+}
+```
+
+`etat` : `ouverte`, `close`, `interrompue`. `sans_fin: true` pour un agent permanent (Vera, la CM) : jamais de compte rendu de fin réclamé, rallumé à chaque démarrage.
+
+### Le contrôle de fin de tour
+
+- Au démarrage, Berlioz glisse à l'agent quatre phrases de consigne (son rôle, où est sa fiche, les marques, la ligne Attente). **Prouvé** : avec la consigne, la fiche est remplie dès le premier tour.
+- À chaque fin de tour, Berlioz relit `mission.md`. Objectif vide ou ligne Attente absente : l'arrêt est refusé une fois, avec un rappel. **Prouvé**, sur un agent sans consigne.
+- À la clôture, même contrôle sur les cinq titres du compte rendu. **À essayer** (chantier 2).
+- La tenue de la fiche après plusieurs heures et un résumé de contexte : **à essayer** (chantier 2).
+
+## 4. La fiche d'agent : `agent.json`
+
+```json
+{
+  "nom": "berlioz-1",
+  "type": "travail",
+  "harnais": "claude-code",
+  "dossier": "/home/.../projets/berlioz",
+  "projet": "berlioz",
+  "mission": "/home/.../projets/berlioz/.berlioz/missions/2026-12-28-reprise",
+  "parent": null,
+  "session": "0ce9562c-...",
+  "cree": "2026-12-28T15:10:00+01:00",
+  "etat": "travaille",
+  "depuis": "2026-12-29T00:52:25+01:00",
+  "origine": "berlioz"
+}
+```
+
+- `type` : `principal`, `travail`, `equipier`. `parent` : le nom de celui qui l'a allumé (l'agent de travail pour un équipier).
+- `nom` : unique, donné par Berlioz, passé au harnais (`--name`). Travail : `<projet>-<n>`. Équipier : `<parent>.<role>-<n>`. La règle du courrier repose sur ce nom.
+- Modèle, effort, contexte, MCP, skills ne sont PAS recopiés ici : ils se lisent dans le harnais au moment de l'affichage (onglet Sous le capot).
+
+## 5. Les états
+
+| État | Affiché | Vient de |
+|---|---|---|
+| `travaille` | Travaille | message reçu, outil utilisé |
+| `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse » |
+| `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre » |
+| `eteint` | Éteint | session fermée proprement |
+| `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture |
+
+Les cinq premiers signaux sont **prouvés**. La détection d'une mort sans signal (le service surveille le terminal qu'il tient) : **à essayer** (chantier 1).
+
+## 6. Les signaux
+
+Berlioz passe au harnais, pour cette session seulement, un fichier de réglages (`--settings`) qui lui fait appeler `berlioz-signal` à chaque moment clé. Le petit programme transmet au service par `service.sock` et rend sa réponse. Si le service ne répond pas, il laisse passer et note le signal dans un fichier d'attente : un agent n'est jamais bloqué par une panne de Berlioz.
+
+| Signal Claude Code | Signal Berlioz | Contenu utile |
+|---|---|---|
+| SessionStart | `allume` | session, modèle, `source` (démarrage ou reprise) |
+| UserPromptSubmit | `message` | début du texte ; auteur (utilisateur, ou agent nommé si le texte commence par `<cross-session-message … from-name="…">`) |
+| PreToolUse | `outil` | nom de l'outil ; pour SendMessage : destinataire et début du texte |
+| Stop | `fin-de-tour` | modèle, effort, dernière réponse ; réponse possible : refuser l'arrêt |
+| Notification | `attend` | sans réponse depuis une minute |
+| PermissionRequest | `demande` | l'agent demande une permission |
+| SessionEnd | `eteint` | raison |
+| ligne d'état | `jauge` | contexte en %, coût, quota |
+
+Tous **prouvés**. La ligne d'état de l'utilisateur est conservée : Berlioz se place devant et lui repasse la main (**prouvé**).
+
+## 7. Le courrier
+
+Le courrier passe par l'outil natif du harnais (SendMessage entre sessions Claude Code). Berlioz ne le transporte pas : il le voit passer, l'inscrit, et refuse ce que la règle interdit. **Prouvé** : envoi, réveil en une seconde, refus.
+
+| Qui écrit | À qui |
+|---|---|
+| Agent principal | tout agent de travail |
+| Agent de travail | le principal, ses équipiers |
+| Équipier | son agent de travail, personne d'autre |
+| L'utilisateur | tout le monde, dans le terminal de chacun |
+| Berlioz | écrit dans le terminal du destinataire, préfixe `[Berlioz]` |
+
+- Quand l'utilisateur écrit à un équipier, Berlioz en informe son agent de travail : `[Berlioz] L'utilisateur a écrit à <équipier> : « début »`. **À essayer** (chantier 2).
+- `courrier.jsonl`, une ligne par message : `{ "heure", "de", "vers", "debut", "refuse" }`. Le graphe y lit ses carrés, l'onglet Courrier sa liste.
+
+### Les messages de Berlioz au principal
+
+| Moment | Message |
+|---|---|
+| Objectif écrit | `[Berlioz] Mission ouverte : <agent> sur <projet>. Objectif : <objectif>. Fiche : <chemin>` |
+| Clôture | `[Berlioz] Mission close : <agent> sur <projet>. Compte rendu : <chemin>` |
+| Mort d'un agent | `[Berlioz] Mission interrompue : <agent> sur <projet>. Fiche : <chemin>` |
+
+Les règles à retenir, l'agent de travail les envoie lui-même au principal, rédigées ; le principal les range sans les réécrire.
+
+## 8. La vie d'une mission
+
+1. **Ouverture.** L'utilisateur clique « Ouvrir un agent » (accueil ou page d'un projet). Berlioz crée le dossier de mission, `faits.json`, un `mission.md` vide, puis lance l'agent dans le dossier du projet. Le premier message de l'utilisateur dit la mission.
+2. **Annonce.** Dès que l'objectif est écrit, Berlioz prévient le principal.
+3. **Travail.** L'agent tient sa fiche. Il allume des équipiers par le bouton Équipiers ou en le demandant à Berlioz (**à essayer**, chantier 2 : la forme de cette demande).
+4. **Clôture.** C'est l'utilisateur qui la déclenche, par le bouton « Terminer la mission » ou en le disant à l'agent. Jamais l'agent seul. Berlioz réclame le compte rendu, le contrôle, recopie « Ce qui reste » dans `reste-a-faire.md`, prévient le principal, éteint l'agent et ses équipiers.
+5. **Après.** La mission sort du graphe et de l'accueil. Sa fiche reste dans `missions/` du projet.
+6. **Reprise d'un projet.** Toujours un agent neuf, qui relit `.berlioz/` du projet.
+
+## 9. Le service et le harnais
+
+Le service est un programme Node toujours allumé (unité systemd de l'utilisateur sous Linux, launchd sous Mac), indépendant de la fenêtre.
+
+Au démarrage il rallume : le principal, les agents `sans_fin`, et les agents de travail qui étaient allumés, chacun par reprise de sa conversation (**prouvé** pour un agent).
+
+Les cinq gestes qu'un harnais doit offrir :
+
+| Geste | Claude Code |
+|---|---|
+| `lancer(agent, consigne)` | `claude --name … --settings … --append-system-prompt …` dans un terminal tenu par le service |
+| `reprendre(agent)` | `claude --resume <session> …` |
+| `ecrire(agent, texte)` | frappe dans le terminal, puis Entrée |
+| `signaux(agent)` | section 6, déjà traduits |
+| `eteindre(agent)` | `/exit`, puis arrêt du programme s'il ne répond pas |
+
+Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent)` (contexte, modèle) et `decrire(agent)` (fichiers lus au démarrage, MCP, skills, pour Sous le capot).
+
+**Agents ouverts hors de Berlioz** (depuis le téléphone) : s'il l'active dans les Réglages, Berlioz installe son signal au niveau de l'utilisateur ; ces agents apparaissent alors avec leur état, leur mission et leur courrier, sans terminal. `origine: "externe"`. **À essayer** (chantier 2), sur une machine de test avant celle de Matteo.
+
+## 10. Une automatisation : `automatisations/<slug>.json`
+
+```json
+{
+  "slug": "veille-du-matin",
+  "phrase": "tous les matins de semaine à 8h30, demande à Vera la veille du jour",
+  "horaire": { "type": "weekly", "jours": ["lun","mar","mer","jeu","ven"], "heure": "08:30" },
+  "cible": { "agent": "vera" },
+  "texte": "Fais-moi la veille du jour.",
+  "active": true,
+  "dernier_succes": null
+}
+```
+
+- `cible` : `{ "agent": "<nom>" }` (le texte est écrit dans son terminal ; s'il est éteint, il est rallumé d'abord) ou `{ "nouvel_agent": { "projet": "<nom>" } }` (un agent de travail est ouvert, le texte est son premier message).
+- L'utilisateur écrit la phrase ; Berlioz la fait traduire par le harnais (**prouvé**, 8 secondes), montre ce qu'il a compris, et ne crée rien sans confirmation.
+- Horaires : `interval` (15 minutes au moins), `daily`, `weekly`. Planificateur existant conservé (`schedule.mjs`) : un seul rattrapage après une absence, jamais de rafale.
+
+## 11. Aujourd'hui
+
+- Agenda : une adresse privée de calendrier (format ICS), lue par le service.
+- Emails : une boîte en lecture seule (IMAP) avec un mot de passe d'application ; Berlioz montre le nombre de non lus et les derniers objets.
+- Les secrets vont dans le trousseau du système, jamais dans un fichier du projet. **À essayer** (chantier 3).
+
+## 12. La fenêtre et le service
+
+La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791` par défaut, protégé par un jeton lu dans `~/Berlioz/service.json`. Plusieurs fenêtres peuvent être branchées en même temps. L'enveloppe est celle du moteur actuel (`sidecar/src/protocol.mjs`) :
+
+- requête : `{ "id", "method", "params" }`
+- réponse : `{ "id", "ok": true, "result" }` ou `{ "id", "ok": false, "error" }`
+- événement poussé : `{ "event", "params" }`
+
+| Requête | Rend | Chantier |
+|---|---|---|
+| `service.etat` | version, dossier, harnais disponibles et leur version | 1 |
+| `agents.lister` | les fiches d'agent, avec leur dernière jauge | 1 |
+| `agent.ouvrir { type, projet?, parent?, role? }` | la fiche du nouvel agent | 1 |
+| `agent.eteindre { nom }`, `agent.rallumer { nom }` | la fiche à jour | 1 |
+| `agent.ecrire { nom, texte, entree }` | rien | 1 |
+| `terminal.attacher { nom, colonnes, lignes }` | le tampon du terminal, puis des événements `terminal.sortie` | 1 |
+| `terminal.frappe { nom, donnees }`, `terminal.taille { nom, colonnes, lignes }`, `terminal.detacher { nom }` | rien | 1 |
+| `mission.lire { agent }` | `faits`, le texte de `mission.md`, et ses sections lues (objectif, tâches, attente, journal, compte rendu) | 2 |
+| `mission.terminer { agent }` | rien, la clôture suit son cours | 2 |
+| `courrier.lister { agent?, depuis? }` | les lignes de `courrier.jsonl` | 2 |
+| `projets.lister`, `projet.lire { nom }`, `projet.creer { dossier }` | section 2 | 5 |
+| `capot.lire { agent }` | fichiers lus au démarrage, MCP, skills, harnais | 6 |
+| `automatisations.lister / interpreter / creer / modifier / supprimer / lancer` | section 10 | 6 |
+| `graphe.lire`, `graphe.placer { nom, x, y }` | positions | 4 |
+| `reglages.lire`, `reglages.ecrire` | `berlioz.json` | 6 |
+
+| Événement | Quand |
+|---|---|
+| `agent.change { agent }` | la fiche d'un agent change (état, session, création, extinction) |
+| `agent.jauge { nom, contexte_pct, modele, effort }` | la ligne d'état a parlé |
+| `terminal.sortie { nom, donnees }` | le terminal a écrit |
+| `mission.change { agent }` | `mission.md` ou `faits.json` a changé |
+| `courrier.nouveau { ligne }` | un message est passé ou a été refusé |
+| `alerte { type, agent }` | mission interrompue |
+
+## 13. Dans le dépôt
+
+- `service/` : le service (Node, son propre `package.json`). Voie moteur. Rien de `sidecar/` n'y est importé sans être recopié : `sidecar/` sera retiré à la bascule.
+- `src/v2/` et `v2.html` : la nouvelle fenêtre, servie par `pnpm dev` à `http://localhost:1420/v2.html`. Voie écrans. Les écrans actuels (`src/components/roster/`) servent de carrière : on y prend, on ne les modifie pas.
+- `docs/v2/` : ce contrat et le cadrage.
+- Le dossier de Berlioz se déplace par la variable `BERLIOZ_DOSSIER`. Tout essai tourne sur un dossier de test, jamais sur `~/Berlioz` ni sur `~/AgentDesk`.
+
+## 14. Ce que le contrat ne fixe pas
+
+Le dessin des écrans (revu avec Matteo, écran par écran), le découpage interne du service, le choix des bibliothèques.
