@@ -4,7 +4,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
-import { LARGEUR_MIN, disposition, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
+import { FOND_VISIBLE, LARGEUR_MIN, disposition, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
 import { FicheAgent } from "./FicheAgent";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import type { Service } from "./useService";
@@ -53,7 +53,11 @@ export function Dock({
   }, [ouvert]);
 
   if (!lue) return null;
-  const L = disposition({ n: fiches.length, largeur, dispo });
+  // Seule, une fiche pouvait prendre presque toute la fenêtre : l'accueil garde ici la
+  // même place qu'avec plusieurs, de quoi lire un nom et un état.
+  const D = disposition({ n: fiches.length, largeur, dispo });
+  const reste = fiches.length === 1 ? Math.max(LARGEUR_MIN, dispo - FOND_VISIBLE) : Infinity;
+  const L = { ...D, lue: Math.min(D.lue, reste), total: Math.min(D.total, reste), maxLue: Math.min(D.maxLue, reste) };
   const borner = (w: number) => Math.round(Math.min(L.maxLue, Math.max(LARGEUR_MIN, w)));
 
   const saisir = (e: PointerEvent<HTMLDivElement>) => {

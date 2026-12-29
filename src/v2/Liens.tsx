@@ -41,7 +41,7 @@ export function Liens({ liens, children }: { liens: Lien[] | null; children: Rea
 
   return (
     <nav aria-label="Liens" className="rk-reglette">
-      <span className="rk-reglette-etiquette rk-libelle-fort v2-liens-titre">Liens</span>
+      {!!liens?.length && <span className="rk-reglette-etiquette rk-libelle-fort v2-liens-titre">Liens</span>}
       <div ref={piste} className="rk-reglette-piste">
         {(liens ?? []).map((l) => {
           const u = adresse(l.url);

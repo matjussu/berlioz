@@ -72,6 +72,16 @@
   .v2-ligne-trace { grid-column: 1 / -1; }
   .v2-sismo { height: 30px; }
 }
+/* Deux fiches dans une petite fenêtre : le nom garde sa ligne entière. */
+@container (max-width: 380px) {
+  .v2-lignes { grid-template-columns: auto minmax(0, 1fr); }
+  .v2-ligne { row-gap: 4px; }
+  .v2-ligne-etat { grid-column: 1 / -1; }
+  .v2-ligne .rk-flotte-id { grid-column: 1 / -1; }
+  .v2-ouvrir { flex: 1; }
+  .rk-reglette-piste, .rk-reglette-chevron { display: none; }
+  .rk-reglette-controles { flex: 1; }
+}
 .v2-puce { font-size: 10px; padding: 5px 10px; }
 
 /* ---------- fiche ---------- */
