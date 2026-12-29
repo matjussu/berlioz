@@ -42,7 +42,7 @@ function Terminer({ agent, mission, enCloture, onTerminer }: {
   if (faits?.etat === "close") {
     return <p className="v2-terminer">Mission terminée{faits.close ? `, ${moment(faits.close, t)}` : ""}.</p>;
   }
-  if (enCloture) {
+  if (enCloture || faits?.etat === "en-cloture") {
     return (
       <p role="status" className="v2-terminer">
         {agent.nom} écrit son compte rendu. Berlioz l'éteindra ensuite.

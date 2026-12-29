@@ -46,7 +46,7 @@ export type Faits = {
   ouverte: string;
   ouverte_par: string;
   dossier: string;
-  etat: "ouverte" | "close" | "interrompue";
+  etat: "ouverte" | "en-cloture" | "close" | "interrompue";
   sans_fin: boolean;
   equipiers: { nom: string; role: string | null; etat: string }[];
   close: string | null;

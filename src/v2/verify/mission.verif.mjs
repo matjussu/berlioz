@@ -59,6 +59,8 @@ try {
   check(/Ce qui reste[\s\S]*Le planning/.test(await lu(".v2-rendu")), "le compte rendu reste lisible dans la fiche");
 
   await ouvrir("jarvis");
+  check((await page.locator("[data-ouverte]").count()) === 3, "missions ouvertes du principal : trois lignes d'abord");
+  await page.getByRole("button", { name: "1 de plus" }).click();
   const ouvertes = await page.locator("[data-ouverte]").evaluateAll((l) => l.map((e) => e.dataset.ouverte));
   check(ouvertes.join() === "clairiere-2,sans-projet-3,memoire-1,ridkod-1", `missions ouvertes chez le principal : ${ouvertes.join(", ")}`);
   const basculer = page.locator('[data-fiche="jarvis"] [data-action="basculer"]');

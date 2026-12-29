@@ -56,11 +56,18 @@ test("un trait est à angles droits et relie les bords des deux cartes", () => {
 
 test("la vue contient toutes les cartes, sans les grossir", () => {
   const l = [{ x: 0, y: 0 }, { x: 700, y: 400 }, { x: -700, y: 400 }];
-  const v = cadrer(l, 1000, 700);
+  const v = cadrer(l, 1200, 700);
   assert.ok(v.k < 1);
   for (const p of l) {
-    assert.ok(v.x + (p.x - CARTE.l / 2) * v.k >= 0 && v.x + (p.x + CARTE.l / 2) * v.k <= 1000);
+    assert.ok(v.x + (p.x - CARTE.l / 2) * v.k >= 0 && v.x + (p.x + CARTE.l / 2) * v.k <= 1200);
     assert.ok(v.y + (p.y - CARTE.h / 2) * v.k >= 0 && v.y + (p.y + CARTE.h / 2) * v.k <= 700);
   }
   assert.equal(cadrer([{ x: 0, y: 0 }], 1000, 700).k, 1);
+});
+
+test("trop de cartes pour la place : on reste lisible, centré sur l'agent lu", () => {
+  const l = [{ x: 0, y: 0 }, { x: 700, y: 196 }, { x: -700, y: 196 }];
+  const v = cadrer(l, 580, 800, l[1]);
+  assert.equal(v.x + 700 * v.k, 290);
+  assert.equal(v.y + 196 * v.k, 400);
 });

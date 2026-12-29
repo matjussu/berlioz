@@ -207,6 +207,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
           ) : page === "graphe" ? (
             <Graphe
               agents={agents}
+              lue={dock.lue}
               passages={service.passages}
               posees={service.posees}
               cases={cases}

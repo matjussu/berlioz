@@ -112,14 +112,22 @@ export function tracer(p: Pos, e: Pos): Pos[] {
 export type Vue = { x: number; y: number; k: number };
 const MARGE = 48;
 
-/** La vue qui montre toutes les cartes, sans jamais les grossir. */
-export function cadrer(positions: Iterable<Pos>, largeur: number, hauteur: number, kMin = 0.45): Vue {
+/** En dessous, une carte ne se lit plus. */
+const LISIBLE = 0.62;
+
+/** La vue qui montre toutes les cartes, sans jamais les grossir. Si elles n'y tiennent
+ *  pas en restant lisibles, elle se centre sur `centre`, l'agent dont la fiche est lue. */
+export function cadrer(positions: Iterable<Pos>, largeur: number, hauteur: number, centre?: Pos): Vue {
   const l = [...positions];
   if (!l.length || !largeur || !hauteur) return { x: largeur / 2, y: hauteur / 2, k: 1 };
   const xs = l.map((p) => p.x);
   const ys = l.map((p) => p.y);
   const [x1, x2] = [Math.min(...xs) - CARTE.l / 2, Math.max(...xs) + CARTE.l / 2];
   const [y1, y2] = [Math.min(...ys) - CARTE.h / 2, Math.max(...ys) + CARTE.h / 2];
-  const k = Math.max(kMin, Math.min(1, (largeur - 2 * MARGE) / (x2 - x1), (hauteur - 2 * MARGE) / (y2 - y1)));
+  const k = Math.min(1, (largeur - 2 * MARGE) / (x2 - x1), (hauteur - 2 * MARGE) / (y2 - y1));
+  if (k < LISIBLE) {
+    const c = centre ?? l[0];
+    return { x: largeur / 2 - c.x * LISIBLE, y: hauteur / 2 - c.y * LISIBLE, k: LISIBLE };
+  }
   return { x: largeur / 2 - ((x1 + x2) / 2) * k, y: hauteur / 2 - ((y1 + y2) / 2) * k, k };
 }

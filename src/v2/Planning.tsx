@@ -58,7 +58,13 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
                   </span>
                 </button>
               </div>
-              <Colonne titre="À faire" cle="a-faire" taches={aFaire} onOuvrir={() => onMission(agent.nom)} />
+              {aFaire.length + enCours.length + attend.length + faites === 0 ? (
+                <div role="cell" data-colonne="a-faire" data-titre="À faire">
+                  <span className="v2-rien">Pas encore de tâche</span>
+                </div>
+              ) : (
+                <Colonne titre="À faire" cle="a-faire" taches={aFaire} onOuvrir={() => onMission(agent.nom)} />
+              )}
               <Colonne titre="En cours" cle="en-cours" taches={enCours} onOuvrir={() => onMission(agent.nom)} />
               <Colonne titre="T'attend" cle="t-attend" taches={attend} onOuvrir={() => onMission(agent.nom)} />
               <div role="cell" data-colonne="fait" data-titre="Fait" data-vide={faites ? undefined : ""}>

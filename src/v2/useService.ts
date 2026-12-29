@@ -12,8 +12,11 @@ import type { FicheAgent, Geste, Jauge, Lien, LigneCourrier, Mission, Note, Quot
 export type Service = ReturnType<typeof useService>;
 
 /** Ce que dit une alerte du service, ou null si l'écran le montre déjà. */
-function phraseAlerte(type: string, nom: string): string | null {
-  if (type === "compte-rendu-incomplet") return `${nom} n'a pas fini son compte rendu : sa mission reste ouverte.`;
+function phraseAlerte(type: string, nom: string, manque: string[]): string | null {
+  if (type === "compte-rendu-incomplet") {
+    const quoi = manque.length ? ` Il manque : ${manque.join(", ")}.` : "";
+    return `${nom} n'a pas fini son compte rendu, sa mission reste ouverte.${quoi}`;
+  }
   if (type === "message-non-remis") return `Un message de Berlioz n'a pas pu être remis à ${nom}.`;
   return null;
 }
@@ -28,7 +31,7 @@ export function useService(creer?: (adresse: string) => Prise) {
   const [liens, setLiens] = useState<Lien[] | null>(null);
   /** Les fiches de mission lues, par nom d'agent. */
   const [missions, setMissions] = useState<Missions>({});
-  /** Les agents à qui on a demandé leur compte rendu de fin, et qui ne l'ont pas rendu. */
+  /** Les clôtures demandées ici, le temps que la fiche de mission le dise elle-même. */
   const [clotures, setClotures] = useState<string[]>([]);
   /** Les cartes du graphe posées à la main. */
   const [posees, setPosees] = useState<Record<string, Pos>>({});
@@ -58,7 +61,7 @@ export function useService(creer?: (adresse: string) => Prise) {
         (m) => {
           if (!m?.sections) return;
           setMissions((l) => ({ ...l, [nom]: m }));
-          if (m.faits?.etat === "close") finCloture(nom);
+          if (m.faits?.etat !== "ouverte") finCloture(nom);
         },
         () => {},
       );
@@ -98,10 +101,9 @@ export function useService(creer?: (adresse: string) => Prise) {
           setPassages((l) => [...l.slice(-39), { id, from: de, to: vers, at: Date.now() }]);
         }
       } else if (event === "alerte") {
-        const agent = params.agent as FicheAgent | string;
-        const nom = typeof agent === "string" ? agent : agent.nom;
+        const { nom } = params.agent as FicheAgent;
         if (params.type === "compte-rendu-incomplet") finCloture(nom);
-        const phrase = phraseAlerte(String(params.type), nom);
+        const phrase = phraseAlerte(String(params.type), nom, (params.manque as string[] | undefined) ?? []);
         if (phrase) setAlerte(phrase);
       } else if (event === "agent.jauge") {
         const { nom, ...jauge } = params as unknown as Jauge & { nom: string };

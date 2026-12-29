@@ -232,7 +232,7 @@ p.v2-terminer { justify-content: flex-start; }
 
 /* ---------- planning ---------- */
 .v2-planning { container-type: inline-size; min-width: 0; flex: 1; overflow-y: auto; }
-.v2-planning-table { display: grid; grid-template-columns: 210px repeat(3, minmax(0, 1fr)) 110px; }
+.v2-planning-table { display: grid; grid-template-columns: 246px repeat(3, minmax(0, 1fr)) 110px; }
 .v2-planning-table > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-bottom: 1px solid var(--rk-rule); }
 .v2-planning-tete { position: sticky; top: 0; z-index: 1; background: var(--rk-bg); font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; }
 .v2-planning-tete > span { padding: 16px 18px; }
@@ -241,7 +241,7 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-planning-table > div > :nth-child(2) { border-left-color: var(--rk-rule); }
 .v2-planning-ligne { background: var(--rk-header); }
 .v2-planning-ligne > [role="cell"] { display: flex; min-width: 0; flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 24px 22px 18px; font-size: 13px; }
-.v2-planning-ligne > [data-colonne="fait"] { padding-top: 26px; }
+.v2-planning-ligne > [data-colonne="fait"] { padding-top: 26px; white-space: nowrap; }
 .v2-planning-ligne .v2-lien { align-self: flex-start; }
 .v2-planning-agent { display: flex; width: 100%; gap: 12px; padding: 18px; text-align: left; cursor: pointer; }
 .v2-planning-agent:hover .v2-planning-nom { text-decoration: underline; text-underline-offset: 3px; }
@@ -252,7 +252,7 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-carte-tache:hover { background: var(--rk-panel); }
 [data-colonne="t-attend"] .v2-carte-tache { background: var(--rk-accent); color: var(--rk-accent-fg); }
 @container (max-width: 860px) {
-  .v2-planning-table { grid-template-columns: repeat(3, minmax(0, 1fr)) 84px; }
+  .v2-planning-table { grid-template-columns: repeat(3, minmax(0, 1fr)) 92px; }
   .v2-planning-tete > :first-child { display: none; }
   .v2-planning-tete > span { padding: 12px; letter-spacing: .1em; }
   .v2-planning-ligne > [role="rowheader"] { grid-column: 1 / -1; }
@@ -289,7 +289,10 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-graphe-traits { position: absolute; overflow: visible; }
 .v2-graphe-traits g { cursor: pointer; }
 .v2-graphe-traits g:focus-visible { outline: none; }
-.v2-graphe-traits g:is(:hover, :focus-visible) .rk-graphe-fil { stroke: var(--rk-rule); stroke-width: 4; }
+.v2-graphe-traits g:is(:hover, :focus-visible) .rk-graphe-fil { stroke: var(--v7-encre); stroke-width: 4; }
+/* En sombre, le filet ordinaire est plus éteint que le pointillé : le trait plein prend l'encre. */
+[data-plein] .rk-graphe-fil { stroke: var(--v7-encre); }
+[data-plein] .rk-graphe-port { fill: var(--v7-encre); }
 .v2-trait-prise { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; }
 .v2-carre { fill: var(--rk-accent); stroke: var(--rk-rule); stroke-width: 1; pointer-events: none; }
 .v2-carte { position: absolute; }

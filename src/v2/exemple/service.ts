@@ -194,8 +194,9 @@ export function priseExemple(): Prise {
         return missions[String(p.agent)];
       case "mission.terminer": {
         const nom = String(p.agent);
+        const m = missions[nom];
+        poserMission(nom, { ...m, faits: { ...m.faits!, etat: "en-cloture" } });
         setTimeout(() => {
-          const m = missions[nom];
           const compte_rendu = {
             "Ce que tu voulais": m.sections.objectif,
             "Ce qui est fait": "- L'accueil trié par attention\n- La fiche d'agent, avec son vrai terminal",

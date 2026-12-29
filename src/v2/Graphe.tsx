@@ -46,8 +46,10 @@ function useHorloge(passages: Pulse[], anime: boolean, visible: boolean): number
 
 type Prise = { nom: string | null; x: number; y: number; origine: Pos; bouge: boolean };
 
-export function Graphe({ agents, passages, posees, cases, onPoser, onOuvrir, onCourrier }: {
+export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir, onCourrier }: {
   agents: FicheAgent[];
+  /** L'agent dont la fiche est ouverte à côté. */
+  lue: string | null;
   passages: Pulse[];
   posees: Record<string, Pos>;
   /** Les cases reçues par les cartes que personne n'a posées ; survit au changement de page. */
@@ -82,7 +84,7 @@ export function Graphe({ agents, passages, posees, cases, onPoser, onOuvrir, onC
   const { positions } = place;
   const liens = useMemo(() => liensDe(agents), [agents]);
 
-  const cadree = cadrer(positions.values(), taille.l, taille.h);
+  const cadree = cadrer(positions.values(), taille.l, taille.h, positions.get(lue ?? ""));
   // Pendant qu'on tient une carte, la vue ne se recadre pas sous la main.
   const figee = useRef(cadree);
   if (!enMain) figee.current = cadree;
