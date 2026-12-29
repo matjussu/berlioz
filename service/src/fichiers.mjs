@@ -64,6 +64,7 @@ export function lieux(dossier) {
       programme: dans("agents", nom, "programme.json"),
       accord: dans("agents", nom, "accord.json"),
       lancement: dans("agents", nom, "lancement.json"),
+      images: dans("agents", nom, "images"),
     }),
   };
 }

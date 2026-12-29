@@ -33,6 +33,7 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
     programme.json        numéro du programme en cours : jamais deux programmes sur une même conversation ;
                           `tour` : un tour est commencé et pas fini ; `relance` : heure du dernier « Reprends »
     accord.json           le dossier réel où l'utilisateur a accepté cet agent (section 12)
+    images/               images collées par l'utilisateur, effacées après sept jours (section 12)
   missions/               missions sans projet
   courrier.jsonl          une ligne par message vu
   signaux/AAAA-MM-JJ.jsonl
@@ -404,6 +405,7 @@ L'enveloppe des messages :
 | `agent.nommer { nom, nom_affiche }` | la fiche à jour. Change le nom affiché seulement (section 4) ; `null` ou vide : il redevient égal à `nom` | 1 |
 | `agent.eteindre { nom }`, `agent.rallumer { nom }` | la fiche à jour | 1 |
 | `agent.ecrire { nom, texte, entree }` | rien | 1 |
+| `image.coller { nom, base64 }` | `{ chemin }`, une fois l'image posée dans la saisie de l'agent (« Coller une image », plus bas) | 1 |
 | `terminal.attacher { nom, colonnes, lignes }` | `{ tampon }`, puis des événements `terminal.sortie` | 1 |
 | `terminal.frappe { nom, donnees }`, `terminal.taille { nom, colonnes, lignes }`, `terminal.detacher { nom }` | rien | 1 |
 | `mission.lire { agent }` | `{ faits, texte, sections }` : `faits.json`, le texte de `mission.md`, et `sections` = `{ objectif, taches: [{ etat, texte }], attente, journal: [texte], compte_rendu: { titre: texte } }`. `taches[].etat` : `a-faire`, `en-cours`, `t-attend`, `fait`. `attente` : `null` ou `{ type: "ordre" \| "reponse" \| "agent", question, agent? }` | 2 |
@@ -423,6 +425,13 @@ L'enveloppe des messages :
 | `aujourdhui.lire`, `agenda.connecter / deconnecter / demander`, `emails.connecter / deconnecter` | section 11 | 3 |
 
 - `agent.ecrire` ne tape jamais Entrée à l'aveugle : tant qu'une question du harnais ou une demande de permission est ouverte dans le terminal, il attend, puis rend une erreur. `terminal.frappe` passe toujours : c'est l'utilisateur qui tape.
+- **Coller une image**. Quand l'utilisateur colle une image sans texte dans un terminal, la page envoie `image.coller { nom, base64 }` au lieu de la touche de Claude Code. Ni `xclip`, ni `wl-paste`, ni accès à l'écran ne servent.
+  - `base64` : les octets du fichier tel quel, sans le préfixe `data:…;base64,`. PNG, JPEG, GIF ou WebP, reconnus à leur contenu ; 10 Mo (10 485 760 octets) au plus.
+  - **La page contrôle la taille avant d'envoyer** (`file.size`), et dit alors la phrase du service : « This image is too big: Berlioz takes up to 10 MB. Make it smaller, then paste it again. » Un message de plus de 16 Mio coupe le WebSocket sans réponse.
+  - Le service range l'image dans `agents/<nom>/images/` (dossier et fichier lisibles par l'utilisateur seul) et envoie son chemin au terminal comme un collage. Claude Code la montre en « [Image #1] » et la lit aussitôt. Rien n'est envoyé à l'agent : l'utilisateur écrit autour, puis appuie sur Entrée. La réponse prend de 0,1 à 4 secondes selon la taille, 15 au plus : montrer l'attente.
+  - Un brouillon dans la saisie ou un agent au travail n'empêchent rien. Refus en clair, sans rien écrire : agent éteint ou pas prêt, question ou menu ouvert dans son terminal, message de Berlioz en train d'être tapé, type ou taille. Si Claude Code ne prend pas l'image (fichier abîmé), l'erreur le dit et le chemin peut rester dans la saisie.
+  - Chaque image est effacée après sept jours, au prochain démarrage du service ou au prochain collage. Claude Code en garde sa propre copie dans la conversation ; le fichier sert à l'agent, qui en connaît le chemin, s'il doit la copier.
+  - **Prouvé** le 29/12 (`recette/socle.mjs`, 2.1.358) : l'agent voit l'image sans demander de permission. Le même chemin tapé comme du texte lui en fait demander une. Mac : pas essayé.
 - Quand un agent est rallumé, les fenêtres attachées restent attachées et reçoivent d'abord un vidage d'écran.
 
 | Événement | Quand |
