@@ -498,6 +498,31 @@ test("projets : creer, lister, lire", async () => {
   assert.deepEqual(g["projets.lister"]().map((x) => [x.nom, x.missions_ouvertes]), [["essai", 1], ["memoire", 0]]);
 });
 
+test("projets derriere un lien : le meme dossier est le meme projet", () => {
+  const m = monterRegles({ projet: true });
+  const g = gestesProjets(m.l, () => {});
+  const lien = path.join(m.l.dossier, "lien");
+  fs.symlinkSync(path.dirname(m.projet), lien);
+  ecrireJson(m.l.reglages, { dossier_projets: lien });
+  // L'explorateur de la fenetre rend le chemin reel.
+  assert.equal(g["projet.creer"]({ dossier: m.projet }).dossier, path.join(lien, "essai"));
+  assert.deepEqual([g["projets.lister"]().length, lireJson(m.l.reglages).projets ?? []], [1, []]);
+  // Un lien vers le dossier personnel, ou plus haut, est refuse comme lui.
+  const avant = process.env.HOME;
+  const maison = path.join(m.l.dossier, "maisons", "moi");
+  fs.mkdirSync(maison, { recursive: true });
+  process.env.HOME = maison;
+  try {
+    for (const [i, vers] of [maison, path.dirname(maison)].entries()) {
+      const d = path.join(m.l.dossier, `chez-moi-${i}`);
+      fs.symlinkSync(vers, d);
+      assert.throws(() => g["projet.creer"]({ dossier: d }), /ne peut pas être un projet/);
+    }
+  } finally {
+    process.env.HOME = avant;
+  }
+});
+
 test("projet : decisions, artefacts, ou en est-on ; un document hors du projet n'y est pas", async () => {
   assert.deepEqual(lireDecisions("# Décisions\n<!-- - 2026-01-01 : exemple -->\n- 2026-12-01 : a\n- 03/12/2026 14h20 : b\n- **2026-12-03** : c : d\n- 30/12 : e\n- sans date\ntexte\n", new Date(2026, 11, 29)), [
     { date: "2026-12-03", texte: "c : d" }, { date: "2026-12-03", texte: "b" }, { date: "2026-12-01", texte: "a" },

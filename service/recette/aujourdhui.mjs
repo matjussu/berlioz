@@ -1,6 +1,8 @@
 // Recette d'Aujourd'hui : un calendrier et une boite servis sur cette machine, et un vrai trousseau
 // (gnome-keyring), dans une session a part. Ni les comptes ni le trousseau de l'utilisateur ne sont
 // touches, aucun agent n'est lance. Environ dix secondes.
+// Un Mac n'a pas de trousseau a part : les entrees d'essai vont dans celui de l'utilisateur, sous le chemin
+// du dossier d'essai, et en sont retirees a la fin, meme si la recette echoue.
 //
 //   node service/recette/aujourdhui.mjs
 //
@@ -17,7 +19,10 @@ import { PORT, attendre, banc, lieu } from "./outils.mjs";
 const RACINE = lieu("recette-aujourdhui");
 const DOSSIER = path.join(RACINE, "berlioz");
 
-if (process.env.RECETTE_A_PART !== "1") {
+const MAC = process.platform === "darwin";
+if (MAC) {
+  fs.rmSync(RACINE, { recursive: true, force: true });
+} else if (process.env.RECETTE_A_PART !== "1") {
   fs.rmSync(RACINE, { recursive: true, force: true });
   for (const d of ["run", "maison"]) fs.mkdirSync(path.join(RACINE, d), { recursive: true, mode: 0o700 });
   const env = { ...process.env, RECETTE_A_PART: "1", XDG_RUNTIME_DIR: path.join(RACINE, "run"), HOME: path.join(RACINE, "maison"), XDG_DATA_HOME: path.join(RACINE, "maison") };
@@ -69,7 +74,17 @@ function fichiersAvec(texte, racine) {
   return oui;
 }
 
+const entree = (nom, store = "secret-service") => new AsyncEntry("Berlioz", `${nom} (${DOSSIER})`, { linux: { store } });
+
 await b.jouer(async () => {
+  try {
+    await jouer();
+  } finally {
+    if (MAC) for (const nom of ["agenda", "emails"]) await entree(nom).deletePassword().catch(() => {});
+  }
+});
+
+async function jouer() {
   fs.mkdirSync(DOSSIER, { recursive: true });
   const calendrier = http.createServer((q, r) => {
     if (q.url !== `/${JETON}/agenda.ics`) { r.writeHead(404).end(); return; }
@@ -81,7 +96,7 @@ await b.jouer(async () => {
   const adresse = `http://127.0.0.1:${portIcs}/${JETON}/agenda.ics`;
   const connexion = { hote: "127.0.0.1", port: portImap, identifiant: COMPTE, mot_de_passe: MOT_DE_PASSE };
   const refus = (f, verbe, p) => f.demander(verbe, p).then(() => null, (e) => e.message);
-  const auTrousseau = (nom) => new AsyncEntry("Berlioz", `${nom} (${DOSSIER})`, { linux: { store: "secret-service" } }).getPassword();
+  const auTrousseau = (nom) => entree(nom).getPassword();
   const deconnecte = (x) => JSON.stringify(x) === '{"connecte":false}';
 
   console.log("\n1. Rien n'est branché, et un essai raté ne laisse rien");
@@ -139,6 +154,12 @@ await b.jouer(async () => {
   verifier(deconnecte(await f2.demander("agenda.deconnecter")) && deconnecte(await f2.demander("emails.deconnecter")), "{ connecte: false }");
   verifier(!await auTrousseau("agenda") && !await auTrousseau("emails"), "les secrets ont quitté le trousseau");
 
+  if (MAC) {
+    console.log("\n7. Sans trousseau : sans objet sur un Mac");
+    calendrier.close();
+    boite.close();
+    return;
+  }
   console.log("\n7. Sans trousseau");
   b.service.kill("SIGTERM");
   await b.service.sorti;
@@ -148,8 +169,8 @@ await b.jouer(async () => {
   f = await b.ouvrirFenetre();
   const sans = await refus(f, "agenda.connecter", { adresse });
   verifier(/trousseau/i.test(sans ?? "") && deconnecte((await f.demander("aujourdhui.lire")).agenda), "refus clair, rien de branché", sans);
-  const noyau = await new AsyncEntry("Berlioz", `agenda (${DOSSIER})`, { linux: { store: "keyutils" } }).getPassword().catch(() => null);
+  const noyau = await entree("agenda", "keyutils").getPassword().catch(() => null);
   verifier(!noyau && !fichiersAvec(JETON, RACINE).length, "aucun repli : ni fichier, ni mémoire du noyau");
   calendrier.close();
   boite.close();
-});
+}

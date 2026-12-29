@@ -214,16 +214,20 @@ export function gestesProjets(lieux, emettre) {
       };
     },
     "projet.creer": (p) => {
-      const dossier = path.resolve(texte(p, "dossier"));
+      let dossier = path.resolve(texte(p, "dossier"));
       if (!path.isAbsolute(p.dossier) || !estDossier(dossier)) throw new ErreurRequete("dossier : chemin complet d'un dossier existant attendu");
       const nom = path.basename(dossier);
-      if (`${os.homedir()}${path.sep}`.startsWith(dossier.endsWith(path.sep) ? dossier : dossier + path.sep) || nom.startsWith(".")) {
+      // Par le chemin reel : un lien vers le dossier personnel est le dossier personnel.
+      const vrai = fs.realpathSync(dossier);
+      if (`${fs.realpathSync(os.homedir())}${path.sep}`.startsWith(vrai.endsWith(path.sep) ? vrai : vrai + path.sep) || nom.startsWith(".")) {
         throw new ErreurRequete(`${dossier} ne peut pas être un projet`);
       }
       const { dossier_projets, projets } = lireReglages(lieux);
       let deja = null;
       try { deja = dossierProjet(lieux, nom); } catch { /* nom libre */ }
-      if (deja && deja !== dossier) throw new ErreurRequete(`un autre projet s'appelle déjà ${nom} : ${deja}`);
+      if (deja && fs.realpathSync(deja) !== vrai) throw new ErreurRequete(`un autre projet s'appelle déjà ${nom} : ${deja}`);
+      // Le meme dossier, vu par un lien : il garde le chemin sous lequel Berlioz le connait.
+      dossier = deja ?? dossier;
       preparerProjet(dossier);
       if (path.dirname(dossier) !== dossier_projets && !projets.includes(dossier)) {
         ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), projets: [...projets, dossier] });

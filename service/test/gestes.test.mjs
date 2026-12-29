@@ -8,7 +8,7 @@ import test from "node:test";
 import { PROGRAMME } from "../src/gestes.mjs";
 import { agentLaunchd, gestesSession, uniteSystemd } from "../src/session.mjs";
 
-const neuf = () => fs.mkdtempSync(path.join(os.tmpdir(), "bz-g-"));
+const neuf = () => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "bz-g-"));
 const portLibre = () => new Promise((ok) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
 // Un faux `claude`, pour ne lancer aucun agent : les gestes n'en lisent que la version.

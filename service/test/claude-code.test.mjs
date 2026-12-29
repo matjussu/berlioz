@@ -77,7 +77,15 @@ test("sens d'un geste : lecture, ecriture dans le doute, delegation, commit", ()
 test("adresse d'une session locale, fichiers tenus", () => {
   assert.equal(programmeDe("uds:/run/user/1000/cc-socks/320361.sock"), 320361);
   for (const a of ["essai", "", undefined, "bridge:session_1"]) assert.equal(programmeDe(a), null);
-  assert.equal(adresseDe(1, "/nulle-part"), null);
+  // Le registre des sessions dit ou est la porte : /run/user/<n>/cc-socks sous Linux, /tmp/cc-socks sur un Mac.
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-registre-"));
+  const porte = path.join(config, "42.sock");
+  fs.mkdirSync(path.join(config, "sessions"));
+  fs.writeFileSync(path.join(config, "sessions", "42.json"), JSON.stringify({ pid: 42, messagingSocketPath: porte }));
+  assert.equal(adresseDe(42, config), null);
+  fs.writeFileSync(porte, "");
+  assert.equal(adresseDe(42, config), `uds:${porte}`);
+  assert.equal(adresseDe(1, config), null);
   assert.deepEqual(reglagesAgent({ tenus: ["/a/mission.md"] }).permissions.allow, ["Read(//a/mission.md)", "Edit(//a/mission.md)"]);
 });
 

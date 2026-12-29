@@ -4,7 +4,8 @@
 # ARCHIVE : un fichier berlioz-<systeme>.tar.xz, son adresse https, ou l'adresse d'une version publiee
 # (l'archive de ce systeme, Node compris, y est alors prise).
 # --bureau : le dossier de donnees du bureau (defaut ~/.local/share), quand le bureau de l'utilisateur
-# n'a pas le meme dossier personnel que son terminal.
+# n'a pas le meme dossier personnel que son terminal. Sans objet sur un Mac, ou Berlioz est une application
+# posee dans ~/Applications.
 set -eu
 umask 022
 
@@ -56,6 +57,34 @@ telecharger() {
   archive=$base/depot/archive
 }
 
+# Le demarrage avec la session : le fichier que `berlioz session poser` a ecrit, et le service qu'il tient.
+par_launchd() { sed -n 's/.*<key>Label<\/key><string>\(.*\)<\/string>.*/\1/p' "$unite"; }
+tenu_par_session() {
+  [ -e "$unite" ] || return 1
+  if [ -n "$mac" ]; then launchctl print "gui/$(id -u)/$(par_launchd)" 2> /dev/null | grep -q 'state = running'
+  else systemctl --user is-active --quiet berlioz.service 2> /dev/null; fi
+}
+# L'application posee par cette installation ?
+a_nous() { [ "$(cat "$1/Contents/Resources/commande" 2> /dev/null || true)" = "$app/berlioz" ]; }
+
+entree_bureau() {
+  # Regles du fichier de bureau : dans Exec, guillemets, puis \ ` $ " proteges, le tout protege une seconde
+  # fois comme toute chaine ; % double.
+  commande=$(dire "$app/berlioz" | sed 's/[\\"`$]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
+  icone=$(dire "$app/icone.png" | sed 's/\\/\\\\/g')
+  cat > "$entree" << FIN
+[Desktop Entry]
+Type=Application
+Name=Berlioz
+Comment=Tes agents, au même endroit
+Exec="$commande"
+Icon=$icone
+Terminal=false
+Categories=Development;
+StartupWMClass=berlioz-fenetre
+FIN
+}
+
 nettoyer() {
   remettre
   rm -rf "$base/depot"
@@ -81,6 +110,8 @@ principal() {
     *) [ -r "$archive" ] || arreter "$archive est introuvable" ;;
   esac
   ici="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')"
+  mac=
+  case $ici in darwin-*) mac=oui; [ -z "$bureau" ] || arreter "--bureau n'existe pas sur un Mac : l'application va dans ~/Applications" ;; esac
   [ "$(id -u)" != 0 ] || arreter "à lancer sans sudo : Berlioz s'installe dans ton dossier personnel"
   case ${HOME:-} in /*) [ -d "$HOME" ] || arreter "le dossier personnel $HOME n'existe pas" ;; *) arreter "HOME n'est pas défini" ;; esac
 
@@ -89,7 +120,8 @@ principal() {
   base=$donnees/berlioz app=$donnees/berlioz/app neuf=$donnees/berlioz/depot/app conf=$donnees/berlioz/lanceur.conf
   bureau=${bureau:-$donnees}
   case $bureau in /*) ;; *) arreter "--bureau attend un chemin complet" ;; esac
-  lien=$HOME/.local/bin/berlioz entree=$bureau/applications/eu.berlioz.fenetre.desktop
+  lien=$HOME/.local/bin/berlioz entree=$bureau/applications/eu.berlioz.fenetre.desktop unite=$base/berlioz.service
+  [ -z "$mac" ] || entree=$HOME/Applications/Berlioz.app
   case "$HOME$base$PATH$bureau" in *"
 "*) arreter "un chemin contient un retour à la ligne, Berlioz ne sait pas l'écrire" ;; esac
 
@@ -111,12 +143,13 @@ principal() {
   - $*"; }
   claude_min=$(du_paquet claude) node_min=$(du_paquet node) claude_vieux=
   [ "$(du_paquet systeme)" = "$ici" ] || arreter "cette archive est faite pour $(du_paquet systeme), et cette machine est $ici"
-  case $ici in linux-*) ;; *) arreter "l'installation sur $ici n'existe pas encore" ;; esac
+  if [ -n "$mac" ] && ! au_moins "$(sw_vers -productVersion)" 13.5; then noter "macOS $(sw_vers -productVersion) est trop ancien, il faut au moins la 13.5."; fi
 
   # Une valeur figee qui marche encore est gardee, corrections a la main comprises ; sinon, celle d'ici.
   chemins=$(ancienne PATH) maison=$(ancienne HOME) reglages=$(ancienne CLAUDE_CONFIG_DIR)
   if [ ! -r "$conf" ]; then reglages=${CLAUDE_CONFIG_DIR:-}; fi
   [ -n "$maison" ] && [ -d "$maison" ] || maison=$HOME
+  [ -z "$mac" ] || unite=$maison/Library/LaunchAgents/eu.berlioz.service.plist
   [ -n "$chemins" ] && [ -n "$(claude_convenable "$chemins")" ] || chemins=$PATH
   claude_convenable "$chemins" > "$base/depot/claude"
   if [ ! -s "$base/depot/claude" ]; then
@@ -146,6 +179,9 @@ principal() {
   if { [ -e "$lien" ] || [ -L "$lien" ]; } && [ "$(readlink "$lien" || true)" != "$app/berlioz" ]; then
     noter "$lien existe déjà et n'est pas à cette installation : déplace-le ou retire-le, je n'y touche pas."
   fi
+  if [ -n "$mac" ] && [ -e "$entree" ] && ! a_nous "$entree"; then
+    noter "$entree existe déjà et n'est pas à cette installation : déplace-la ou retire-la, je n'y touche pas."
+  fi
   if [ -n "$manque" ]; then
     dire "Berlioz n'est pas installé, rien n'a été posé. Il manque :$manque" >&2
     exit 1
@@ -155,7 +191,7 @@ principal() {
   marchait= par_session=
   if [ -x "$app/berlioz" ] && "$app/berlioz" etat > /dev/null 2>&1; then
     marchait=oui
-    if [ -e "$base/berlioz.service" ] && systemctl --user is-active --quiet berlioz.service 2> /dev/null; then par_session=oui; fi
+    if tenu_par_session; then par_session=oui; fi
     "$app/berlioz" arreter || arreter "le service en marche ne s'arrête pas, rien n'a changé"
   fi
   dossier=$(ancienne BERLIOZ_DOSSIER) port=$(ancienne BERLIOZ_PORT)
@@ -183,15 +219,22 @@ principal() {
   if [ -z "$marchait" ] && [ -n "$avant" ] && "$app/berlioz" etat > /dev/null 2>&1; then marchait=oui; "$app/berlioz" arreter; fi
   repartir() {
     [ -n "$par_session" ] || { "$app/berlioz" demarrer; return; }
-    # Les essais de la version precedente comptent dans la limite de cinq demarrages en deux minutes.
-    systemctl --user reset-failed berlioz.service 2> /dev/null || true
-    systemctl --user start berlioz.service || return 1
-    # systemd rend la main avant que le service reponde.
+    if [ -n "$mac" ]; then
+      # Dechargee puis rechargee : relancee telle quelle, la tache attend jusqu'a 30 s entre deux demarrages.
+      launchctl bootout "gui/$(id -u)/$(par_launchd)" 2> /dev/null || true
+      n=0
+      until launchctl bootstrap "gui/$(id -u)" "$unite" 2> /dev/null; do n=$((n + 1)); [ $n -lt 20 ] || return 1; sleep 0.5; done
+    else
+      # Les essais de la version precedente comptent dans la limite de cinq demarrages en deux minutes.
+      systemctl --user reset-failed berlioz.service 2> /dev/null || true
+      systemctl --user start berlioz.service || return 1
+    fi
+    # Ils rendent la main avant que le service reponde.
     n=0
     until "$app/berlioz" etat > /dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || return 1; sleep 0.25; done
   }
   if [ -n "$marchait" ] && ! repartir; then
-    [ -z "$par_session" ] || systemctl --user stop berlioz.service || true
+    [ -z "$par_session" ] || [ -n "$mac" ] || systemctl --user stop berlioz.service || true
     mv "$app" "$base/depot/rate"
     mv "$base/depot/ancien" "$app"
     [ ! -r "$base/depot/ancien.conf" ] || mv "$base/depot/ancien.conf" "$conf"
@@ -199,23 +242,14 @@ principal() {
     arreter "la nouvelle version ne démarre pas, l'ancienne est remise en place"
   fi
 
-  mkdir -p "$HOME/.local/bin" "$bureau/applications"
+  mkdir -p "$HOME/.local/bin" "${entree%/*}"
   ln -sfn "$app/berlioz" "$lien"
-  # Regles du fichier de bureau : dans Exec, guillemets, puis \ ` $ " proteges, le tout protege une seconde
-  # fois comme toute chaine ; % double.
-  commande=$(dire "$app/berlioz" | sed 's/[\\"`$]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
-  icone=$(dire "$app/icone.png" | sed 's/\\/\\\\/g')
-  cat > "$entree" << FIN
-[Desktop Entry]
-Type=Application
-Name=Berlioz
-Comment=Tes agents, au même endroit
-Exec="$commande"
-Icon=$icone
-Terminal=false
-Categories=Development;
-StartupWMClass=berlioz-fenetre
-FIN
+  if [ -n "$mac" ]; then
+    # Une copie : le Finder et Spotlight ne suivent pas un lien (suppose, non mesure).
+    rm -rf "$entree"
+    cp -R "$app/Berlioz.app" "$entree"
+    dire "$app/berlioz" > "$entree/Contents/Resources/commande"
+  else entree_bureau; fi
   # Une entree posee ailleurs par une installation precedente.
   if [ -r "$base/pose" ]; then
     vieille=$(sed -n 's/^entree=//p' "$base/pose")
@@ -230,14 +264,15 @@ FIN
   dire "  $lien"
   dire "  $entree"
   dire ""
-  dire "Pour l'ouvrir : « Berlioz » dans ton menu, ou la commande berlioz."
-  case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) dire "$HOME/.local/bin n'est pas dans le PATH de ce terminal : ouvre-en un neuf, ou lance $lien." ;; esac
+  dire "Pour l'ouvrir : « Berlioz » dans $([ -n "$mac" ] && echo "le dossier Applications de ton dossier personnel" || echo "ton menu"), ou la commande berlioz."
+  if [ -n "$mac" ] && [ -e /Applications/Berlioz.app ]; then dire "Un autre Berlioz est dans /Applications : ce n'est pas celui-ci, je n'y ai pas touché."; fi
+  case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) dire "$HOME/.local/bin n'est pas dans le PATH de ce terminal : $([ -n "$mac" ] || echo "ouvre-en un neuf, ou ")lance $lien." ;; esac
   du_compte=$(getent passwd "$(id -u)" 2> /dev/null | cut -d : -f 6 || true)
   if [ -n "$du_compte" ] && [ "$du_compte" != "$HOME" ] && [ "$bureau" = "$donnees" ]; then
     dire "Ton compte a un autre dossier personnel que ce terminal ($du_compte) : ton bureau ne verra peut-être pas l'entrée."
     dire "Dans ce cas, relance avec --bureau \"$du_compte/.local/share\"."
   fi
-  if [ ! -e "$base/berlioz.service" ]; then dire "Pour qu'il démarre avec ta session (rien n'est réglé d'office) : berlioz session poser"; fi
+  if [ ! -e "$unite" ]; then dire "Pour qu'il démarre avec ta session (rien n'est réglé d'office) : berlioz session poser"; fi
   dire "Pour le retirer : berlioz retirer"
 }
 

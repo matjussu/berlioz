@@ -155,11 +155,13 @@ export function refuser(evenement, raison) {
   return null;
 }
 
-// L'adresse d'une session locale porte le numero de son programme (mesure du 29/12/2026 :
-// « uds:/run/user/1000/cc-socks/<pid>.sock », pid egal a celui du terminal).
-export function adresseDe(pid, base = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`) {
-  const chemin = path.join(base, "cc-socks", `${pid}.sock`);
-  return fs.existsSync(chemin) ? `uds:${chemin}` : null;
+// L'adresse d'une session locale : sa porte, que Claude Code inscrit dans son registre (lu le 29/12/2026 sur la
+// 2.1.358 : `/run/user/1000/cc-socks/<pid>.sock` sous Linux, `/tmp/cc-socks/<pid>.sock` sur un Mac ; le champ
+// existe dans la 2.1.232). Elle porte le numero de son programme, celui du terminal.
+export function adresseDe(pid, config) {
+  let porte = null;
+  try { porte = lireJson(path.join(config, "sessions", `${pid}.json`))?.messagingSocketPath; } catch { /* en cours d'ecriture */ }
+  return porte && fs.existsSync(porte) ? `uds:${porte}` : null;
 }
 export const programmeDe = (adresse) => Number(/^uds:.*\/(\d+)\.sock$/.exec(adresse ?? "")?.[1]) || null;
 
@@ -428,7 +430,7 @@ export class ClaudeCode {
     if (s.vers !== undefined) {
       s.vers = this.#agentA(s.vers) ?? s.vers;
       const cible = this.#agents.get(s.vers)?.terminal;
-      if (cible?.vivant) s.adresse_vers = adresseDe(cible.pid);
+      if (cible?.vivant) s.adresse_vers = adresseDe(cible.pid, this.config);
       if (estSousAgent(charge.transcript_path, s.vers)) s.a_lui = true;
     }
     if (s.adresse !== undefined) {

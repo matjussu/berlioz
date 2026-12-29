@@ -31,7 +31,10 @@ case ${1-} in
     # Elle ne lance le service que par cette commande.
     BERLIOZ_DOSSIER=$(lire 2> /dev/null && printf %s "$BERLIOZ_DOSSIER")
     export BERLIOZ_DOSSIER
-    exec "$ici/berlioz-fenetre"
+    # Sur un Mac, l'application ouverte depuis le Finder passe par ici et se nomme dans BERLIOZ_COQUE.
+    coque=$ici/berlioz-fenetre
+    [ -x "$coque" ] || coque=$ici/Berlioz.app/Contents/MacOS/berlioz-fenetre
+    exec "${BERLIOZ_COQUE:-$coque}"
     ;;
   retirer) exec sh "$ici/retirer.sh" ;;
 esac
