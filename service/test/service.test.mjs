@@ -320,7 +320,6 @@ test("persistant : un nom et un dossier a lui, ni mission, ni place pour deux", 
   assert.deepEqual([f.nom, f.type, f.dossier, f.mission, f.avertissement], ["community-manager", "persistant", veille, null, null]);
   assert.deepEqual([h.lances[0].mode, h.lances[0].agent.dossier], ["lancer", veille]);
   assert.throws(() => ouvrir(null, dossier("b")), /Give this agent a name first/);
-  assert.throws(() => ouvrir("B", null), /Choose the folder/);
   for (const d of ["/absent/nulle/part", "relatif", path.join(veille, "CLAUDE.md")]) assert.throws(() => ouvrir("B", d), /can't find this folder/, d);
   // Le meme dossier par un lien, et pour l'agent principal aussi ; eteint, il garde son nom et son dossier.
   const lien = path.join(l.dossier, "lien");
@@ -340,6 +339,33 @@ test("persistant : un nom et un dossier a lui, ni mission, ni place pour deux", 
   assert.match(ouvrir("Site", path.join(l.dossier, "projets", "essai")).avertissement, /^essai-1 works in this folder too/);
   assert.match(agents.ouvrir({ type: "travail", projet: "essai" }).avertissement, /^Site works in this folder too/);
   assert.equal("avertissement" in lireJson(l.agent("site").fiche), false);
+});
+
+test("persistant sans dossier : un neuf, chez Berlioz et a son nom ; jamais un dossier qui existe deja", async () => {
+  const { l, h, agents } = monter();
+  const ouvrir = (nom_affiche) => agents.ouvrir({ type: "persistant", nom_affiche });
+  const noms = () => fs.readdirSync(l.persistants).sort();
+  const f = ouvrir("Community Manager");
+  assert.deepEqual([f.nom, f.dossier, h.lances[0].agent.dossier], ["community-manager", path.join(l.dossier, "persistants", "community-manager"), f.dossier]);
+  assert.deepEqual([fs.readdirSync(f.dossier), fs.statSync(f.dossier).mode & 0o777], [[], 0o700]);
+  // Un nom ne sort pas du dossier de Berlioz, et un nom sans lettre latine a quand meme le sien.
+  assert.deepEqual([ouvrir("../../Ailleurs").dossier, ouvrir("日本").dossier].map((d) => path.relative(l.persistants, d)), ["ailleurs", "agent-1"]);
+  // Un nom deja pris ne cree rien.
+  assert.throws(() => ouvrir("community manager"), /already called/);
+  assert.deepEqual(noms(), ["agent-1", "ailleurs", "community-manager"]);
+  // Retire puis refait : son ancien dossier est nomme, pas remplace, et se reprend.
+  fs.writeFileSync(path.join(f.dossier, "CLAUDE.md"), "mes regles");
+  await agents.retirer(f.nom);
+  assert.throws(() => ouvrir("Community Manager"), (e) => e.message.startsWith(`There is already a folder at ${f.dossier}.`));
+  assert.deepEqual([noms().length, agents.fiches().length, fs.readFileSync(path.join(f.dossier, "CLAUDE.md"), "utf8")], [3, 2, "mes regles"]);
+  assert.equal(agents.ouvrir({ type: "persistant", nom_affiche: "Community Manager", dossier: f.dossier }).dossier, f.dossier);
+  // Un lien, meme casse, n'est pas suivi.
+  fs.symlinkSync("/absent", path.join(l.persistants, "lien"));
+  assert.throws(() => ouvrir("Lien"), /already a folder/);
+  // Un lancement rate ne laisse pas de dossier vide.
+  h.lancer = () => { throw new Error("rate"); };
+  assert.throws(() => ouvrir("Rate"), /rate/);
+  assert.ok(!noms().includes("rate"));
 });
 
 test("examiner un dossier : qui s'en sert, et si un persistant peut s'y ouvrir ; rien n'est lance", () => {

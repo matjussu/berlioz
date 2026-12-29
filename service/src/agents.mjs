@@ -22,6 +22,13 @@ const ACTIVITE_MS = 10 * 60_000;
 const JOURNAL_TERMINAL_MS = 5000;
 const JOURNAL_TERMINAL_MAX = 200_000;
 const reel = (d) => { try { return fs.realpathSync(d); } catch { return null; } };
+function creerDossier(dossier) {
+  fs.mkdirSync(path.dirname(dossier), { recursive: true, mode: 0o700 });
+  try { fs.mkdirSync(dossier, { mode: 0o700 }); } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+    throw new ErreurRequete(`There is already a folder at ${dossier}. Choose that folder to use what it holds, or give this agent another name.`);
+  }
+}
 function dossierReel(chemin) {
   const vrai = path.isAbsolute(chemin) ? reel(chemin) : null;
   if (!vrai || !fs.statSync(vrai).isDirectory()) throw new ErreurRequete("Berlioz can't find this folder. Choose another one.");
@@ -93,6 +100,7 @@ export class Agents {
     if (!TYPES.includes(type)) throw new ErreurRequete(PERDU);
     let affiche = lireNomAffiche(nom_affiche);
     let place;
+    let neuf = null; // le dossier que Berlioz cree pour cet agent
     if (type === "principal") {
       if ([...this.#agents.values()].some((a) => a.fiche.type === "principal")) {
         throw new ErreurRequete("There is already a main agent, and Berlioz has only one. Use that one.");
@@ -104,9 +112,12 @@ export class Agents {
       if (this.#pris(place.nom)) throw new ErreurRequete(`Another agent is already called ${place.nom}. Choose another name for the main agent in the settings.`);
     } else if (type === "persistant") {
       if (!affiche) throw new ErreurRequete("Give this agent a name first.");
-      if (!voulu) throw new ErreurRequete("Choose the folder this agent will work in.");
       const choisi = identifiant(affiche);
-      place = { nom: choisi ? this.#identifier(choisi) : this.#numeroter("agent"), dossier: this.#dossierLibre(voulu), projet: null, parent: null };
+      const nom = choisi ? this.#identifier(choisi) : this.#numeroter("agent");
+      // Sans dossier choisi, un neuf : au nom demande, pas a l'identifiant numerote, pour que « Vera » retiree puis
+      // refaite retrouve son ancien dossier par le refus au lieu d'en recevoir un vide.
+      if (!voulu) neuf = path.join(this.lieux.persistants, choisi || nom);
+      place = { nom, dossier: neuf ?? this.#dossierLibre(voulu), projet: null, parent: null };
     } else if (type === "equipier") {
       if (!parent) throw new ErreurRequete("Choose the agent this teammate will help.");
       const p = this.#trouver(parent).fiche;
@@ -120,6 +131,7 @@ export class Agents {
       place = { nom: choisi ? this.#identifier(choisi) : this.#numeroter((projet && enNom(projet)) || "work"), dossier, projet: projet || null, parent: null };
     }
     if (affiche) this.#refuserDoublon(affiche);
+    if (neuf) creerDossier(neuf);
     const maintenant = heure();
     const fiche = {
       nom: place.nom, nom_affiche: affiche ?? place.nom, type, harnais: "claude-code", dossier: place.dossier, projet: place.projet,
@@ -137,6 +149,7 @@ export class Agents {
       this.#agents.delete(fiche.nom);
       fs.rmSync(this.lieux.agent(fiche.nom).dossier, { recursive: true, force: true });
       if (fiche.mission) fs.rmSync(fiche.mission, { recursive: true, force: true });
+      if (neuf) try { fs.rmdirSync(neuf); } catch { /* deja rempli : on n'efface rien */ }
       throw e;
     }
     return { ...a.fiche, avertissement: this.#partage(fiche) };
