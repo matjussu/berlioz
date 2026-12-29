@@ -2,7 +2,6 @@
 
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { NonMesure } from "./NonMesure";
 import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt } from "./agents";
 import { Capot } from "./Capot";
@@ -11,7 +10,8 @@ import { Courrier } from "./Courrier";
 import { bande, luA, missionsOuvertes, neSeRelitPlus, type MissionLue, type MissionOuverte } from "./mission";
 import { Nom } from "./Nom";
 import { OngletMission } from "./OngletMission";
-import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import { Avatar } from "./Avatar";
+import { PuceEtat } from "./PuceEtat";
 import { Terminal, type PriseTerminal } from "./Terminal";
 import { EnLigne } from "./Texte";
 import { useCourrier, type Service } from "./useService";
@@ -53,7 +53,7 @@ function Equipiers({ equipiers, allumable, onOuvrir, onAllumer }: {
         {equipiers.map((e) => (
           <li key={e.nom}>
             <button type="button" onClick={() => onOuvrir(e.nom)} className="v2-equipier">
-              <AgentAvatar slug={e.nom} taille={24} etat={cadreAvatar(e.etat)} />
+              <Avatar nom={e.nom} taille={24} etat={e.etat} />
               <span className="v2-equipier-nom" title={e.nom}>{nomCourt(e)}</span>
               <PuceEtat etat={e.etat} />
             </button>
@@ -127,7 +127,7 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
           {(toutes ? missions : missions.slice(0, MONTREES)).map(({ agent, mission }) => (
             <li key={agent.nom}>
               <button type="button" data-ouverte={agent.nom} onClick={() => onOuvrir(agent.nom)} className="v2-equipier">
-                <AgentAvatar slug={agent.nom} taille={24} etat={cadreAvatar(agent.etat)} />
+                <Avatar nom={agent.nom} taille={24} etat={agent.etat} />
                 <span className="v2-ouverte-nom"><Nom>{agent.nom}</Nom></span>
                 <span className="v2-equipier-nom" title={mission?.sections.objectif}>
                   {mission?.perimee && <span className="v2-refus">{neSeRelitPlus(mission.lu, t)} · </span>}
@@ -292,7 +292,7 @@ export function FicheAgent({
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="rk-fiche-tete">
         <div className="rk-fiche-ligne v2-tete-ligne">
-          <AgentAvatar slug={agent.nom} taille={40} etat={cadreAvatar(agent.etat)} />
+          <Avatar nom={agent.nom} taille={40} etat={agent.etat} />
           <div className="min-w-0 flex-1">
             <h2 className="rk-fiche-nom v2-nom"><Nom>{agent.nom}</Nom></h2>
             <div className="rk-fiche-desc v2-type" title={agent.type === "equipier" ? `Teammate of ${agent.parent}` : undefined}>

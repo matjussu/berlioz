@@ -2,7 +2,6 @@
 // projet est un dossier. Rien ne s'y range à la main : tout vient des fiches de mission.
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { illustrationProjet } from "@/lib/agentAvatar";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
@@ -12,7 +11,8 @@ import { court } from "./chemin";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { duree } from "./duree";
 import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lecture";
-import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import { Avatar } from "./Avatar";
+import { PuceEtat } from "./PuceEtat";
 import { IMAGE, Lecture } from "./Lecture";
 import { EnLigne, Lignes } from "./Texte";
 import type { FicheAgent, MissionProjet, Projet, ResumeProjet } from "./types";
@@ -164,7 +164,7 @@ function Ouverte({ mission, agent, onOuvrir }: { mission: MissionProjet; agent: 
   return (
     <li>
       <button type="button" data-mission={mission.agent} disabled={!agent} onClick={() => agent && onOuvrir(agent.nom)} className="v2-mission-ouverte">
-        <AgentAvatar slug={mission.agent} taille={24} etat={agent ? cadreAvatar(agent.etat) : "pause"} />
+        <Avatar nom={mission.agent} taille={24} etat={agent?.etat ?? "eteint"} />
         <span className="v2-mission-titre">
           <strong title={mission.agent}>{mission.agent}</strong>
           <span title={mission.titre ?? undefined}>{mission.titre ? <EnLigne>{mission.titre}</EnLigne> : SANS_TITRE}</span>

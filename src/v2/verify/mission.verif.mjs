@@ -64,7 +64,7 @@ try {
   check((await page.locator("[data-ouverte]").count()) === 3, "missions ouvertes du principal : trois lignes d'abord");
   await page.getByRole("button", { name: "1 more" }).click();
   const ouvertes = await page.locator("[data-ouverte]").evaluateAll((l) => l.map((e) => e.dataset.ouverte));
-  check(ouvertes.join() === "website-2,work-3,app-1,report-1", `missions ouvertes chez le principal : ${ouvertes.join(", ")}`);
+  check(ouvertes.join() === "website-2,app-1,report-1,work-3", `missions ouvertes chez le principal : ${ouvertes.join(", ")}`);
   const basculer = page.locator('[data-fiche="main"] [data-action="basculer"]');
   await basculer.click();
   check(await page.locator('[data-agent="main"][data-etat="libre"]').isVisible(), "éteindre le principal demande une confirmation");

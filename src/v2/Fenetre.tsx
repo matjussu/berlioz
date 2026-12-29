@@ -64,7 +64,7 @@ function JaugeQuota({ libelle, pct }: { libelle: string; pct: number | null }) {
 
 function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onPage: (p: Page) => void; allumes: number | null; quota: Quota | null; exemple: boolean }) {
   return (
-    <header className="flex h-[72px] flex-none items-stretch overflow-hidden border-b border-rk-rule bg-rk-header">
+    <header className="flex h-14 flex-none items-stretch overflow-hidden border-b border-rk-rule bg-rk-header">
       {/* Un pixel en haut : sous le filet, la hauteur est impaire et la marque tomberait entre deux pixels. */}
       <div className="flex flex-none items-center border-r border-rk-line px-4 pt-px min-[1180px]:px-6">
         <MarqueBerlioz logotype="auto" />
@@ -204,7 +204,8 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   /** Ce qui a ouvert chaque fiche, pour lui rendre le focus. */
   const origines = useRef(new Map<string, HTMLElement>());
   const fermee = useRef<string | null>(null);
-  const change = useRef(false);
+  /** Où va le focus une fois la page changée, si le bouton pressé est parti avec elle. */
+  const change = useRef<string | null>(null);
   const [ouverture, setOuverture] = useState(false);
 
   // Les fiches ouvertes reviennent avec la fenêtre, une fois les agents connus.
@@ -247,13 +248,13 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   }, [dock]);
   // Changer de page peut emporter le bouton qu'on vient de presser.
   useEffect(() => {
-    if (focusPerdu() && change.current) document.querySelector<HTMLElement>('main [data-action="liste-projets"], main [aria-current="page"]')?.focus();
-    change.current = false;
+    if (focusPerdu() && change.current) document.querySelector<HTMLElement>(change.current)?.focus();
+    change.current = null;
   }, [page, detail]);
 
-  const allerA = (p: Page, d: string | null = null) => {
+  const allerA = (p: Page, d: string | null = null, cible = 'main [data-action="liste-projets"], main [aria-current="page"]') => {
     window.history.replaceState(null, "", d ? `#${p}/${encodeURIComponent(d)}` : `#${p}`);
-    change.current = true;
+    change.current = cible;
     setLieu({ page: p, detail: d });
   };
   const ouvrirUnAgent = async (projet?: string) => {
@@ -343,9 +344,11 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
             gestesNotes={service.gestesNotes}
             ouverture={ouverture}
             onOuvrir={ouvrirLaFiche}
+            onRepondre={(nom) => ouvrirSur(nom, { nom, onglet: "terminal" })}
             onRallumer={service.rallumer}
             onNouveau={() => void ouvrirUnAgent()}
             onConnecter={() => allerA("reglages", "comptes")}
+            onLien={() => allerA("reglages", null, '[data-champ="nom-lien"]')}
           />}
           <Dock
             dock={dock}

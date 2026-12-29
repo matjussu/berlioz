@@ -114,7 +114,7 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
       <form onSubmit={(e) => void ajouter(e)} className="v2-champs v2-champs--lien">
         <label className="v2-reglage">
           <span className="v2-etiquette">Name</span>
-          <input ref={champNom} value={nom} onChange={(e) => setNom(e.target.value)} className="rk-champ" />
+          <input ref={champNom} data-champ="nom-lien" value={nom} onChange={(e) => setNom(e.target.value)} className="rk-champ" />
         </label>
         <label className="v2-reglage">
           <span className="v2-etiquette">Address</span>

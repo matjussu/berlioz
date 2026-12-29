@@ -1,14 +1,15 @@
-// Le ciel de l'accueil : l'heure, et les cartes Aujourd'hui, Emails et Notes, avec
-// les classes de l'app actuelle.
+// Le ciel de l'accueil : l'heure, la carte d'Aujourd'hui et des Emails, celle des Notes.
+// Chaque liste montre trois lignes et défile.
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
-import { etatCiel, variablesCiel } from "@/lib/ciel.mjs";
+import { etatCiel } from "@/lib/ciel.mjs";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { libelleFuseau, statutCreneau } from "@/lib/tableau-de-bord.mjs";
 import { focusPerdu, useRetour } from "./clavier";
 import { jourNomme, plage } from "./dates";
 import { jour } from "./projets-lecture";
+import { styleCiel } from "./trame";
 import type { Agenda, Aujourdhui, Emails, Note, SourceDuJour } from "./types";
 
 const AGENDA = "https://calendar.google.com/calendar/u/0/r";
@@ -20,10 +21,11 @@ export type GestesNotes = {
   retirer: (id: string) => void;
 };
 
-function Entete({ titre, lien, url, filet }: { titre: ReactNode; lien?: string; url?: string; filet?: boolean }) {
+function Entete({ titre, lien, url, children }: { titre: ReactNode; lien?: string; url?: string; children?: ReactNode }) {
   return (
-    <div className={`rk-ciel-entete${filet ? " rk-ciel-entete--filet" : ""}`}>
+    <div className="rk-ciel-entete">
       <h2 className="rk-libelle-fort">{titre}</h2>
+      {children}
       {lien && url && (
         <button type="button" onClick={() => void ouvrirDehors(url)} className="rk-ciel-lien">
           {lien}
@@ -67,11 +69,19 @@ function Source({ etat, absent, avis, t, onConnecter, children }: {
 }
 
 function Creneaux({ agenda, t }: { agenda: Agenda; t: number }) {
+  const liste = useRef<HTMLUListElement>(null);
+  const evenements = agenda.connecte ? agenda.evenements : [];
+  // Trois lignes visibles : la liste s'ouvre sur ce qui est en cours ou vient, pas sur le matin déjà passé.
+  const suivant = evenements.findIndex((e) => !e.journee && Date.parse(e.fin) > t);
+  useEffect(() => {
+    const ligne = liste.current?.children[suivant > 2 ? suivant : 0] as HTMLElement | undefined;
+    if (ligne) liste.current!.scrollTop = ligne.offsetTop;
+  }, [suivant]);
   if (!agenda.connecte) return null;
-  if (agenda.evenements.length === 0) return <p className="rk-ciel-vide v2-jour-vide">Nothing today.</p>;
+  if (evenements.length === 0) return <p className="rk-ciel-vide v2-jour-vide">Nothing today.</p>;
   return (
-    <ul className="rk-ciel-creneaux">
-      {agenda.evenements.map((e) => {
+    <ul ref={liste} className="rk-ciel-creneaux">
+      {evenements.map((e) => {
         const creneau = { debut: e.debut, fin: e.fin, tout_le_jour: e.journee };
         const statut = statutCreneau(creneau, t);
         return (
@@ -131,7 +141,38 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
   };
   return (
     <section aria-label="Notes" className="rk-ciel-carte rk-ombre-dure rk-ciel-carte--notes">
-      <Entete titre={notes ? `Notes · ${notes.length}` : "Notes"} />
+      <Entete titre={notes ? `Notes · ${notes.length}` : "Notes"}>
+        {notes && (
+          <button ref={nouvelle} type="button" data-action="nouvelle-note" aria-label="New note" title="New note" disabled={ouvert} onClick={() => setOuvert(true)} className="v2-plus">
+            +
+          </button>
+        )}
+      </Entete>
+      {ouvert && (
+        <form
+          className="v2-composeur"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void ajouter();
+          }}
+          onKeyDown={(e) => e.key === "Escape" && fermer()}
+        >
+          <input
+            autoFocus
+            className="rk-champ min-w-0 flex-1"
+            placeholder="Your note…"
+            aria-label="Text of the note"
+            value={texte}
+            onChange={(e) => setTexte(e.target.value)}
+          />
+          <button type="submit" disabled={!texte.trim()} className="rk-btn rk-btn-mini flex-none">
+            Add
+          </button>
+          <button type="button" onClick={fermer} aria-label="Close" className="rk-note-suppr">
+            ×
+          </button>
+        </form>
+      )}
       {!notes?.length ? (
         <p className="rk-ciel-vide">{notes ? "No notes" : "Notes aren't available."}</p>
       ) : (
@@ -156,44 +197,13 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
           ))}
         </ul>
       )}
-      {notes && (
-        <div className="rk-ciel-pied">
-          {!ouvert ? (
-            <button ref={nouvelle} type="button" onClick={() => setOuvert(true)} className="rk-ciel-fantome">
-              + New note
-            </button>
-          ) : (
-            <form
-              className="v2-composeur"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void ajouter();
-              }}
-              onKeyDown={(e) => e.key === "Escape" && fermer()}
-            >
-              <input
-                autoFocus
-                className="rk-champ min-w-0 flex-1"
-                placeholder="Your note…"
-                aria-label="Text of the note"
-                value={texte}
-                onChange={(e) => setTexte(e.target.value)}
-              />
-              <button type="submit" disabled={!texte.trim()} className="rk-btn rk-btn-mini flex-none">
-                Add
-              </button>
-              <button type="button" onClick={fermer} aria-label="Close" className="rk-note-suppr">
-                ×
-              </button>
-            </form>
-          )}
-        </div>
-      )}
     </section>
   );
 }
 
-export function Ciel({ hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter }: {
+export function Ciel({ grand, hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter }: {
+  /** Le grand ciel, ou le bandeau quand la liste des agents a besoin de la place. */
+  grand: boolean;
   hh: string;
   mm: string;
   t: number;
@@ -213,8 +223,9 @@ export function Ciel({ hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter }
       aria-label="Your day"
       data-ciel={etat}
       data-cache={visible ? undefined : ""}
+      data-grand={grand ? "" : undefined}
       className="rk-ciel"
-      style={variablesCiel(etat) as CSSProperties}
+      style={styleCiel(etat) as CSSProperties}
     >
       <div aria-hidden className="rk-ciel-couche rk-ciel-etoiles" />
       <div aria-hidden className="rk-ciel-couche rk-ciel-nuages-2" />
@@ -229,26 +240,36 @@ export function Ciel({ hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter }
           <div className="rk-ciel-puce rk-ciel-date">{jourNomme(new Date(t))} {new Date(t).getFullYear()}</div>
           <div className="rk-ciel-puce rk-ciel-fuseau">{libelleFuseau(t)}</div>
         </div>
-        <section aria-label="Today" className="rk-ciel-carte rk-ombre-dure">
-          <Entete titre="Today" lien="Calendar →" url={AGENDA} />
-          {aujourdhui && avis && <p role="alert" className="rk-ciel-vide v2-jour-erreur">{avis}</p>}
-          <Source etat={agenda} absent="Calendar not connected." avis={avis} t={t} onConnecter={onConnecter}>
-            {agenda && <Creneaux agenda={agenda} t={t} />}
-          </Source>
-          <Entete
-            filet
-            titre={
-              <>
-                Emails
-                {emails?.connecte && emails.non_lus !== null && <span data-non-lus={emails.non_lus}> · {nonLus(emails.non_lus)}</span>}
-              </>
-            }
-            lien="Inbox →" url={BOITE}
-          />
-          <Source etat={emails} absent="Not connected." avis={avis} t={t} onConnecter={onConnecter}>
-            {emails && <Boite emails={emails} t={t} />}
-          </Source>
-        </section>
+        <div className="rk-ciel-carte rk-ombre-dure v2-jour">
+          <section aria-label="Today">
+            <Entete titre="Today" lien="Calendar →" url={AGENDA}>
+              {agenda?.connecte && (
+                // Il demandera l'événement à l'agent principal : le service n'a pas encore de verbe pour ça.
+                <button type="button" data-action="nouvel-evenement" aria-label="New event" title="Adding an event isn't possible yet" disabled className="v2-plus">
+                  +
+                </button>
+              )}
+            </Entete>
+            {aujourdhui && avis && <p role="alert" className="rk-ciel-vide v2-jour-erreur">{avis}</p>}
+            <Source etat={agenda} absent="Calendar not connected." avis={avis} t={t} onConnecter={onConnecter}>
+              {agenda && <Creneaux agenda={agenda} t={t} />}
+            </Source>
+          </section>
+          <section aria-label="Emails">
+            <Entete
+              titre={
+                <>
+                  Emails
+                  {emails?.connecte && emails.non_lus !== null && <span data-non-lus={emails.non_lus}> · {nonLus(emails.non_lus)}</span>}
+                </>
+              }
+              lien="Inbox →" url={BOITE}
+            />
+            <Source etat={emails} absent="Not connected." avis={avis} t={t} onConnecter={onConnecter}>
+              {emails && <Boite emails={emails} t={t} />}
+            </Source>
+          </section>
+        </div>
         <Notes notes={notes} gestes={gestes} />
       </div>
     </section>

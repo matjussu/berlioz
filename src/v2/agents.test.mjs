@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, poserFiche, poserGeste, poserJauge } from "./agents.ts";
+import { dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, phraseAgent, poserFiche, poserGeste, poserJauge, tenirOrdre } from "./agents.ts";
 
 const fiche = (nom, etat, plus = {}) => ({
   nom, etat, type: "travail", dossier: "/x", projet: null, mission: null, parent: null,
@@ -10,21 +10,39 @@ const noms = (l) => l.map((a) => a.nom);
 const tetes = (l) => lignesAccueil(l).map((x) => x.agent.nom);
 const equipier = (nom, parent, etat) => fiche(nom, etat, { type: "equipier", parent });
 
-test("t'attend, puis libre, puis démarre, puis travaille", () => {
-  const l = [fiche("d", "travaille"), fiche("c", "demarre"), fiche("b", "libre"), fiche("a", "t-attend")];
-  assert.deepEqual(tetes(l), ["a", "b", "c", "d"]);
+test("trois groupes : ce qui attend un geste, ce qui travaille, ce qui est prêt", () => {
+  const l = [fiche("e", "libre"), fiche("d", "travaille"), fiche("c", "demarre"), fiche("b", "t-attend"), fiche("a", "interrompu")];
+  assert.deepEqual(lignesAccueil(l).map((x) => [x.agent.nom, x.groupe]), [["a", 0], ["b", 0], ["c", 1], ["d", 1], ["e", 2]]);
 });
 
-test("le principal est premier même quand un autre attend, et même éteint", () => {
-  for (const etat of ["travaille", "eteint"]) {
-    const l = [fiche("a", "t-attend"), fiche("principal", etat, { type: "principal" })];
-    assert.deepEqual(tetes(l), ["principal", "a"]);
+test("le principal passe devant dans son groupe, pas devant celui qui attend", () => {
+  for (const etat of ["libre", "eteint"]) {
+    const l = [fiche("b", "libre"), fiche("a", "t-attend"), fiche("principal", etat, { type: "principal", depuis: "2026-12-29T11:00:00+01:00" })];
+    assert.deepEqual(tetes(l), ["a", "principal", "b"]);
   }
+});
+
+test("un nouveau venu se pose à la fin de son groupe : personne d'autre ne bouge", () => {
+  const l = [fiche("b", "travaille"), fiche("c", "travaille", { depuis: "2026-12-29T10:05:00+01:00" })];
+  assert.deepEqual(tetes([fiche("a", "travaille", { depuis: "2026-12-29T10:30:00+01:00" }), ...l]), ["b", "c", "a"]);
+});
+
+test("l'ordre tenu garde places et groupes, donne les fiches du moment, et met un neuf à la fin", () => {
+  const avant = lignesAccueil([fiche("a", "t-attend"), fiche("b", "travaille"), fiche("c", "libre")]);
+  const tenues = tenirOrdre(avant, lignesAccueil([fiche("a", "travaille"), fiche("c", "t-attend"), fiche("neuf", "demarre")]));
+  assert.deepEqual(tenues.map((l) => [l.agent.nom, l.agent.etat, l.groupe]), [["a", "travaille", 0], ["c", "t-attend", 2], ["neuf", "demarre", 1]]);
+});
+
+test("sous le nom : la mission, le dernier travail une fois close, ou rien", () => {
+  const m = (titre, etat = "ouverte") => ({ faits: { titre, etat } });
+  assert.equal(phraseAgent(fiche("a", "travaille"), m("Fix the cart")), "Fix the cart");
+  assert.equal(phraseAgent(fiche("a", "libre"), m("Fix the cart", "close")), "Last job: Fix the cart");
+  for (const rien of [m(null), null, undefined, { faits: null }]) assert.equal(phraseAgent(fiche("a", "libre"), rien), null);
 });
 
 test("un agent éteint quitte l'accueil, une mission interrompue y reste en alerte", () => {
   const l = [fiche("a", "eteint"), fiche("b", "t-attend"), fiche("c", "interrompu")];
-  assert.deepEqual(tetes(l), ["c", "b"]);
+  assert.deepEqual(tetes(l), ["b", "c"]);
 });
 
 test("à état égal, le plus ancien passe devant, quel que soit le fuseau écrit", () => {
@@ -68,7 +86,7 @@ test("le modèle et son effort se lisent, rien quand il n'est pas mesuré", () =
 test("un équipier se range sous son agent et ne le fait pas monter quand il attend un ordre", () => {
   const l = [equipier("b.r-1", "b", "libre"), fiche("b", "travaille"), fiche("a", "libre")];
   const lignes = lignesAccueil(l);
-  assert.deepEqual(lignes.map((x) => [x.agent.nom, noms(x.equipiers)]), [["a", []], ["b", ["b.r-1"]]]);
+  assert.deepEqual(lignes.map((x) => [x.agent.nom, noms(x.equipiers)]), [["b", ["b.r-1"]], ["a", []]]);
 });
 
 test("un équipier qui attend l'utilisateur fait monter la ligne de son agent", () => {

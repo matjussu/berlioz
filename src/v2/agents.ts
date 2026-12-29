@@ -1,15 +1,16 @@
 // Ce que l'accueil et la fiche lisent d'une liste d'agents. Fonctions pures.
 
-import type { EtatAgent, FicheAgent, Geste, Jauge, TypeAgent } from "./types.ts";
+import type { EtatAgent, FicheAgent, Geste, Jauge, Mission, TypeAgent } from "./types.ts";
 
-/** L'ordre d'attention : ce qui demande un geste d'abord, ce qui avance seul ensuite. */
-const RANG: Record<EtatAgent, number> = {
+/** Les trois groupes de l'accueil : ce qui attend un geste de l'utilisateur, ce qui
+ *  travaille, ce qui est prêt. */
+const GROUPE: Record<EtatAgent, number> = {
   interrompu: 0,
-  "t-attend": 1,
+  "t-attend": 0,
+  demarre: 1,
+  travaille: 1,
   libre: 2,
-  demarre: 3,
-  travaille: 4,
-  eteint: 5,
+  eteint: 2,
 };
 
 export const LIBELLE_ETAT: Record<EtatAgent, string> = {
@@ -38,21 +39,16 @@ const EFFORTS: Record<string, string> = {
 export const estAllume = (a: FicheAgent): boolean =>
   a.etat !== "eteint" && a.etat !== "interrompu";
 
-export type LigneAccueil = { agent: FicheAgent; equipiers: FicheAgent[] };
+export type LigneAccueil = { agent: FicheAgent; equipiers: FicheAgent[]; groupe: number };
 
-const parAttention = (rang: (a: FicheAgent) => number) => (a: FicheAgent, b: FicheAgent) =>
-  Number(b.type === "principal") - Number(a.type === "principal") ||
-  rang(a) - rang(b) ||
-  Date.parse(a.depuis) - Date.parse(b.depuis) ||
-  a.nom.localeCompare(b.nom);
-
-/** Les lignes de l'accueil : le principal en tête quel que soit son état, puis les
- *  agents allumés et les missions interrompues, par attention. À état égal, celui
- *  qui y est depuis le plus longtemps passe devant.
+/** Les lignes de l'accueil : le principal quel que soit son état, les agents allumés et
+ *  les missions interrompues, par groupe. Dans un groupe, le principal d'abord, puis
+ *  celui qui y est depuis le plus longtemps : un nouveau venu se pose à la fin, et
+ *  personne ne change de place tant qu'il ne change pas de groupe.
  *
- *  Un équipier se range sous son agent. S'il attend l'utilisateur, il fait monter
- *  la ligne de son agent ; s'il attend un ordre, c'est l'affaire de son agent. Un
- *  équipier dont l'agent n'est plus à l'écran garde sa propre ligne.
+ *  Un équipier se range sous son agent, à une place fixe. S'il attend l'utilisateur, il
+ *  fait monter la ligne de son agent ; s'il attend un ordre, c'est l'affaire de son
+ *  agent. Un équipier dont l'agent n'est plus à l'écran garde sa propre ligne.
  *
  *  `eteintsAussi` : le même ordre pour ce qui suit les missions, pas les programmes. */
 export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): LigneAccueil[] {
@@ -60,16 +56,39 @@ export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): Ligne
     (a) => eteintsAussi || a.type === "principal" || estAllume(a) || a.etat === "interrompu",
   );
   const tetes = new Set(visibles.filter((a) => a.type !== "equipier").map((a) => a.nom));
-  const sous = (nom: string) => visibles.filter((a) => a.type === "equipier" && a.parent === nom);
-  const rang = (a: FicheAgent) =>
-    Math.min(RANG[a.etat], ...sous(a.nom).filter((e) => RANG[e.etat] <= RANG["t-attend"]).map((e) => RANG[e.etat]));
   return visibles
     .filter((a) => tetes.has(a.nom) || !a.parent || !tetes.has(a.parent))
-    .sort(parAttention(rang))
-    .map((agent) => ({
-      agent,
-      equipiers: tetes.has(agent.nom) ? sous(agent.nom).sort(parAttention((a) => RANG[a.etat])) : [],
-    }));
+    .map((agent) => {
+      const equipiers = tetes.has(agent.nom)
+        ? visibles.filter((a) => a.type === "equipier" && a.parent === agent.nom).sort((a, b) => a.nom.localeCompare(b.nom, "en", { numeric: true }))
+        : [];
+      return { agent, equipiers, groupe: equipiers.some((e) => GROUPE[e.etat] === 0) ? 0 : GROUPE[agent.etat] };
+    })
+    .sort(
+      (a, b) =>
+        a.groupe - b.groupe ||
+        Number(b.agent.type === "principal") - Number(a.agent.type === "principal") ||
+        Date.parse(a.agent.depuis) - Date.parse(b.agent.depuis) ||
+        a.agent.nom.localeCompare(b.agent.nom),
+    );
+}
+
+/** Les mêmes lignes, chacune à la place et dans le groupe qu'elle avait : la souris est
+ *  dessus. Une ligne neuve attend à la fin. */
+export function tenirOrdre(avant: LigneAccueil[], lignes: LigneAccueil[]): LigneAccueil[] {
+  const tenues = avant.flatMap(({ agent, groupe }) => {
+    const l = lignes.find((x) => x.agent.nom === agent.nom);
+    return l ? [{ ...l, groupe }] : [];
+  });
+  return [...tenues, ...lignes.filter((l) => !avant.some((x) => x.agent.nom === l.agent.nom))];
+}
+
+/** Sous le nom : ce que fait l'agent. Sa mission finie, ce qu'il a fait en dernier. null : rien à en dire. */
+export function phraseAgent(agent: FicheAgent, mission: Mission | null | undefined): string | null {
+  if (agent.type === "equipier") return agent.parent && `Teammate of ${agent.parent}`;
+  const titre = mission?.faits?.titre;
+  if (!titre) return null;
+  return mission.faits?.etat === "close" ? `Last job: ${titre}` : titre;
 }
 
 /** « shop-5.designer-1 » se lit « designer-1 » sous shop-5. */

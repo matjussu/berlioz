@@ -56,7 +56,7 @@ try {
   await page.getByRole("button", { name: "Dark", exact: true }).click();
   check(await page.evaluate(() => document.documentElement.classList.contains("dark")), "le mode sombre se choisit ici aussi");
   await page.locator('[data-page="accueil"]').click();
-  const barre = (await page.locator(".rk-reglette-lien").allTextContents()).map((t) => t.trim());
+  const barre = (await page.locator(".rk-reglette-lien:not([data-action])").allTextContents()).map((t) => t.trim());
   check(barre.join() === voulu.join(), "la barre de l'accueil suit");
   for (const largeur of [1440, 1024]) {
     await page.setViewportSize({ width: largeur, height: 720 });

@@ -18,7 +18,7 @@ try {
 
   await allerA("planning");
   const lignes = await page.locator("[data-planning]").evaluateAll((l) => l.map((e) => e.dataset.planning));
-  check(lignes.join() === "report-1,website-2,work-3,app-1,shop-5", `une ligne par mission ouverte : ${lignes.join(", ")}`);
+  check(lignes.join() === "website-2,report-1,app-1,shop-5,work-3", `une ligne par mission ouverte : ${lignes.join(", ")}`);
   const cases = await page.locator('[data-planning="shop-5"] [data-colonne]').evaluateAll((l) => l.map((e) => `${e.dataset.colonne}:${e.querySelectorAll(".v2-carte-tache").length}`));
   check(cases.join() === "a-faire:3,en-cours:1,t-attend:0,fait:0", `les tâches dans leur colonne : ${cases.join(", ")}`);
   for (const largeur of [1440, 1180, 1024]) {

@@ -3,10 +3,10 @@
 // autres, elles retrouvent leur historique en se dépliant.
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { FOND_VISIBLE, LARGEUR_MIN, disposition, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
 import { FicheAgent, type Demande } from "./FicheAgent";
-import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import { Avatar } from "./Avatar";
+import { PuceEtat } from "./PuceEtat";
 import type { Service } from "./useService";
 import type { FicheAgent as Agent } from "./types";
 
@@ -128,7 +128,7 @@ export function Dock({
               onClick={() => onOuvrir(a.nom)}
               className={L.compacte ? "rk-bande rk-bande--compacte" : "rk-bande"}
             >
-              <AgentAvatar slug={a.nom} taille={L.compacte ? 32 : 40} etat={cadreAvatar(a.etat)} />
+              <Avatar nom={a.nom} taille={L.compacte ? 32 : 40} etat={a.etat} />
               {!L.compacte && <span className="rk-bande-nom">{a.nom}</span>}
               <PuceEtat etat={a.etat} />
             </button>

@@ -3,7 +3,8 @@
 // `depart` est joué dans la page : il ne peut rien citer d'autre que ses arguments (exemple/service.ts).
 import { jouer, nePlusRelire, ouvrir, service } from "../photo.mjs";
 
-const SOMBRE = "sombre", PETIT = "1024x720";
+/** Chaque état se prend en clair et en sombre, aux deux largeurs. */
+export const partout = ["sombre", "1024x720", "1024x720-sombre"];
 // Sans agents, le bouton de thème occupe le coin où la souris attend d'habitude.
 const EN_BAS = [720, 899];
 const descendre = async (page) => {
@@ -31,8 +32,10 @@ export const etats = [
   { nom: "principal-seul", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal") }), voir: '[data-agent="main"]', montre: "L'agent principal, au repos, et personne d'autre.", vrai: "Le matin, avant d'ouvrir un agent." },
 
   { famille: "Accueil rempli" },
-  { nom: "rempli", variantes: [SOMBRE, PETIT], voir: '[data-agent="website-2"]', montre: "Une journée de travail : ce qui t'attend en haut, ce qui avance seul en bas.", vrai: "Six agents et deux équipiers ouverts, agenda et emails branchés." },
-  { nom: "rempli-bas-de-liste", poser: descendre, voir: '[data-agent="shop-5.reviewer-1"]', montre: "Le même, la liste descendue : les agents au travail.", vrai: "La molette sur la liste." },
+  { nom: "trois-agents", depart: () => ({ agents: (l) => l.filter((a) => ["main", "website-2", "app-1"].includes(a.nom)) }), voir: '[data-agent="website-2"]', montre: "Trois agents, un par groupe : le ciel garde sa grande taille.", vrai: "Jusqu'à trois lignes dans la liste, équipiers compris, et une fenêtre d'au moins 780 px de haut." },
+  { nom: "quatre-agents", depart: () => ({ agents: (l) => l.filter((a) => ["main", "website-2", "app-1", "work-3"].includes(a.nom)) }), voir: '[data-agent="website-2"]', montre: "Quatre lignes : le ciel garde la taille qu'il avait, ici la grande.", vrai: "Entre trois et cinq lignes, il ne change pas : un équipier qui s'allume et s'éteint ne fait pas battre l'écran." },
+  { nom: "rempli", voir: '[data-agent="website-2"]', montre: "Une journée de travail : ce qui attend un geste, ce qui travaille, ce qui est prêt. Sept agents allumés, le ciel est un bandeau.", vrai: "Six agents et deux équipiers ouverts, agenda et emails branchés." },
+  { nom: "rempli-bas-de-liste", hauteur: 720, poser: descendre, voir: '[data-agent="shop-5.reviewer-1"]', montre: "Le même, dans une fenêtre de 720 px de haut, la liste descendue.", vrai: "La molette sur la liste." },
   { nom: "ciel-aube", heure: new Date("2026-12-29T07:20:00+01:00"), voir: '[data-ciel="aube"]', montre: "Le ciel de l'aube.", vrai: "De 6 h à 9 h." },
   { nom: "ciel-crepuscule", heure: new Date("2026-12-29T19:10:00+01:00"), voir: '[data-ciel="crepuscule"]', montre: "Le ciel du crépuscule.", vrai: "De 18 h à 21 h." },
   { nom: "ciel-nuit", heure: new Date("2026-12-29T23:40:00+01:00"), voir: '[data-ciel="nuit"]', montre: "Le ciel de nuit.", vrai: "De 21 h à 6 h." },
@@ -75,19 +78,19 @@ export const etats = [
   { nom: "jour-emails-seuls", depart: () => ({ jour: (j) => ({ ...j, agenda: { connecte: false } }) }), voir: "[data-email]", montre: "Les emails branchés, pas l'agenda.", vrai: "Un seul compte connecté." },
   { nom: "jour-vide", depart: () => ({ jour: (j) => ({ agenda: { ...j.agenda, evenements: [] }, emails: { ...j.emails, non_lus: 0, derniers: j.emails.derniers.map((m) => ({ ...m, lu: true })) } }) }), voir: '[data-non-lus="0"]', montre: "Rien à l'agenda, tous les emails lus.", vrai: "Une journée calme." },
   { nom: "jour-boite-vide", depart: () => ({ jour: (j) => ({ agenda: { ...j.agenda, evenements: [] }, emails: { ...j.emails, non_lus: 0, derniers: [] } }) }), voir: "text=No emails.", montre: "Rien à l'agenda, et une boîte sans aucun email.", vrai: "Une boîte neuve ou entièrement rangée." },
-  { nom: "jour-charge", depart: () => ({ jour: (j) => ({ ...j, agenda: { ...j.agenda, evenements: [...j.agenda.evenements, ...["Call with the printer", "Payment test", "Photo sorting", "Delivery check-in", "Review of the week", "Getting ready for the sales"].map((titre, i) => ({ titre, lieu: null, journee: false, debut: new Date(Date.now() + (260 + i * 30) * 60000).toISOString(), fin: new Date(Date.now() + (285 + i * 30) * 60000).toISOString() }))] } }) }), voir: "[data-creneau]", montre: "Dix rendez-vous dans la journée : cinq visibles, la liste défile.", vrai: "Une journée pleine." },
+  { nom: "jour-charge", depart: () => ({ jour: (j) => ({ ...j, agenda: { ...j.agenda, evenements: [...j.agenda.evenements, ...["Call with the printer", "Payment test", "Photo sorting", "Delivery check-in", "Review of the week", "Getting ready for the sales"].map((titre, i) => ({ titre, lieu: null, journee: false, debut: new Date(Date.now() + (260 + i * 30) * 60000).toISOString(), fin: new Date(Date.now() + (285 + i * 30) * 60000).toISOString() }))] } }) }), voir: "[data-creneau]", montre: "Dix rendez-vous dans la journée : trois visibles, la liste s'ouvre sur celui en cours et défile.", vrai: "Une journée pleine." },
   { nom: "jour-lecture-en-cours", depart: () => ({ jour: () => ({ agenda: { connecte: true, lu: null, erreur: null, evenements: [] }, emails: { connecte: true, lu: null, erreur: null, compte: null, non_lus: null, derniers: [] } }) }), voir: "text=Reading…", montre: "Branchés, pas encore lus.", vrai: "Les premières secondes après le démarrage du service." },
   { nom: "jour-erreur-apres-lecture", depart: () => ({ jour: (j) => ({ ...j, agenda: { ...j.agenda, lu: new Date(Date.now() - 95 * 60000).toISOString(), erreur: "The calendar isn't answering right now (it took too long). Try again in a few minutes." } }) }), voir: ".v2-jour-erreur", montre: "L'agenda ne se relit plus : l'erreur, et la dernière lecture en dessous.", vrai: "Une coupure d'internet après une première lecture." },
   { nom: "jour-erreur-jamais-lu", depart: () => ({ jour: (j) => ({ ...j, emails: { connecte: true, lu: null, erreur: "The user name or the password was refused. Use an app password, not your usual one.", compte: null, non_lus: null, derniers: [] } }) }), voir: ".v2-jour-erreur", montre: "La boîte refuse le mot de passe : l'erreur seule.", vrai: "Le mot de passe a été changé, et le service a redémarré." },
 
   { famille: "Notes", renvoi: "trois notes : « rempli »" },
   { nom: "notes-aucune", depart: () => ({ notes: [] }), voir: "text=No notes", montre: "Aucune note.", vrai: "Toutes retirées, ou jamais une seule écrite." },
-  { nom: "notes-beaucoup", depart: () => ({ notes: (l) => [...l, ...["Choose the photos of the home page with the studio, then ask the printer for a lighter version before the end of the month", "Call the carrier back", "Check how many boxes are left", "Read the terms of sale", "Change the bulb in the shop window", "Sort the returns", "Prepare the labels", "Write the January newsletter", "Tidy up the samples"].map((texte, i) => ({ id: `n${i}`, texte, fait: false, creee: new Date(Date.now() - i * 60000).toISOString() }))] }), voir: '[data-note="n0"]', montre: "Douze notes, dont une longue : coupée à deux lignes. La liste défile sur six notes et laisse du vide sous elle.", vrai: "On en ajoute sans en retirer." },
-  { nom: "notes-saisie", poser: async (p) => { await p.getByRole("button", { name: "+ New note" }).click(); await p.getByLabel("Text of the note").fill("Call the carrier back"); }, voir: ".v2-composeur", montre: "Une note en train de s'écrire.", vrai: "« + New note »." },
+  { nom: "notes-beaucoup", depart: () => ({ notes: (l) => [...l, ...["Choose the photos of the home page with the studio, then ask the printer for a lighter version before the end of the month", "Call the carrier back", "Check how many boxes are left", "Read the terms of sale", "Change the bulb in the shop window", "Sort the returns", "Prepare the labels", "Write the January newsletter", "Tidy up the samples"].map((texte, i) => ({ id: `n${i}`, texte, fait: false, creee: new Date(Date.now() - i * 60000).toISOString() }))] }), voir: '[data-note="n0"]', montre: "Douze notes, dont une longue, coupée. Trois visibles, la liste défile.", vrai: "On en ajoute sans en retirer." },
+  { nom: "notes-saisie", poser: async (p) => { await p.getByRole("button", { name: "New note" }).click(); await p.getByLabel("Text of the note").fill("Call the carrier back"); }, voir: ".v2-composeur", montre: "Une note en train de s'écrire.", vrai: "Le « + » de la carte." },
   { nom: "notes-indisponibles", depart: () => ({ refus: { "notes.lister": "notes.json is damaged: it isn't valid JSON. Fix it, or put back a copy." } }), voir: "text=Notes aren't available.", montre: "Les notes ne se lisent pas.", vrai: "Le service n'a pas pu rendre la liste." },
 
   { famille: "Liens", renvoi: "quatre liens : « rempli »" },
-  { nom: "liens-aucun", depart: () => ({ liens: [] }), voir: '[data-action="ouvrir-agent"]', montre: "Aucun lien : la barre reste, vide, avec « Launch an agent ».", vrai: "Tous retirés dans les Réglages." },
+  { nom: "liens-aucun", depart: () => ({ liens: [] }), voir: '[data-action="ouvrir-agent"]', montre: "Aucun lien : la barre garde « + Link » et « Launch an agent ».", vrai: "Tous retirés dans les Réglages." },
   { nom: "liens-trop", depart: () => ({ liens: (l) => [...l, ...["Online shop", "Statistics", "Carrier", "Bank", "Printer", "Web host", "Accounting", "Photos", "Suppliers"].map((nom, i) => ({ nom, url: `https://example.invalid/${i}` }))] }), voir: '[aria-label="See the other links"]', montre: "Treize liens : une flèche mène à la suite.", vrai: "On en ajoute dans les Réglages." },
   { nom: "liens-trop-suite", depart: () => ({ liens: (l) => [...l, ...["Online shop", "Statistics", "Carrier", "Bank", "Printer", "Web host", "Accounting", "Photos", "Suppliers"].map((nom, i) => ({ nom, url: `https://example.invalid/${i}` }))] }), poser: (p) => p.locator('[aria-label="See the other links"]').click(), voir: '[aria-label="See the previous links"]', montre: "Les mêmes, après la flèche.", vrai: "Un clic sur la flèche." },
 
@@ -113,10 +116,10 @@ export const etats = [
   { nom: "injoignable-sans-jeton", souris: EN_BAS, depart: () => ({ coupe: true }), avant: service("sans-jeton"), voir: '[data-motif="sans-jeton"]', montre: "L'adresse a été ouverte sans son jeton.", vrai: "On tape l'adresse à la main." },
 
   { famille: "À côté d'une fiche ouverte" },
-  { nom: "fiche-ouverte", variantes: [SOMBRE, PETIT], poser: (p) => ouvrir(p, "website-2"), voir: '[data-fiche="website-2"]', montre: "L'accueil réduit à gauche : les cartes du ciel disparaissent, la liste se resserre.", vrai: "Un clic sur un agent." },
+  { nom: "fiche-ouverte", poser: (p) => ouvrir(p, "website-2"), voir: '[data-fiche="website-2"]', montre: "L'accueil réduit à gauche : les cartes du ciel disparaissent, la liste se resserre.", vrai: "Un clic sur un agent." },
 
   { famille: "Fenêtre très large" },
-  { nom: "tres-large", largeur: 1920, hauteur: 1080, voir: '[data-agent="website-2"]', montre: "1920 x 1080.", vrai: "Un grand écran." },
+  { nom: "tres-large", variantes: ["sombre"], largeur: 1920, hauteur: 1080, voir: '[data-agent="website-2"]', montre: "1920 x 1080.", vrai: "Un grand écran." },
 
   { famille: "Quand une lecture échoue" },
   { nom: "journee-illisible", depart: () => ({ refus: { "aujourdhui.lire": "Berlioz can't read this right now. Try again in a few minutes.", "reglages.lire": "Berlioz can't read this right now. Try again in a few minutes." } }), voir: "text=Links aren't available.", montre: "Ni la journée ni les liens ne se lisent : chaque place le dit, au lieu de rester vide.", vrai: "Le service refuse de les rendre." },
