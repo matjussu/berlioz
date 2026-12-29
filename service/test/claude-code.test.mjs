@@ -97,7 +97,7 @@ function ecran(lignes, x, y) {
     return { texte: vif + gris, vif };
   }) };
 }
-const F = "─".repeat(40);
+const F = "─".repeat(60);
 
 test("saisie : libre, suggestion grisee, message en file ; prise par un brouillon ou une question", () => {
   const boite = (l, x = 2) => ecran(["● OK", `${F} sonde ─`, l, F, "  ⏸ manual mode on"], x, 2);
@@ -116,6 +116,59 @@ test("saisie : libre, suggestion grisee, message en file ; prise par un brouillo
   const long = ecran([`${F} sonde ─`, "❯ [Berlioz] Mission ouverte : essai-1 sur", "  essai.", F], 8, 2);
   assert.ok(saisieFinitPar(long, "[Berlioz] Mission ouverte : essai-1 sur essai."));
   assert.equal(saisieFinitPar(long, "[Berlioz] Mission ouverte : essai-1 sur essai. Suite"), false);
+});
+
+// Ecrans releves le 29/12/2026 sur 2.1.358, dans les deux affichages ; ce qui entoure la saisie est retire.
+test("saisie : les memes ecrans en plein ecran et en classique", () => {
+  const ecrans = lireJson(new URL("donnees/saisie.json", import.meta.url));
+  const lu = (affichage, cas) => {
+    const e = ecrans.find((x) => x.affichage === affichage && x.cas === cas);
+    return { curseur: e.curseur, lignes: e.lignes.map((l) => (typeof l === "string" ? { texte: l, vif: l } : { texte: l[0], vif: l[1] })) };
+  };
+  const plat = (affichage, cas) => lu(affichage, cas).lignes.map((l) => l.texte).join("\n");
+  // Les deux ecrans qui trompaient Berlioz sont bien ceux-la : la mascotte, et le filet d'une saisie qui defile.
+  assert.match(plat("plein", "vide"), /^❯.*\S/m);
+  assert.match(plat("plein", "defile"), /^─── ↑ \d+ more ─/m);
+  for (const affichage of ["plein", "classique"]) {
+    for (const cas of ["vide", "apres-tour"]) assert.ok(saisieLibre(lu(affichage, cas)), `${affichage} ${cas}`);
+    for (const cas of ["brouillon", "long", "defile", "remonte", "permission"]) assert.equal(saisieLibre(lu(affichage, cas)), false, `${affichage} ${cas}`);
+    assert.ok(saisieFinitPar(lu(affichage, "brouillon"), "bonjour le monde"), affichage);
+    for (const cas of ["long", "defile"]) assert.ok(saisieFinitPar(lu(affichage, cas), "mot58 mot59 fin du texte".slice(-13)), `${affichage} ${cas}`);
+    assert.equal(saisieFinitPar(lu(affichage, "permission"), "No"), false);
+  }
+});
+
+test("plein ecran : pose pour l'agent seul, sauf si l'utilisateur a deja choisi", () => {
+  const lance = ({ env = {}, utilisateur = null, projet = null, options = {} } = {}) => {
+    const l = neuf();
+    const config = path.join(l.dossier, "config");
+    const dossier = path.join(l.dossier, "projet");
+    for (const [ou, r] of [[config, utilisateur], [path.join(dossier, ".claude"), projet]]) {
+      fs.mkdirSync(ou, { recursive: true });
+      if (r) fs.writeFileSync(path.join(ou, "settings.json"), JSON.stringify(r));
+    }
+    fs.mkdirSync(l.agent("a").dossier, { recursive: true });
+    let recu;
+    const cc = new ClaudeCode({ lieux: l, env: { BERLIOZ_CLAUDE: process.execPath, CLAUDE_CONFIG_DIR: config, ...env }, ouvrirTerminal: (o) => { recu = o; return { fin: new Promise(() => {}) }; } });
+    const avant = fs.readdirSync(config);
+    cc.lancer({ nom: "a", dossier, session: "s", lancement: "x" }, null, options);
+    assert.deepEqual(fs.readdirSync(config), avant);
+    assert.doesNotMatch(fs.readFileSync(l.agent("a").reglages, "utf8"), /tui|FLICKER/);
+    return recu.env.CLAUDE_CODE_NO_FLICKER;
+  };
+  assert.equal(lance(), "1");
+  assert.equal(lance({ options: { pleinEcran: false } }), "0");
+  assert.equal(lance({ utilisateur: { model: "haiku" } }), "1");
+  for (const pleinEcran of [true, false]) {
+    const options = { pleinEcran };
+    assert.equal(lance({ options, env: { CLAUDE_CODE_NO_FLICKER: "0" } }), "0");
+    assert.equal(lance({ options, env: { CLAUDE_CODE_NO_FLICKER: "1" } }), "1");
+    assert.equal(lance({ options, env: { CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: "1" } }), undefined);
+    for (const r of [{ tui: "default" }, { tui: "fullscreen" }, { env: { CLAUDE_CODE_NO_FLICKER: "0" } }]) {
+      assert.equal(lance({ options, utilisateur: r }), undefined, JSON.stringify(r));
+      assert.equal(lance({ options, projet: r }), undefined, JSON.stringify(r));
+    }
+  }
 });
 
 // Ecrans releves le 29/12/2026 dans un faux dossier personnel : deux versions, trois dossiers, trois largeurs.

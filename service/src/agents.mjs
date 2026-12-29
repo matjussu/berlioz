@@ -375,6 +375,11 @@ export class Agents {
 
   // ---- le programme ----
 
+  // `plein_ecran` de `berlioz.json`. Un fichier abime ne doit pas empecher un agent de revenir.
+  #pleinEcran() {
+    try { return lireJson(this.lieux.reglages, {}).plein_ecran !== false; } catch (e) { this.noter(e.message); return true; }
+  }
+
   #demarrer(a, reprise) {
     const l = this.lieux.agent(a.fiche.nom);
     if (!fs.existsSync(a.fiche.dossier)) throw new ErreurRequete(`The folder ${a.fiche.dossier} is gone. Put it back, then try again.`);
@@ -385,7 +390,7 @@ export class Agents {
     // `attend` ne se pose qu'a la fin d'un tour : lui aussi etait au repos.
     a.relire = reprise && (!!a.fiche.attend || !["travaille", "interrompu", "demarre"].includes(a.vie.etat));
     const consigne = this.regles?.consigne(a.fiche) ?? null;
-    const options = { ...a.taille, ...this.regles?.moyens(a.fiche), accepte: this.#accord(a) === a.ici ? a.ici : null };
+    const options = { ...a.taille, ...this.regles?.moyens(a.fiche), accepte: this.#accord(a) === a.ici ? a.ici : null, pleinEcran: this.#pleinEcran() };
     const h = this.#harnais(a);
     const t = reprise ? h.reprendre(pour, consigne, options) : h.lancer(pour, consigne, options);
     a.terminal = t;
@@ -398,7 +403,7 @@ export class Agents {
     let minuterie = null;
     const garder = () => {
       minuterie = null;
-      try { ecrireFichier(l.journalTerminal, t.tampon().slice(-JOURNAL_TERMINAL_MAX)); } catch (e) { this.noter(e.message); }
+      try { ecrireFichier(l.journalTerminal, t.page?.() ?? t.tampon().slice(-JOURNAL_TERMINAL_MAX)); } catch (e) { this.noter(e.message); }
     };
     t.surSortie((donnees) => {
       this.emettre("terminal.sortie", { nom: a.fiche.nom, donnees });
@@ -411,6 +416,9 @@ export class Agents {
       // Le dernier signal peut etre encore en chemin quand le programme a deja disparu.
       if (!a.demandee) await dors(300);
       if (a.terminal !== t || this.#gele) return;
+      // En sortant du plein ecran, le programme a tout efface : les fenetres attachees retrouvent sa derniere page.
+      const page = t.page?.();
+      if (page) this.emettre("terminal.sortie", { nom: a.fiche.nom, donnees: `\x1bc${page}` });
       a.programme = null;
       fs.rmSync(l.programme, { force: true });
       this.#constater(a, fin);
