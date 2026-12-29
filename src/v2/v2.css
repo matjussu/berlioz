@@ -591,3 +591,8 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-accueil .rk-note-case { margin-top: 2px; }
 .v2-accueil .rk-note-texte { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 
+/* 6. En sombre, les gestes prennent l'encre, comme en clair ; le commit reste orange. */
+.dark .v2-sismo .rk-sismo-axe::before, .dark .v2-sismo .rk-sismo-trait:not(.rk-sismo-trait--commit, .rk-sismo-trait--delegation) { background: var(--v7-encre); }
+.dark .v2-sismo .rk-sismo-onde i:not(:last-child) { background: var(--v7-encre); }
+.dark .v2-sismo .rk-sismo-trait--delegation { border-color: var(--v7-encre); }
+
