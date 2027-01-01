@@ -3,12 +3,15 @@
 import { useEffect, useRef } from "react";
 import { taille } from "./capot-lecture";
 import { court } from "./chemin";
+import { morceaux } from "./prose";
 import type { Fichier, ImageArtefact } from "./types";
 import { useLecture } from "./useLecture";
 import type { Service } from "./useService";
 
 /** Ce que `artefact.image` sait rendre ; le reste se lit en texte. */
 export const IMAGE = /\.(?:png|jpe?g|gif|webp)$/i;
+/** Ce qui s'écrit en phrases, et se lit dans la police de lecture. */
+const PROSE = /\.(?:md|txt)$/i;
 
 export function Lecture({ chemin, service, onFermer }: { chemin: string; service: Service; onFermer: () => void }) {
   const { valeur: f, erreur } = useLecture<Fichier | ImageArtefact>(service, IMAGE.test(chemin) ? "artefact.image" : "fichier.lire", JSON.stringify({ chemin }));
@@ -41,7 +44,7 @@ export function Lecture({ chemin, service, onFermer }: { chemin: string; service
             <img src={`data:${f.type};base64,${f.base64}`} alt={f.nom} />
           </div>
         ) : (
-          <pre tabIndex={0}>{f?.texte}</pre>
+          <pre tabIndex={0}>{f && (PROSE.test(chemin) ? morceaux(f.texte).map((m, i) => (m.fixe ? <code key={i}>{m.texte}</code> : m.texte)) : <code>{f.texte}</code>)}</pre>
         )}
         {f && "tronque" in f && f.tronque && <p className="v2-lecture-fin">This file is too long. Only its beginning is shown.</p>}
       </div>

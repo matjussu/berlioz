@@ -23,7 +23,7 @@ export const etats = [
   { nom: "liste", variantes: [SOMBRE, PETIT], ancre, voir: '[data-projet="shop"]', montre: "Un projet par ligne : son dossier, ses missions ouvertes, sa dernière activité.", vrai: "Un clic sur « Projects »." },
   { nom: "liste-vide", cas: "neuf", ancre, voir: ".v2-vide", montre: "Aucun projet : une phrase dit quoi faire.", vrai: "Berlioz vient d'être installé." },
   { nom: "liste-longue", ancre, depart: () => ({ projets: (l, g) => [...l, ...Array.from({ length: 12 }, (_, i) => ({ ...l[1], nom: `workshop-${i + 1}`, dossier: `/home/example/projects/workshop-${i + 1}`, derniere_activite: g.il_y_a(3000 + i * 4000) }))] }), voir: '[data-projet="workshop-3"]', montre: "Dix-sept projets : la page descend. Ni recherche, ni tri.", vrai: "Beaucoup de dossiers ajoutés." },
-  { nom: "liste-illisible", ancre, depart: () => ({ refus: { "projets.lister": "Berlioz isn't allowed to read this folder. Choose another one." } }), voir: '[role="alert"]', montre: "La liste n'a pas pu être lue : la raison, et rien d'autre.", vrai: "Le service refuse de la rendre." },
+  { nom: "liste-illisible", ancre, depart: () => ({ refus: { "projets.lister": "Berlioz isn't allowed to read this folder. Choose another one." } }), voir: '[role="alert"]', montre: "La liste n'a pas pu être lue : la raison, avec un signe d'alerte, et rien d'autre.", vrai: "Le service refuse de la rendre." },
   { nom: "liste-pas-relue", ancre, poser: ensuite(attendre('button[data-projet="shop"]'), nePlusRelire("projets.lister", "projets.change")), voir: "text=No longer updating", montre: "La liste était lue, sa relecture échoue : elle reste, et dit de quelle heure elle date.", vrai: "La même panne, écran déjà ouvert." },
 
   { famille: "Ajouter un projet" },

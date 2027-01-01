@@ -7,7 +7,7 @@ const FORME: Record<EtatAgent, { variante: string; puce: "plein" | "creux" | nul
   "t-attend": { variante: "rk-chip-etat--alerte", puce: "plein" },
   libre: { variante: "", puce: "creux" },
   eteint: { variante: "rk-chip-etat--dodo", puce: null },
-  interrompu: { variante: "rk-chip-etat--alerte", puce: null },
+  interrompu: { variante: "", puce: null },
 };
 
 export function PuceEtat({ agent, enCloture }: {

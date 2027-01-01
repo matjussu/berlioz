@@ -5,6 +5,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { surEchap, useRetour } from "./clavier";
 import { DELAI_LONG } from "./client";
+import { Icone } from "./Icone";
 import { jour } from "./projets-lecture";
 import type { Aujourdhui, SourceDuJour } from "./types";
 import { useLecture } from "./useLecture";
@@ -69,10 +70,11 @@ function Branchement({ nom, titre, etat, detail, t, service, relire, children }:
       (e: Error) => setRefus(e.message),
     );
   return (
-    <section aria-label={titre} data-branchement={nom} data-connecte={etat.connecte} onKeyDown={geste ? surEchap(() => setGeste(null)) : undefined} className="v2-branchement">
+    <section aria-label={titre} data-branchement={nom} data-connecte={etat.connecte} data-en-erreur={etat.connecte && etat.erreur ? "" : undefined} onKeyDown={geste ? surEchap(() => setGeste(null)) : undefined} className="v2-branchement">
       <div className="v2-branchement-tete">
+        <span className="v2-cadre-icone"><Icone nom={nom === "agenda" ? "agenda" : "mail"} taille={20} /></span>
         <h3>{titre}</h3>
-        <p>
+        <p className="v2-branchement-etat">
           {!etat.connecte ? "not connected" : ["connected", detail, etat.lu && `read at ${jour(etat.lu, t)}`].filter(Boolean).join(" · ")}
         </p>
         {etat.connecte && (

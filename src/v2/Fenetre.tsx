@@ -1,7 +1,6 @@
 // La fenêtre : la barre haute, la page, et les fiches ouvertes par-dessus, à droite.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { MarqueBerlioz } from "@/components/roster/MarqueBerlioz";
 import { dockVide, fermerFiche, lireDock, ouvrirFiche, serialiserDock, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
 import { Accueil } from "./Accueil";
 import { BasculeTheme } from "./BasculeTheme";
@@ -15,6 +14,7 @@ import type { Demande } from "./FicheAgent";
 import { Graphe } from "./Graphe";
 import type { Pos } from "./graphe-calcul";
 import { seTermine } from "./mission";
+import { NomBerlioz } from "./NomBerlioz";
 import { Planning } from "./Planning";
 import { Projets } from "./Projets";
 import { jour } from "./projets-lecture";
@@ -68,9 +68,9 @@ function JaugeQuota({ libelle, pct }: { libelle: string; pct: number | null }) {
 function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onPage: (p: Page) => void; allumes: number | null; quota: Quota | null; exemple: boolean }) {
   return (
     <header className="flex h-14 flex-none items-stretch overflow-hidden border-b border-rk-rule bg-rk-header">
-      {/* Un pixel en haut : sous le filet, la hauteur est impaire et la marque tomberait entre deux pixels. */}
+      {/* Un pixel en haut : sous le filet, la hauteur est impaire et le nom tomberait entre deux pixels. */}
       <div className="flex flex-none items-center border-r border-rk-line px-4 pt-px min-[1180px]:px-6">
-        <MarqueBerlioz logotype="auto" />
+        <NomBerlioz />
       </div>
       <nav className="flex flex-none items-stretch" aria-label="Main navigation">
         {PAGES.map((p) => (
