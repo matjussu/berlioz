@@ -3,8 +3,19 @@ import { randomUUID } from "node:crypto";
 import { ecrireJson, heure, lireJson } from "./fichiers.mjs";
 import { ErreurRequete, texte } from "./protocole.mjs";
 
-export function gestesNotes(lieux, emettre) {
-  const lire = () => lireJson(lieux.notes, []);
+export function gestesNotes(lieux, emettre, abimes) {
+  const lire = () => {
+    let notes;
+    try {
+      notes = lireJson(lieux.notes, []);
+      if (!Array.isArray(notes)) throw new Error("it isn't a list of notes");
+    } catch (e) {
+      abimes.signaler("notes", "notes", lieux.notes, e.message);
+      throw new ErreurRequete("Notes aren't available: their file is damaged.");
+    }
+    abimes.oublier(lieux.notes);
+    return notes;
+  };
   const garder = (notes) => {
     ecrireJson(lieux.notes, notes);
     emettre("notes.change", { notes });

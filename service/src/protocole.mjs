@@ -2,6 +2,11 @@
 
 export class ErreurRequete extends Error {}
 
+// La panne d'une source lue par Berlioz. `message` : ce qui s'est passe, en une phrase. `conseil` : quoi faire, dit
+// seulement la ou aucun bouton ne le fait. `detail` : pour le journal. `arret` : ne plus reessayer seul.
+export const panne = (message, { code = "autre", conseil = "", detail = "", arret = false } = {}) =>
+  Object.assign(new ErreurRequete(message), { panne: code, conseil, detail, arret });
+
 // Un message d'erreur est lu par l'utilisateur, en anglais : ce qui ne va pas, puis quoi faire. Une
 // demande mal formee ne vient pas de lui, mais d'une fenetre d'une autre version.
 export const PERDU = "Berlioz didn't understand this window. Reload it, then try again.";

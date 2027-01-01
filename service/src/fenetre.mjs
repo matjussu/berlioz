@@ -56,10 +56,11 @@ export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {}, fen
 
   wss.on("connection", (ws) => {
     const attaches = new Set();
+    // Ce qui a ete dit avant qu'elle s'ouvre, et qui vaut toujours. Lu avant de l'inscrire : elle ne l'a pas deux fois.
+    const dits = accueil();
     fenetres.set(ws, attaches);
     ws.on("close", () => fenetres.delete(ws));
-    // Ce qui a ete dit avant qu'elle s'ouvre, et qui vaut toujours.
-    for (const [event, params] of accueil()) ws.send(evenement(event, params));
+    for (const [event, params] of dits) ws.send(evenement(event, params));
     ws.on("error", () => ws.terminate());
     ws.on("message", (brut) => {
       let requete;

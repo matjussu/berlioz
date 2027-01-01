@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { Abimes } from "../src/abimes.mjs";
 import { BOUCLE, TEXTE_MAX, borner, refusCourrier, veilleurDeBoucles } from "../src/courrier.mjs";
 import { ecrireJson, lireJson } from "../src/fichiers.mjs";
 import { GABARIT, TITRES_COMPTE_RENDU, lireMission, rappelFiche, resteAFaire, titresManquants } from "../src/mission.mjs";
@@ -690,7 +691,7 @@ test("langages d'un depot, en parts d'octets", () => {
 test("agenda : la demande part a l'agent principal, avec les garde-fous d'un message de l'utilisateur", async () => {
   const m = monterRegles();
   const demander = (t, options) => m.regles.demanderEvenement(t, options);
-  await assert.rejects(demander("Dentiste"), /There is no main agent yet/);
+  await assert.rejects(demander("Dentiste"), /There is no main agent to ask/);
   const p = m.ouvrir({ type: "principal" });
   await assert.rejects(demander("  \n"), /Write the event first/);
   assert.deepEqual(await demander(" Dentiste jeudi à 9 h\n12 rue X "), { agent: "main-agent" });
@@ -698,11 +699,38 @@ test("agenda : la demande part a l'agent principal, avec les garde-fous d'un mes
   // Un brouillon ou une question dans sa saisie : rien n'est tape, et l'erreur le dit.
   m.h.libre = false;
   p.t.tape = "";
-  await assert.rejects(demander("Dentiste", { patience: 50 }), /There is a draft or a question in the terminal of main/);
+  await assert.rejects(demander("Dentiste", { patience: 50 }), /There is a draft or a question in the terminal of main\.$/);
   assert.equal(p.t.tape, "");
   m.h.libre = true;
   await m.agents.eteindre("main-agent");
-  await assert.rejects(demander("Dentiste"), /^Error: main is off\. Turn it on first\.$/);
+  await assert.rejects(demander("Dentiste"), /^Error: main is off\.$/);
+});
+
+test("fichier abime : la reparation est demandee au principal, pour un fichier signale seulement", async () => {
+  const m = monterRegles();
+  const abimes = new Abimes({ emettre: () => {}, noter: () => {} });
+  m.regles.abimes = abimes;
+  const [fiche, notes] = [m.l.agent("scout").fiche, m.l.notes];
+  const reparer = (f, options) => m.regles.demanderReparation(f, options);
+  abimes.signaler("agent", "scout", fiche, "x");
+  await assert.rejects(reparer(fiche), /^Error: There is no main agent to ask\.$/);
+  const p = m.ouvrir({ type: "principal" });
+  for (const f of [notes, "/etc/passwd", `${fiche} `, path.dirname(fiche)]) await assert.rejects(reparer(f), /isn't damaged/);
+  assert.ok(!p.t.tape, "rien n'est tape pour un fichier sain");
+  assert.deepEqual(await reparer(fiche), { agent: "main-agent" });
+  assert.ok(p.t.tape.includes(`${fiche}\n`) && /redémarrer Berlioz/.test(p.t.tape) && !p.t.tape.startsWith("[Berlioz]"), p.t.tape);
+  // Les notes sont relues a chaque demande : rien a redemarrer.
+  abimes.signaler("notes", "notes", notes, "x");
+  p.t.tape = "";
+  await reparer(notes);
+  assert.ok(p.t.tape.includes(notes) && !/redémarrer/.test(p.t.tape), p.t.tape);
+  m.h.libre = false;
+  p.t.tape = "";
+  await assert.rejects(reparer(fiche, { patience: 50 }), /There is a draft or a question in the terminal of main/);
+  assert.equal(p.t.tape, "");
+  m.h.libre = true;
+  await m.agents.eteindre("main-agent");
+  await assert.rejects(reparer(fiche), /^Error: main is off\.$/);
 });
 
 test("moyens : le principal lit les missions sans projet et le courrier, sans droit d'y ecrire", () => {

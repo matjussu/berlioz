@@ -58,10 +58,14 @@ function serveurImap() {
     flags: i < 7 ? ["\\Seen"] : [],
   }));
   const s = createRequire(import.meta.url)("hoodiecrow-imap")({ users: { [COMPTE]: { password: MOT_DE_PASSE } }, storage: { INBOX: { messages } } });
+  // Le serveur travaille sur sa copie des messages : c'est elle qu'il faut regarder.
+  const aLui = () => s.folderCache.INBOX.messages;
   s.recus = [];
+  s.changerMotDePasse = (p) => { s.users[COMPTE].password = p; };
+  s.marquerLu = () => { aLui().at(-1).flags.push("\\Seen"); };
   const chercher = s.getCommandHandler.bind(s);
   s.getCommandHandler = (c) => { s.recus.push(c.toUpperCase()); return chercher(c); };
-  s.lus = () => messages.filter((m) => m.flags.includes("\\Seen")).length;
+  s.lus = () => aLui().filter((m) => m.flags.includes("\\Seen")).length;
   return s;
 }
 
@@ -89,6 +93,7 @@ async function jouer() {
   const calendrier = http.createServer((q, r) => {
     if (q.url !== `/${JETON}/agenda.ics`) { r.writeHead(404).end(); return; }
     calendrier.lectures = (calendrier.lectures ?? 0) + 1;
+    if (calendrier.repond) { r.writeHead(calendrier.repond).end("<html>"); return; }
     r.writeHead(200, { "content-type": "text/calendar" }).end(ICS);
   });
   const boite = serveurImap();
@@ -140,6 +145,42 @@ async function jouer() {
   await attendre(() => f2.evenements.length >= 2, 3000);
   lu = await f2.demander("aujourdhui.lire");
   verifier(lu.agenda.evenements.length === 2 && lu.emails.derniers.length === 10 && !lu.agenda.erreur && !lu.emails.erreur, "agenda et emails de retour");
+
+  console.log("\n   Relire tout de suite, et les trois codes d'erreur");
+  const relire = (quoi) => f2.demander("aujourdhui.relire", { quoi });
+  const annonces = () => f2.evenements.filter((e) => e.event === "aujourdhui.change").length;
+  let n = annonces();
+  const avantAppuis = calendrier.lectures;
+  const appuis = await Promise.all([relire("agenda"), relire("agenda"), relire("agenda")]);
+  verifier(calendrier.lectures === avantAppuis + 1 && appuis.every((a) => a.evenements.length === 2 && a.erreur_code === null), "trois appuis à la fois : une seule lecture, trois réponses");
+  verifier(annonces() === n, "même contenu : rien d'annoncé");
+  boite.marquerLu();
+  const relue = await relire("emails");
+  verifier(relue.non_lus === 4 && await attendre(() => annonces() === n + 1, 3000), "contenu changé : rendu tout de suite et annoncé", `${relue.non_lus} non lus`);
+  verifier(boite.lus() === 8, "témoin : un message marqué lu se voit bien dans le compte du point 3");
+  for (const [repond, code] of [[503, "injoignable"], [404, "refuse"], [200, "autre"]]) {
+    calendrier.repond = repond;
+    const a = await relire("agenda");
+    verifier(a.erreur_code === code && a.evenements.length === 2, `agenda, réponse ${repond} : ${code}, ce qui était lu reste`, a.erreur);
+  }
+  calendrier.repond = null;
+  const gueri = await relire("agenda");
+  verifier(gueri.erreur === null && gueri.erreur_code === null, "l'agenda répond de nouveau : plus d'erreur");
+  await new Promise((ok) => boite.close(ok));
+  let e = await relire("emails");
+  verifier(e.erreur_code === "injoignable" && e.derniers.length === 10, "serveur de courrier arrêté : injoignable", e.erreur);
+  await new Promise((ok) => boite.listen(portImap, "127.0.0.1", ok));
+  e = await relire("emails");
+  verifier(e.erreur_code === null, "revenu : plus d'erreur");
+  boite.changerMotDePasse("un-autre");
+  e = await relire("emails");
+  verifier(e.erreur_code === "refuse", "mot de passe refusé", e.erreur);
+  const essais = boite.recus.length;
+  const encore = [await relire("emails"), await relire("emails")];
+  verifier(encore.every((x) => x.erreur_code === "refuse") && boite.recus.length === essais, "deux appuis de plus : l'erreur, sans rien présenter au serveur", `${boite.recus.length - essais} commande reçue de plus`);
+  n = boite.recus.length;
+  boite.changerMotDePasse(MOT_DE_PASSE);
+  verifier((await f2.demander("emails.connecter", connexion)).erreur_code === null && boite.recus.length > n, "rebranché : lu de nouveau");
 
   console.log("\n5. Aucun secret en clair");
   const temoin = path.join(DOSSIER, "temoin.txt");

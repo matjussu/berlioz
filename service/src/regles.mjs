@@ -294,9 +294,22 @@ export class Regles {
   async demanderEvenement(texte, options = {}) {
     const t = texte.trim();
     if (!t) throw new ErreurRequete("Write the event first, with its day and time.");
+    return this.#demanderAuPrincipal(`Ajoute cet événement à mon agenda, avec tes propres accès : ${t}`, options);
+  }
+
+  // Le bouton d'un fichier abime. Seulement un fichier signale : la fenetre ne choisit pas ce que l'agent va modifier.
+  async demanderReparation(fichier, options = {}) {
+    const abime = this.abimes?.lister().find((a) => a.fichier === fichier);
+    if (!abime) throw new ErreurRequete("This file isn't damaged any more.");
+    return this.#demanderAuPrincipal(`Berlioz n'arrive plus à lire un de ses fichiers : ${fichier}
+Répare-le : du JSON valide, de la même forme que les fichiers du même genre. Garde d'abord une copie de l'original à côté, sous le même nom suivi de « .copie ». N'invente rien : si une information est perdue, dis-le-moi. À la fin, dis-moi ce que tu as fait${abime.quoi === "notes" ? "" : ", et de redémarrer Berlioz pour qu'il relise le fichier"}.`, options);
+  }
+
+  async #demanderAuPrincipal(texte, options) {
     const p = this.principal();
-    if (!p) throw new ErreurRequete("There is no main agent yet. Create it first: it adds events to your calendar with its own access.");
-    await this.agents.ecrire(p.nom, `Ajoute cet événement à mon agenda, avec tes propres accès : ${t}`, { devant: true, ...options });
+    // Aussi quand c'est sa propre fiche qui est abimee.
+    if (!p) throw new ErreurRequete("There is no main agent to ask.");
+    await this.agents.ecrire(p.nom, texte, { devant: true, ...options });
     return { agent: p.nom };
   }
 
