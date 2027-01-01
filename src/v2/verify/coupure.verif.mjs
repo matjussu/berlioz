@@ -18,6 +18,12 @@ const repond = (suite) => fs.writeFileSync(faux, `#!/bin/sh\n${suite}\n`, { mode
 repond("exit 1");
 
 let service = null;
+// Réussi, raté ou interrompu : ni service ni dossier derrière soi.
+process.on("exit", () => {
+  service?.kill("SIGKILL");
+  fs.rmSync(racine, { recursive: true, force: true });
+});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(1));
 const demarrer = () =>
   new Promise((ok, non) => {
     service = spawn(process.execPath, [fileURLToPath(new URL("../../../service/bin/berlioz-service.mjs", import.meta.url))], {
@@ -102,6 +108,5 @@ try {
 } finally {
   await s.close();
   await arreter();
-  fs.rmSync(racine, { recursive: true, force: true });
 }
 done();
