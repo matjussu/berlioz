@@ -87,16 +87,14 @@ export function traduire(c) {
         return { signal: "message", auteur, debut: debut(texte) };
       }
       const champ = (nom) => new RegExp(`\\b${nom}="([^"]*)"`).exec(pair[1])?.[1] ?? null;
-      return {
-        signal: "message", auteur: champ("from-name") ?? champ("from") ?? "unknown", adresse: champ("from"),
-        debut: debut(texte.slice(pair[0].length).replace(/\s*<\/cross-session-message>\s*$/, "")),
-      };
+      const dit = texte.slice(pair[0].length).replace(/\s*<\/cross-session-message>\s*$/, "");
+      return { signal: "message", auteur: champ("from-name") ?? champ("from") ?? "unknown", adresse: champ("from"), debut: debut(dit), texte: dit };
     }
     case "PreToolUse":
       return {
         signal: "outil", outil: c.tool_name, ...sousAgent,
         sens: sensOutil(c.tool_name, c.tool_input, { sousAgent: !!c.agent_id }),
-        ...(c.tool_name === "SendMessage" ? { ...destinataire(c.tool_input?.to), debut: debut(c.tool_input?.message), appel: c.tool_use_id } : {}),
+        ...(c.tool_name === "SendMessage" ? { ...destinataire(c.tool_input?.to), debut: debut(c.tool_input?.message), texte: String(c.tool_input?.message ?? ""), appel: c.tool_use_id } : {}),
       };
     case "PostToolUse":
     case "PostToolUseFailure":
