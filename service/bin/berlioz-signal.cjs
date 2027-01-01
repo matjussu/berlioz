@@ -8,6 +8,7 @@ const net = require("node:net");
 
 const DELAI = 1000;
 const LONGUEUR = 4000;
+const MESSAGE = 20_000; // un message entre agents va entier au courrier, qui le borne lui-meme (TEXTE_MAX)
 const ligneEtat = process.argv[2] === "ligne-etat";
 const { BERLIOZ_PORTE, BERLIOZ_AGENT, BERLIOZ_LANCEMENT, BERLIOZ_ATTENTE, BERLIOZ_LIGNE_ETAT } = process.env;
 
@@ -30,18 +31,20 @@ function rendreLaMain() {
 function transmettre() {
   let charge;
   try {
-    // Un fichier entier ecrit par un outil n'a rien a faire dans un signal.
-    charge = JSON.parse(brut, (_, v) => (typeof v === "string" && v.length > LONGUEUR ? v.slice(0, LONGUEUR) : v));
+    charge = JSON.parse(brut);
   } catch {
     return;
   }
+  const message = charge?.tool_name === "SendMessage" ? charge.tool_input?.message
+    : /^\s*<cross-session-message\b/.test(charge?.prompt) ? charge.prompt : null;
   const enveloppe = JSON.stringify({
     agent: BERLIOZ_AGENT,
     lancement: BERLIOZ_LANCEMENT,
     heure: Date.now(),
     genre: ligneEtat ? "ligne-etat" : "signal",
     charge,
-  }) + "\n";
+    // Un fichier entier ecrit par un outil n'a rien a faire dans un signal.
+  }, (_, v) => (typeof v === "string" ? v.slice(0, v === message ? MESSAGE : LONGUEUR) : v)) + "\n";
 
   let reponse = "";
   let fini = false;

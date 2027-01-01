@@ -625,7 +625,7 @@ export class Agents {
     const vie = applique ? suivant(a.vie, s) : a.vie;
     const change = vie !== a.vie;
     if (DERIVES.includes(s.signal) && !change) return;
-    const { cle, appel, continue: _, ...contenu } = s;
+    const { cle, appel, continue: _, texte: entier, ...contenu } = s; // le texte entier d'un message ne va qu'au courrier
     this.#journal({ heure: heure(new Date(a.quand ?? Date.now())), agent: nom, ...contenu, ...(refus ? { refus: true } : {}), ...(a.retard ? { retard: true } : {}) });
     if (s.signal === "outil" && s.sens) this.#agir(a, { heure: heure(new Date(a.quand ?? Date.now())), sens: s.sens });
     if (!applique) return;

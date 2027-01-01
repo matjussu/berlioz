@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { BOUCLE, refusCourrier, veilleurDeBoucles } from "../src/courrier.mjs";
+import { BOUCLE, TEXTE_MAX, borner, refusCourrier, veilleurDeBoucles } from "../src/courrier.mjs";
 import { ecrireJson, lireJson } from "../src/fichiers.mjs";
 import { GABARIT, TITRES_COMPTE_RENDU, lireMission, rappelFiche, resteAFaire, titresManquants } from "../src/mission.mjs";
 import { Regles } from "../src/regles.mjs";
@@ -470,6 +470,53 @@ test("courrier : refus, registre, et l'utilisateur qui ecrit a un equipier", asy
   m.dire("message", { auteur: "utilisateur", debut: "Relis\naussi b" });
   await attendre(() => a.t.tape);
   assert.equal(a.t.tape, `[Berlioz] L'utilisateur a écrit à ${e.nom} : « Relis aussi b »`);
+});
+
+const LONG = `Voici la liste, dans l'ordre :\n\n- une première chose, ${"expliquée ".repeat(30)}\n- une deuxième\n\n\tPuis un dernier paragraphe.\n`;
+
+test("courrier : chaque message est garde en entier, et seulement au courrier", async () => {
+  const m = monterRegles();
+  const a = m.ouvrir({ type: "travail" });
+  const e = m.ouvrir({ type: "equipier", parent: a.nom, role: "relire" });
+  // De la charge du harnais au registre, avec sa vraie traduction.
+  const charge = (message, to, tool_use_id) => traduire({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_use_id, tool_input: { to, message } });
+  const envoyer = (message, to, remis) => {
+    const { signal, ...s } = charge(message, to, "t");
+    if (!a.dire(signal, s)) a.dire("outil-fini", { outil: "SendMessage", appel: "t", remis });
+    return m.regles.courrier.lister().at(-1);
+  };
+  const debut = LONG.slice(0, 200).replace(/\s+/g, " ").trim();
+  for (const [to, remis, etat] of [[e.nom, true, [false, true]], [e.nom, false, [false, false]], ["Autre session", false, [true, false]]]) {
+    const l = envoyer(LONG, to, remis);
+    assert.deepEqual([l.texte, l.debut, "coupe" in l, [l.refuse, l.remis]], [LONG, debut, false, etat], `${to}, ${remis}`);
+  }
+  // Une session hors de Berlioz.
+  const { signal, ...recu } = traduire({ hook_event_name: "UserPromptSubmit", prompt: `<cross-session-message from="uds:/x.sock" from-name="ailleurs">\n${LONG}</cross-session-message>` });
+  a.dire(signal, { ...recu, externe: true });
+  assert.deepEqual([m.regles.courrier.lister().at(-1).de, m.regles.courrier.lister().at(-1).texte], ["ailleurs", LONG.trim()]);
+  // Berlioz lui-meme.
+  await m.regles.prevenir(a.nom, `[Berlioz] ${LONG}`);
+  assert.equal(m.regles.courrier.lister().at(-1).texte, LONG);
+  const pousses = m.evenements.filter(([ev]) => ev === "courrier.nouveau").map(([, p]) => p.ligne);
+  assert.deepEqual(pousses, m.regles.courrier.lister());
+  assert.equal(pousses.length, 5);
+  const journal = fs.readdirSync(m.l.signaux).map((f) => fs.readFileSync(path.join(m.l.signaux, f), "utf8")).join("");
+  assert.match(journal, /Voici la liste/);
+  assert.doesNotMatch(journal, /dernier paragraphe|"texte"/);
+});
+
+test("courrier : un message s'arrete a la borne et le dit ; une ligne d'avant ce champ reste lisible", () => {
+  assert.deepEqual(borner("x".repeat(TEXTE_MAX)), { texte: "x".repeat(TEXTE_MAX) });
+  assert.deepEqual(borner("x".repeat(TEXTE_MAX + 1)), { texte: "x".repeat(TEXTE_MAX), coupe: true });
+  assert.deepEqual(borner(`${"x".repeat(TEXTE_MAX - 1)}\u{1F600}`), { texte: "x".repeat(TEXTE_MAX - 1), coupe: true });
+  const m = monterRegles();
+  const a = m.ouvrir({ type: "travail" });
+  const vieille = { heure: "2026-12-29T10:00:00+01:00", de: "autre", vers: a.nom, debut: "Bonjour", refuse: false, remis: true };
+  fs.writeFileSync(m.l.courrier, `${JSON.stringify(vieille)}\n`);
+  a.dire("outil", { outil: "SendMessage", vers: "Autre session", debut: "x", texte: "x".repeat(TEXTE_MAX + 1), appel: "t" });
+  const [avant, neuve] = m.regles.courrier.lister({ agent: a.nom });
+  assert.deepEqual(avant, vieille);
+  assert.deepEqual([neuve.texte.length, neuve.coupe], [TEXTE_MAX, true]);
 });
 
 test("saisie prise : Berlioz ne tape rien, renonce et alerte", async () => {

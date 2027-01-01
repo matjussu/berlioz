@@ -1,7 +1,7 @@
 // Les regles de Berlioz autour des agents : missions, controle de fin de tour, courrier, cloture.
 import fs from "node:fs";
 import path from "node:path";
-import { estPersistant, refusCourrier, registreCourrier, veilleurDeBoucles } from "./courrier.mjs";
+import { borner, estPersistant, refusCourrier, registreCourrier, veilleurDeBoucles } from "./courrier.mjs";
 import { estLa } from "./etats.mjs";
 import { ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import {
@@ -231,8 +231,8 @@ export class Regles {
     // l'adresse. La remplacer dans l'appel ne marche pas, le mode automatique refuse un appel modifie.
     if (!refus && s.reference) refus = `Règle Berlioz : plusieurs sessions s'appellent « ${vers.nom} ». L'agent de Berlioz est à cette adresse : renvoie-lui ton message avec to = "${s.adresse_vers}".`;
     if (this.sabotage.includes("courrier-ouvert")) refus = null;
-    if (refus) this.#inscrire(fiche.nom, s.vers, s.debut, { refuse: true, remis: false });
-    else this.#envois.set(s.appel, { de: fiche.nom, vers: s.vers, debut: s.debut, sous_agent: !!s.sous_agent });
+    if (refus) this.#inscrire(fiche.nom, s.vers, s.debut, { texte: s.texte, refuse: true, remis: false });
+    else this.#envois.set(s.appel, { de: fiche.nom, vers: s.vers, debut: s.debut, texte: s.texte, sous_agent: !!s.sous_agent });
     return refus;
   }
 
@@ -261,9 +261,9 @@ export class Regles {
   }
 
   #solder(appel, remis) {
-    const { de, vers, debut } = this.#envois.get(appel);
+    const { de, vers, debut, texte } = this.#envois.get(appel);
     this.#envois.delete(appel);
-    this.#inscrire(de, vers, debut, { remis });
+    this.#inscrire(de, vers, debut, { texte, remis });
   }
 
   // Apres qu'un signal a compte.
@@ -272,7 +272,7 @@ export class Regles {
     if (s.signal === "message") {
       const cloture = this.#clotures.get(fiche.nom);
       if (s.auteur === "berlioz" && cloture) cloture.vue = true;
-      if (s.externe) this.#inscrire(s.auteur, fiche.nom, s.debut);
+      if (s.externe) this.#inscrire(s.auteur, fiche.nom, s.debut, { texte: s.texte });
       if (s.auteur === "utilisateur") this.boucles.utilisateur(fiche.nom);
       if (s.auteur === "utilisateur" && fiche.type === "equipier") {
         this.prevenir(fiche.parent, `[Berlioz] L'utilisateur a écrit à ${fiche.nom} : « ${court(uneLigne(s.debut), 150)} »`);
@@ -446,8 +446,8 @@ export class Regles {
   // ---- les messages ----
 
   // `remis` : le message est arrive dans la boite du destinataire. Ne dit pas qu'il l'a lu.
-  #inscrire(de, vers, debut, { refuse = false, remis = true } = {}) {
-    const ligne = { heure: heure(), de, vers, debut: court(uneLigne(debut), 200), refuse, remis };
+  #inscrire(de, vers, debut, { texte = debut, refuse = false, remis = true } = {}) {
+    const ligne = { heure: heure(), de, vers, debut: court(uneLigne(debut), 200), ...borner(String(texte ?? "")), refuse, remis };
     this.courrier.inscrire(ligne);
     this.emettre("courrier.nouveau", { ligne });
     if (!remis || de === "berlioz") return;

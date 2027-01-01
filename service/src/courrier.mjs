@@ -20,6 +20,12 @@ export function refusCourrier(de, vers, { nomVers, persistants = [] } = {}) {
     : `Règle Berlioz : tu ne peux pas écrire à « ${nomVers} ». Destinataires permis : ${permis}. N'essaie pas un autre chemin ; si le message compte, dis-le dans ta réponse.`;
 }
 
+// Un message est garde en entier jusque-la. Mesure du 01/01/2027 sur 662 envois entre sessions : 161 depassent 200
+// caracteres, 14 en depassent 4 000, le plus long en compte 6 983.
+export const TEXTE_MAX = 16_000;
+// Jamais au milieu d'un caractere ecrit en deux morceaux, comme un emoji.
+export const borner = (t) => (t.length > TEXTE_MAX ? { texte: t.slice(0, TEXTE_MAX).replace(/[\uD800-\uDBFF]$/, ""), coupe: true } : { texte: t });
+
 export function registreCourrier(fichier) {
   return {
     inscrire(ligne) {

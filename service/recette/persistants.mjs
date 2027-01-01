@@ -83,6 +83,10 @@ await b.jouer(async () => {
     verifier(l?.remis, `${de} écrit à ${vers}`, JSON.stringify(l));
   };
   await envoyer(V, C);
+  await b.dire(f, V, `Envoie avec SendMessage à « ${C} » un seul message de quatre paragraphes séparés par une ligne vide, dont une liste à tirets de cinq lignes, sur ce que fait une veille. Dis-y « pour information, rien à répondre ». Puis arrête-toi.`, 60_000);
+  const entier = (await lignes(V, C)).at(-1);
+  const ditPar = fs.readFileSync(brut("veille"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).findLast((x) => x.hook_event_name === "PreToolUse").tool_input.message;
+  verifier(ditPar.length > 300 && ditPar.includes("\n") && entier?.texte === ditPar && !entier.coupe && entier.debut.length <= 200, "un long message est au courrier en entier, ses lignes gardées", `${entier?.texte?.length} caractères sur ${ditPar.length}, ${ditPar.split("\n").length} lignes`);
   await envoyer(V, T);
   await envoyer(T, C);
   await envoyer(C, PRINCIPAL);
