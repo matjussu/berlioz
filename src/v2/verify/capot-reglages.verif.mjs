@@ -28,11 +28,12 @@ try {
   check(/a Berlioz agent/.test(await texte.innerText()), "et s'ouvre");
   await page.getByRole("button", { name: /more, show all/ }).click();
   check((await page.getByRole("region", { name: "Skills" }).locator("li").count()) === 11, "les skills se montrent tous à la demande");
-  // Deux fiches ouvertes : elles cacheraient les réglages.
-  for (let n = 2; n; n--) await page.locator("[data-fermer]").click();
+  const ouvertes = () => page.locator("[data-fiche], [data-bande]").count();
+  const avantReglages = await ouvertes();
 
   await page.locator('[data-page="reglages"]').click();
   await page.locator("[data-lien]").first().waitFor();
+  check(avantReglages === 2 && (await ouvertes()) === 0, `aller aux réglages ferme les fiches ouvertes (${avantReglages})`);
   const avant = await liens();
   check((await page.locator('[data-champ="nom"]').count()) === 0, "le principal existe : son nom ne se change pas");
   await page.getByRole("button", { name: `Move down ${avant[0]}` }).click();
