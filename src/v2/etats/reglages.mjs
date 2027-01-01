@@ -77,6 +77,7 @@ export const etats = [
 
   { famille: "Quand le service ne répond plus" },
   { nom: "service-coupe", ancre, avant: service("absent"), poser: ensuite(attendre("[data-lien]"), jouer("couper")), voir: "[data-coupure]", montre: "Les réglages restent, en gris.", vrai: "Le service s'arrête." },
+  { nom: "avec-fiche", variantes: [PETIT], ancre: "accueil", poser: async (p) => { await p.locator('[data-agent="shop-5"] button').first().click(); await p.locator('[data-fiche="shop-5"] .xterm-rows').waitFor(); await p.locator('[data-page="reglages"]').click(); await p.locator('[data-surface="reglages"]').waitFor(); }, voir: '[data-fiche="shop-5"]', montre: "Une fiche restée ouverte passe par-dessus les réglages : leurs champs et une partie des onglets sont dessous, il faut la fermer.", vrai: "Aller aux réglages sans fermer la fiche." },
 ];
 
 export const manques = [

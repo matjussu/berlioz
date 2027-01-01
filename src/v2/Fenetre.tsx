@@ -1,4 +1,4 @@
-// La fenêtre : la barre haute, l'accueil, et les fiches ouvertes à droite.
+// La fenêtre : la barre haute, la page, et les fiches ouvertes par-dessus, à droite.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { MarqueBerlioz } from "@/components/roster/MarqueBerlioz";
@@ -7,10 +7,10 @@ import { Accueil } from "./Accueil";
 import { BasculeTheme } from "./BasculeTheme";
 import { estAllume, nomDe, phraseInterruption } from "./agents";
 import { nouvelles } from "./annonces";
-import { focusPerdu } from "./clavier";
+import { focusPerdu, passerLeCache } from "./clavier";
 import type { Prise } from "./client";
 import { connexionDeLaPage, type Motif } from "./connexion";
-import { Dock } from "./Dock";
+import { Dock, places } from "./Dock";
 import type { Demande } from "./FicheAgent";
 import { Graphe } from "./Graphe";
 import type { Pos } from "./graphe-calcul";
@@ -309,7 +309,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   const creerPrincipal = (a: Neuf) => creer(service.creerPrincipal(a));
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
+    <div onKeyDown={passerLeCache} className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
       <BarreHaute page={page} onPage={(p) => allerA(p)} allumes={agents && agents.filter(estAllume).length} quota={quota} exemple={!!prise} />
       <Annonces agents={agents} coupee={!!agents && !!coupure} harnais={service.harnaisRefuse} abimes={service.abimes} />
       {agents && coupure && (
@@ -367,6 +367,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
           {page === "planning" ? (
             <Planning
               agents={agents}
+              lue={dock.lue}
               missions={service.missions}
               onOuvrir={ouvrirLaFiche}
               onMission={(nom) => ouvrirSur(nom, { nom, onglet: "mission" })}
@@ -375,6 +376,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
             <Graphe
               agents={agents}
               lue={dock.lue}
+              cache={(dispo) => places(dock.ouverts.length, largeur, dispo).total}
               passages={service.passages}
               echanges={service.echanges}
               posees={service.posees}
@@ -397,6 +399,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
             <Reglages onglet={detail} onOnglet={(o) => allerA("reglages", o)} service={service} reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} onCreerPrincipal={creerPrincipal} />
           ) : <Accueil
             service={service}
+            lue={dock.lue}
             agents={agents}
             notes={service.notes}
             reglages={service.reglages}

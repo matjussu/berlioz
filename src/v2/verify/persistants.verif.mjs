@@ -53,6 +53,8 @@ try {
   await page.locator('[data-action="lancer-mission"]').click();
   await page.locator('[data-fiche^="work-"]').waitFor();
   check((await page.locator("[data-agent]").count()) === avant + 1 && (await page.locator("[data-lancer]").count()) === 0, "le premier ouvre un agent tout de suite");
+  // Sa fiche passe par-dessus « Launch an agent ».
+  await page.locator("[data-fermer]").click();
 
   // Un dossier existant : on regarde, et une session trouvée arrête tout.
   await lancer.click();

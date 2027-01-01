@@ -29,7 +29,9 @@ try {
   await onglet("Mission").click();
   const taches = await page.locator("[data-tache]").evaluateAll((l) => l.map((e) => e.dataset.tache));
   check(taches.join() === "fait,fait,en-cours,a-faire,a-faire,a-faire", `tâches : ${taches.join(", ")}`);
-  check((await page.locator(".v2-bloc").count()) === 7, "les sept blocs de la planche, et rien sur des coupures quand il n'y en a pas");
+  check((await page.locator(".v2-bloc").count()) === 6, "les six blocs, et rien sur des coupures quand il n'y en a pas");
+
+  check(/^Opened .*, by you\n?.*shop/.test(await lu(".v2-faits")), `l'heure d'ouverture et le dossier, sur une ligne : ${await lu(".v2-faits")}`);
 
   const equipiers = page.getByRole("button", { name: /^Teammates ·/ });
   await equipiers.click();
@@ -39,6 +41,12 @@ try {
   await page.locator('[data-agent="shop-5.tester-1"][data-sous]').waitFor();
   check(/· 3/.test(await equipiers.innerText()), "l'équipier allumé apparaît sous son agent et dans le compte");
   await equipiers.click();
+
+  await ouvrir("website-2");
+  await onglet("Mission").click();
+  await page.locator('[data-tache="t-attend"]').waitFor();
+  const redite = await page.locator(".v2-panneau").evaluate((e) => ({ fonds: [...e.querySelectorAll("p, li")].filter((x) => getComputedStyle(x).backgroundColor === getComputedStyle(document.querySelector('.rk-fiche-tete [data-etat="t-attend"]')).backgroundColor).length, mot: e.querySelector('[data-tache="t-attend"] .v2-tache-etat').getBoundingClientRect().width }));
+  check(redite.fonds === 0 && redite.mot <= 1, "la question n'est pas redite dans l'onglet Mission ; la tâche garde sa marque seule");
 
   await ouvrir("shop-5.designer-1");
   check(/cart mockup/.test(await lu(".v2-bande")), "la fiche d'un équipier dit son rôle");
@@ -56,6 +64,9 @@ try {
   await page.locator('[data-action="terminer"]').click();
   await page.locator('[data-action="confirmer-fin"]').click();
   await page.getByText("is writing its report").waitFor();
+  const puces = await page.locator('[data-fiche="shop-5"] .rk-fiche-tete .v2-puce, [data-agent="shop-5"] .v2-puce').evaluateAll((l) => l.map((e) => [e.innerText.trim().toLowerCase(), e.className.includes("alerte")].join()));
+  check(puces.join(" ") === "finishing,false finishing,false", `en clôture, la ligne et l'en-tête le disent, sans orange : ${puces.join(" ")}`);
+  check(await page.locator('[data-fiche="shop-5"] [data-action="basculer"]').isEnabled(), "« Turn off » reste disponible");
   await page.locator('[data-agent="shop-5"]').waitFor({ state: "detached" });
   check((await page.locator('[data-agent^="shop-5"]').count()) === 0, "terminée : l'agent et ses équipiers quittent l'accueil");
   check(/What is left[\s\S]*Payment/.test(await lu(".v2-rendu")), "le compte rendu reste lisible dans la fiche");

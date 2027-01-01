@@ -6,7 +6,8 @@ import { BASE, launchPage, makeCheck } from "./kit.mjs";
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
 const { page } = s;
-page.setDefaultTimeout(5000);
+// Une page entière se recharge à chaque étape : machine chargée, cinq secondes n'y suffisaient pas toujours.
+page.setDefaultTimeout(15000);
 await page.setViewportSize({ width: 1440, height: 900 });
 const appuyer = async (...l) => { for (const k of l) { await page.keyboard.press(k); await page.waitForTimeout(90); } };
 const focus = (sel) => page.locator(sel).first().focus();
@@ -75,6 +76,21 @@ try {
   await verifier(".v2-terminal", "et Échap");
   await appuyer("F6");
   await verifier('[role="tab"][aria-selected="true"]', "F6 en sort, sur l'onglet lu");
+  // Ce que la fiche cache ne prend pas le focus. Falsification : BERLIOZ_SABOTAGE=cache.
+  if (process.env.BERLIOZ_SABOTAGE === "cache") await page.evaluate(() => { Element.prototype.setAttribute = new Proxy(Element.prototype.setAttribute, { apply: (f, e, a) => a[0] !== "inert" && Reflect.apply(f, e, a) }); });
+  await focus('[data-page="reglages"]');
+  const inertes = () => page.locator("main [inert]").count();
+  const dAvance = await inertes();
+  const dessous = [];
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("Tab");
+    const r = await page.evaluate(() => { const e = document.activeElement; return { dans: !!e.closest("main"), fiche: !!e.closest(".v2-dock"), cache: !!e.closest("main") && e.getBoundingClientRect().left >= document.querySelector(".v2-dock").getBoundingClientRect().left }; });
+    if (r.fiche) break;
+    if (r.dans) dessous.push(r.cache);
+  }
+  await page.waitForTimeout(60);
+  check(dessous.length >= 8 && !dessous.includes(true) && (await inertes()) === dAvance, `fiche ouverte, Tab passe ce qu'elle cache (${dessous.length} arrêts, ${dessous.filter(Boolean).length} cachés)`);
+  await focus('[role="tab"][aria-selected="true"]');
   await appuyer("Tab");
   await verifier('[aria-label="context details"]', "Tab saute le terminal, vers le détail du contexte");
   await appuyer("Shift+Tab");

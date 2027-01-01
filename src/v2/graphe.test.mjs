@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CARTE, cadrer, liensDe, placer, tracer } from "./graphe-calcul.ts";
+import { CARTE, cadrer, glissement, liensDe, placer, tracer } from "./graphe-calcul.ts";
 
 const a = (nom, type = "travail", plus = {}) => ({ nom, type, etat: "libre", parent: null, ...plus });
 const eq = (nom, parent) => a(nom, "equipier", { parent });
@@ -86,9 +86,18 @@ test("la vue contient toutes les cartes, sans les grossir", () => {
   assert.equal(cadrer([{ x: 0, y: 0 }], 1000, 700).k, 1);
 });
 
-test("trop de cartes pour la place : on reste lisible, centré sur l'agent lu", () => {
+test("trop de cartes pour la place : on reste lisible, centré sur la première", () => {
   const l = [{ x: 0, y: 0 }, { x: 700, y: 196 }, { x: -700, y: 196 }];
-  const v = cadrer(l, 580, 800, l[1]);
-  assert.equal(v.x + 700 * v.k, 290);
-  assert.equal(v.y + 196 * v.k, 400);
+  const v = cadrer(l, 580, 800);
+  assert.equal(v.x, 290);
+  assert.equal(v.y, 400);
+});
+
+test("une carte sous la fiche glisse juste assez ; visible, elle ne bouge pas", () => {
+  const vue = { x: 0, y: 0, k: 1 };
+  const bord = (x, visibles) => x + CARTE.l / 2 - glissement(vue, { x, y: 0 }, visibles);
+  assert.equal(glissement(vue, { x: 300, y: 0 }, 580), 0);
+  assert.ok(bord(900, 580) < 580 && bord(900, 580) > 560);
+  // Plus large que la place : son début reste en vue.
+  assert.ok(900 - CARTE.l / 2 - glissement(vue, { x: 900, y: 0 }, 100) > 0);
 });

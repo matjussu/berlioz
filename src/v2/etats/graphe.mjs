@@ -38,7 +38,8 @@ export const etats = [
   { nom: "carte-deplacee", ancre, poser: async (p) => { const b = await p.locator(carte("work-3")).boundingBox(); await p.mouse.move(b.x + 100, b.y + 40); await p.mouse.down(); await p.mouse.move(b.x + 60, b.y + 260, { steps: 6 }); await p.mouse.up(); }, voir: '[data-action="recentrer"]', montre: "Une carte déplacée à la main garde sa place. « Show all » apparaît. Elle peut en recouvrir une autre, et son trait passe derrière les cartes.", vrai: "Glisser une carte." },
   { nom: "zoom-avant", ancre, poser: molette(-100, 6), voir: '[data-action="recentrer"]', montre: "La vue rapprochée.", vrai: "La molette vers le haut." },
   { nom: "zoom-arriere", ancre, poser: molette(100, 20), voir: '[data-action="recentrer"]', montre: "La vue au plus loin.", vrai: "La molette vers le bas." },
-  { nom: "avec-fiche", variantes: [PETIT], ancre, poser: async (p) => { await p.locator(carte("shop-5")).click(); await p.locator('[data-fiche="shop-5"] .xterm-rows').waitFor(); }, voir: '[data-fiche="shop-5"]', montre: "Une fiche ouverte à côté.", vrai: "Un clic sur une carte." },
+  { nom: "avec-fiche", variantes: [SOMBRE, PETIT], ancre, poser: async (p) => { await p.locator(carte("shop-5")).click(); await p.locator('[data-fiche="shop-5"] .xterm-rows').waitFor(); }, voir: '[data-fiche="shop-5"]', montre: "La fiche vient par-dessus le graphe, qui ne bouge pas : la carte ouverte, marquée, est déjà en vue.", vrai: "Un clic sur une carte." },
+  { nom: "avec-fiche-dessous", variantes: [PETIT], ancre, poser: async (p) => { await p.locator(carte("work-3")).click(); await p.locator('[data-fiche="work-3"] .xterm-rows').waitFor(); }, voir: `${carte("work-3")}[data-lue]`, montre: "La carte ouverte tombait sous la fiche : la vue a glissé, juste assez pour la montrer. Elle revient à la fermeture.", vrai: "Un clic sur une carte de droite." },
   { nom: "service-coupe", ancre, avant: service("absent"), poser: async (p) => { await p.locator(carte("shop-5")).waitFor(); await jouer("couper")(p); }, voir: "[data-coupure]", montre: "Le service ne répond plus : les cartes restent, en gris.", vrai: "Le service s'arrête." },
 ];
 export const manques = [
@@ -46,7 +47,7 @@ export const manques = [
   "Un agent qui en attend un autre : ni les cartes ni le trait ne le disent.",
   "Un message refusé par Berlioz ou resté en route : rien ne se voit, seul un message arrivé fait passer un carré.",
   "Remettre les cartes à leur place : « Show all » recadre, il ne range pas.",
-  "La carte de l'agent dont la fiche est ouverte : rien ne la marque.",
+  "Mission en clôture : la carte garde « Working ».",
   "Les places des cartes qui ne se lisent pas : elles reprennent leur place d'origine, sans un mot.",
   "Agent ouvert hors de Berlioz (`origine: externe`) : rien ne le prévoit.",
 ];

@@ -64,16 +64,16 @@ try {
   await page.locator("[data-lecture] pre").waitFor();
   check((await page.locator("[data-lecture]").getAttribute("data-lecture")).endsWith("shop-3/mission.md"), "une mission dont l'agent n'est plus là se lit dans sa fiche");
   await page.keyboard.press("Escape");
+  for (let n = await page.locator("[data-fiche], [data-bande]").count(); n; n--) await page.locator("[data-fermer]").click();
   await bloc("Key documents").getByRole("button", { name: "all 4" }).click();
   await page.locator('[data-document=".draft.md"]').click();
   await page.locator('[data-lecture] [role="alert"]').waitFor();
   check((await page.locator("[data-lecture] pre").count()) === 0, "un fichier refusé dit pourquoi, sans page vide");
   await page.keyboard.press("Escape");
-  check((await deborde()) === 0, "rien ne déborde à côté d'une fiche");
+  check((await deborde()) === 0, "rien ne déborde");
   await page.setViewportSize({ width: 1024, height: 720 });
   await page.waitForTimeout(500);
   check((await deborde()) === 0, "ni en 1024 de large");
-  await page.locator("[data-fermer]").click();
   await page.locator('[data-action="liste-projets"]').click();
   await page.locator('[data-action="ajouter-projet"]').click();
   await page.locator('[data-action="parcourir"]').click();

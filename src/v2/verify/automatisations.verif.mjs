@@ -83,14 +83,6 @@ try {
     check((await deborde()) === 0, `à ${largeur} px, rien ne déborde`);
   }
 
-  await page.locator('[data-page="accueil"]').click();
-  await page.locator('[data-agent="shop-5"] button').first().click();
-  await page.locator('[data-page="reglages"]').click();
-  await page.locator('[data-onglet="automatisations"]').click();
-  await une("morning-summary").locator('[data-action="modifier"]').click();
-  check((await deborde()) === 0, "à 1024 px avec une fiche ouverte, la correction tient aussi");
-  await page.locator("[data-fermer]").click();
-
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('[data-page="projets"]').click();
   await page.locator('[data-projet="app"]').click();

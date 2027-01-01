@@ -15,6 +15,17 @@ export function useRetour<T extends HTMLElement>(ouvert: boolean) {
   return ref;
 }
 
+/** Tab passe ce que la fiche ouverte cache : le focus y serait invisible. Le temps de ce Tab seulement. */
+export function passerLeCache(e: KeyboardEvent<HTMLElement>) {
+  const bord = e.key === "Tab" && e.currentTarget.querySelector(".v2-dock")?.getBoundingClientRect().left;
+  if (!bord) return;
+  // Tout, pas seulement les boutons : une liste qui défile prend aussi le focus.
+  const caches = [...e.currentTarget.querySelectorAll<HTMLElement | SVGElement>("main *")]
+    .filter((x) => x !== document.activeElement && !x.hasAttribute("inert") && x.getBoundingClientRect().left >= bord);
+  caches.forEach((x) => x.setAttribute("inert", ""));
+  window.setTimeout(() => caches.forEach((x) => x.removeAttribute("inert")));
+}
+
 /** Échap renonce à ce geste-ci, et à lui seul. */
 export const surEchap = (renoncer: () => void) => (e: KeyboardEvent) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;

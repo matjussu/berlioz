@@ -116,15 +116,35 @@ try {
     }
     check(vues === 72 && fautes.length === 0, `fiche ${ouverte ? "ouverte" : "fermée"}, de 1024 à 1400 px, aucune ligne ne déborde sur la suivante (${vues} lignes vues) ${fautes.join(" | ")}`);
   }
-  await page.locator('[data-agent="shop-5"] button').first().click();
-  await page.locator('[data-fiche="shop-5"]').waitFor();
+  // La fiche vient par-dessus : rien ne bouge dessous. Falsification : BERLIOZ_SABOTAGE=cote la remet à côté de la page.
+  if (process.env.BERLIOZ_SABOTAGE === "cote") await page.addStyleTag({ content: ".v2-dock { position: relative !important; flex: none; }" });
+  const dessous = () => page.evaluate(() => {
+    const boite = (e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map((n) => Math.round(n * 10) / 10).join(" "); };
+    return { page: boite(document.querySelector("main")), ciel: boite(document.querySelector(".rk-ciel")), sismos: [...document.querySelectorAll(".v2-sismo")].map(boite), lignes: [...document.querySelectorAll("[data-agent]")].map(boite) };
+  });
   for (const largeur of [1440, 1180, 1024]) {
     await page.setViewportSize({ width: largeur, height: 900 });
     await page.waitForTimeout(400);
-    const coupes = await page.locator(".v2-ligne .rk-flotte-nom").evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.innerText));
-    const droite = await page.locator("[data-fiche]").evaluate((e) => Math.round(e.getBoundingClientRect().right));
-    check(droite <= largeur, `à ${largeur} px, la fiche tient dans la fenêtre (bord droit ${droite})`);
-    check(coupes.length === 0, `à ${largeur} px, fiche ouverte, aucun nom coupé ${coupes.join(", ")}`);
+    const avant = await dessous();
+    await page.locator('[data-agent="shop-5"] button').first().click();
+    await page.locator('[data-fiche="shop-5"] .xterm-rows').waitFor();
+    await page.waitForTimeout(500);
+    const apres = await dessous();
+    check(avant.sismos.length === 6 && JSON.stringify(avant) === JSON.stringify(apres), `à ${largeur} px, la fiche ouverte ne déplace rien : page ${apres.page}, premier sismographe ${avant.sismos[0]} puis ${apres.sismos[0]}`);
+    const lu = await page.evaluate(() => {
+      const dock = document.querySelector(".v2-dock").getBoundingClientRect();
+      const droite = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect().right; };
+      const caches = (q, d) => [...document.querySelectorAll(q)].filter((e) => d(e) > dock.left).map((e) => e.textContent);
+      return { bord: dock.right, noms: caches(".v2-ligne .rk-flotte-nom", droite), etats: caches(".v2-ligne-etat .v2-puce", (e) => e.getBoundingClientRect().right), marques: [...document.querySelectorAll("[data-lue]")].map((e) => e.dataset.agent).join() };
+    });
+    check(lu.bord <= largeur && lu.noms.length === 0, `à ${largeur} px, la fiche tient dans la fenêtre et aucun nom ne passe dessous ${lu.noms.join(", ")}`);
+    if (largeur === 1440) check(lu.etats.length === 0, `à ${largeur} px, aucun état non plus ${lu.etats.join(", ")}`);
+    check(lu.marques === "shop-5", `l'agent dont la fiche est ouverte est marqué, et lui seul (${lu.marques})`);
+    await page.locator('[data-agent="app-1"] button').first().click({ position: { x: 60, y: 20 } });
+    await page.locator('[data-fiche="app-1"]').waitFor();
+    for (let n = 2; n; n--) await page.locator("[data-fermer]").click();
+    await page.locator(".v2-dock").waitFor({ state: "detached" });
+    check((await page.locator("[data-lue]").count()) === 0, "un clic à gauche ouvre l'autre fiche ; fermées, plus de marque");
   }
   check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
 } finally {

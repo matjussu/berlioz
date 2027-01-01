@@ -176,8 +176,8 @@ export const etats = [
   { nom: "injoignable-refuse", souris: EN_BAS, depart: () => ({ coupe: true }), avant: service("refuse"), voir: '[data-motif="refuse"]', montre: "Le service répond, mais refuse le jeton.", vrai: "Une vieille adresse gardée en favori." },
   { nom: "injoignable-sans-jeton", souris: EN_BAS, depart: () => ({ coupe: true }), avant: service("sans-jeton"), voir: '[data-motif="sans-jeton"]', montre: "L'adresse a été ouverte sans son jeton.", vrai: "On tape l'adresse à la main." },
 
-  { famille: "À côté d'une fiche ouverte" },
-  { nom: "fiche-ouverte", poser: (p) => ouvrir(p, "website-2"), voir: '[data-fiche="website-2"]', montre: "L'accueil réduit à gauche : les cartes du ciel disparaissent, la liste se resserre.", vrai: "Un clic sur un agent." },
+  { famille: "Sous une fiche ouverte" },
+  { nom: "fiche-ouverte", variantes: ["sombre", "1024x720"], poser: (p) => ouvrir(p, "website-2"), voir: '[data-fiche="website-2"]', montre: "La fiche vient par-dessus l'accueil, qui ne bouge pas. L'agent ouvert est marqué. « + Launch an agent », « Reply » et « Turn on » passent dessous ; en 1024, l'état aussi.", vrai: "Un clic sur un agent." },
 
   { famille: "Fenêtre très large" },
   { nom: "tres-large", variantes: ["sombre"], largeur: 1920, hauteur: 1080, voir: '[data-agent="website-2"]', montre: "1920 x 1080.", vrai: "Un grand écran." },
@@ -197,7 +197,6 @@ export const manques = [
   "Agent en train de s'éteindre : ni le contrat ni la fenêtre n'ont cet état. La ligne reste telle quelle, puis disparaît.",
   "Agent de travail éteint : il quitte l'accueil. Sa mission reste dans la page du projet.",
   "Attend un autre agent : le contrat donne son nom, la ligne ne le dit pas. Il se lit dans la fiche et dans le graphe.",
-  "Mission en clôture : le contrat a cet état, seul l'onglet Mission le montre.",
   "Agent ouvert hors de Berlioz (`origine: externe`) : le contrat le prévoit, rien ne le montre.",
   "Service revenu : aucun bandeau, seulement une annonce pour les lecteurs d'écran.",
 ];

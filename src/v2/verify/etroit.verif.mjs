@@ -1,4 +1,4 @@
-// Vérifie qu'aucun texte ne s'écrit à la verticale quand une fiche ouverte resserre une page, à
+// Vérifie qu'une fiche ouverte laisse à chaque page sa pleine largeur, sans texte écrit à la verticale, à
 // 1024 px, sur les données d'exemple. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/etroit.verif.mjs`.
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
@@ -42,10 +42,13 @@ try {
     await page.goto(`${BASE}/v2.html?exemple#accueil`);
     await page.locator('[data-agent="shop-5"] button').first().click();
     await page.locator('[data-fiche="shop-5"] .xterm-rows').waitFor();
-    for (const c of clics) await page.locator(c).first().click();
+    // Un clic du programme : la fiche peut couvrir ce bouton, et c'est la page qu'on regarde.
+    for (const c of clics) await page.locator(c).first().evaluate((e) => e.click());
     await page.locator(pret).first().waitFor();
     await page.waitForTimeout(400);
     const { lus, pris } = await page.evaluate(debout);
+    const large = await page.locator("main").evaluate((e) => e.getBoundingClientRect().width);
+    check(large === 1024, `${nom} : pleine largeur sous la fiche (${large} px)`);
     check((await page.locator("[data-fiche]").count()) === 1 && lus > 3 && pris.length === 0, `${nom} : ${lus} textes, ${pris.join(" ; ") || "aucun à la verticale"}`);
     await page.close();
   }
