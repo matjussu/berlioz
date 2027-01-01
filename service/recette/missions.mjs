@@ -185,11 +185,13 @@ async function secondeMission(f, B) {
   const vu = (de, vers) => f.evenements.some((e) => e.event === "courrier.nouveau" && e.params.ligne.de === de && e.params.ligne.vers === vers && e.params.ligne.remis);
   voir(await attendre(() => vu(B, relecteur?.nom), 45_000), "lui a écrit");
   voir(await attendre(() => vu(relecteur?.nom, B), 60_000), "a reçu sa réponse");
+  const reponse = f.fiches(B).length; // ensuite, il peut poser une vraie question a l'utilisateur
   await attendre(() => f.etats(B).at(-1) !== "travaille", 45_000);
   await dors(1000);
   await attendre(() => f.etats(B).at(-1) !== "travaille", 45_000);
   const pendant = f.fiches(B).slice(depart);
-  voir(pendant.length && !pendant.some((x) => x.etat === "t-attend"), "jamais « T'attend » pendant qu'il attendait son équipier", pendant.map((x) => x.etat).join(" "));
+  const avant = pendant.slice(0, reponse - depart);
+  voir(avant.length && !avant.some((x) => x.etat === "t-attend"), "jamais « T'attend » pendant qu'il attendait son équipier", avant.map((x) => x.etat).join(" "));
   voir(pendant.some((x) => x.attend === relecteur?.nom) && pendant.every((x) => !x.attend || (x.attend === relecteur?.nom && x.etat === "travaille")),
     "`attend` nomme son équipier, tour fini", pendant.map((x) => x.attend).join(" "));
   verifier((await f.demander("agents.lister")).find((x) => x.nom === B).attend === null, "`attend` vide une fois la réponse reçue");
