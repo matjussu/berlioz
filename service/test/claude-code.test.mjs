@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { lireJson } from "../src/fichiers.mjs";
-import { neuf } from "./faux.mjs";
+import { jetable, neuf } from "./faux.mjs";
 import { lireCharge } from "../src/harnais/conversation.mjs";
 import { sensOutil } from "../src/harnais/sens-outil.mjs";
 import { lireLimite, ClaudeCode, adresseDe, estInterruption, estSousAgent, lignesNeuves, lireJauge, programmeDe, questionConfiance, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
@@ -58,7 +57,7 @@ test("interruption : le message de l'utilisateur, pas le meme texte cite", () =>
 });
 
 test("lignes neuves : une ligne en cours d'ecriture attend sa fin", () => {
-  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-")), "c.jsonl");
+  const f = path.join(jetable(), "c.jsonl");
   assert.deepEqual(lignesNeuves(f, 0), [[], 0]);
   fs.writeFileSync(f, "un\ndé");
   assert.deepEqual(lignesNeuves(f, 0), [["un"], 3]);
@@ -80,7 +79,7 @@ test("adresse d'une session locale, fichiers tenus", () => {
   assert.equal(programmeDe("uds:/run/user/1000/cc-socks/320361.sock"), 320361);
   for (const a of ["essai", "", undefined, "bridge:session_1"]) assert.equal(programmeDe(a), null);
   // Le registre des sessions dit ou est la porte : /run/user/<n>/cc-socks sous Linux, /tmp/cc-socks sur un Mac.
-  const config = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-registre-"));
+  const config = jetable("berlioz-registre-");
   const porte = path.join(config, "42.sock");
   fs.mkdirSync(path.join(config, "sessions"));
   fs.writeFileSync(path.join(config, "sessions", "42.json"), JSON.stringify({ pid: 42, messagingSocketPath: porte }));
@@ -248,7 +247,7 @@ test("envoi : parti ou non, et sous-agent reconnu a sa trace dans la session", (
   const fini = (evenement, tool_response) => traduire({ hook_event_name: evenement, tool_name: "SendMessage", tool_use_id: "t1", tool_input: { to: "x" }, tool_response });
   assert.deepEqual([fini("PostToolUse", { success: true }), fini("PostToolUse", { success: false }), fini("PostToolUse", undefined), fini("PostToolUseFailure", { success: true })]
     .map((s) => [s.appel, s.remis]), [["t1", true], ["t1", false], ["t1", false], ["t1", false]]);
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-test-"));
+  const d = jetable("berlioz-test-");
   fs.mkdirSync(path.join(d, "s1", "subagents"), { recursive: true });
   fs.writeFileSync(path.join(d, "s1", "subagents", "agent-a170a39312687bd6e.jsonl"), "");
   assert.equal(estSousAgent(path.join(d, "s1.jsonl"), "a170a39312687bd6e"), true);

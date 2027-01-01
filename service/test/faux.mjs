@@ -6,8 +6,18 @@ import path from "node:path";
 import { Agents } from "../src/agents.mjs";
 import { lieux, preparerLieux } from "../src/fichiers.mjs";
 
+// Un dossier jetable, retire quand le fichier de tests se termine, reussi ou non : c'est le seul endroit des tests qui en cree.
 // Sur Mac, le dossier temporaire est derriere un lien (/var), que le service resout.
-export const neuf = () => { const l = lieux(fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "berlioz-"))); preparerLieux(l); return l; };
+const jetables = [];
+export const jetable = (prefixe = "berlioz-") => {
+  const d = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), prefixe));
+  jetables.push(d);
+  return d;
+};
+process.once("SIGTERM", () => process.exit(143)); // delai depasse : Node arrete le fichier par ce signal, sans passer par "exit"
+process.on("exit", () => { for (const d of jetables) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }); });
+
+export const neuf = () => { const l = lieux(jetable()); preparerLieux(l); return l; };
 
 // Un faux harnais : des terminaux qui ne font que retenir ce qu'on leur tape.
 function fauxHarnais() {
