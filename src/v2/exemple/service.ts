@@ -240,6 +240,7 @@ const AUJOURDHUI = (): Aujourdhui => ({
     connecte: true,
     lu: ilYA(4),
     erreur: null,
+    erreur_code: null,
     evenements: [
       { debut: dans(0, 0, 0), fin: dans(1, 0, 0), titre: "Sales week", lieu: null, journee: true },
       { debut: ilYA(110), fin: ilYA(50), titre: "Photo selection", lieu: "Studio", journee: false },
@@ -251,6 +252,7 @@ const AUJOURDHUI = (): Aujourdhui => ({
     connecte: true,
     lu: ilYA(2),
     erreur: null,
+    erreur_code: null,
     compte: "you@example.invalid",
     non_lus: 5,
     derniers: [["Carrier", "Twenty parcels picked up this morning"], ["Accounting", "Figures of the month, to review"], ["Printer", "The boxes are ready"], ["Web host", "Your December invoice is available in your account"]].map(([de, objet], i) => ({ de, objet, heure: ilYA(25 + i * 110), lu: i > 1 })),
@@ -361,6 +363,10 @@ type Depart = {
   reglages?: (r: Reglages) => Reglages;
   /** Les fichiers que le service dit abîmés. */
   abimes?: Abime[];
+  /** Ce que contient un fichier abîmé. */
+  abime?: string;
+  /** Faux : `aujourdhui.relire` échoue comme la lecture d'avant. */
+  relu?: boolean;
   cartes?: Record<string, { x: number; y: number }>;
   notes?: Note[] | ((l: Note[]) => Note[]);
   liens?: Lien[] | ((l: Lien[]) => Lien[]);
@@ -650,6 +656,20 @@ export function priseExemple(): Prise {
         poserAgent(chef.nom, { etat: "travaille" });
         return { agent: chef.nom };
       }
+      case "aujourdhui.relire": {
+        const quoi = p.quoi as "agenda" | "emails";
+        // `berliozDepart.relu = false` : la source ne se relit toujours pas.
+        if (depart.relu !== false) poserJour({ [quoi]: AUJOURDHUI()[quoi] });
+        return aujourdhui[quoi];
+      }
+      case "fichier.reparer": {
+        const chef = agents.find((a) => a.type === "principal");
+        if (!chef) return refuser("There is no main agent to ask.");
+        if (chef.etat === "eteint") return refuser(`${chef.nom_affiche} is off. Turn it on first.`);
+        if (chef.etat === "demarre") return refuser(`${chef.nom_affiche} isn't ready yet. Try again in a moment.`);
+        poserAgent(chef.nom, { etat: "travaille" });
+        return { agent: chef.nom };
+      }
       case "agenda.connecter":
         if (!/^https:/.test(String(p.adresse))) return refuser("The calendar address must start with https://, because whoever reads it can read your calendar.");
         return poserJour({ agenda: AUJOURDHUI().agenda });
@@ -670,6 +690,7 @@ export function priseExemple(): Prise {
       }
       case "fichier.lire":
         if (/\/\.[^/]+$/.test(String(p.chemin))) return refuser("Berlioz doesn't open this file: it may hold secrets, or sit outside the project. Open it in another program.");
+        if (String(p.chemin).endsWith(".json")) return { chemin: p.chemin, nom: String(p.chemin).split("/").pop(), taille: 61, tronque: false, texte: depart.abime ?? '{\n  "nom": "shop-6",\n  "type": "travail",\n  "dossier": "/home/exam' };
         return { chemin: p.chemin, nom: String(p.chemin).split("/").pop(), taille: 1240, tronque: false, texte: "# An example document\n\nBerlioz shows the text as it is, without changing anything.\n\n- A first line\n- A second one\n" };
       case "capot.lire":
         return depart.capot ? depart.capot(capot(String(p.agent))) : capot(String(p.agent));

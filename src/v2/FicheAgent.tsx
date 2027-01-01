@@ -313,6 +313,7 @@ export function FicheAgent({
   // Seul un agent de travail a une fiche de mission (contrat, section 3).
   const onglets = ONGLETS.filter((o) => o.id !== "mission" || agent.type === "travail");
   const pause = attendReprise(agent);
+  const arret = phraseInterruption(agent.interruption, Date.now());
   const enCloture = seTermine(agent.nom, service);
   const arrete = agent.etat === "eteint" || agent.etat === "interrompu";
 
@@ -459,13 +460,9 @@ export function FicheAgent({
           </div>
         )}
       </header>
-      {agent.etat === "interrompu" && (
+      {agent.etat === "interrompu" && (arret || agent.interruption?.detail) && (
         <div role="alert" className={pause ? "v2-avis v2-avis--calme" : "v2-avis"}>
-          <p>
-            {phraseInterruption(agent.interruption, Date.now())}{" "}
-            {!agent.interruption?.erreur && "Turn it on, and it picks up its conversation."}
-            {agent.interruption?.reprise_prevue && "If you don't want to wait, turn it on now."}
-          </p>
+          {arret && <p>{arret}</p>}
           {agent.interruption?.detail && <p data-detail="" title={agent.interruption.detail}>Claude Code says: {agent.interruption.detail}</p>}
         </div>
       )}

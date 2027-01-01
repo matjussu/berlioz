@@ -48,9 +48,9 @@ try {
   check(/^Asked main to add it\./.test(dit) && !/added/i.test(dit) && (await page.locator("[data-creneau]").count()) === 4, `« demandé », jamais « ajouté », et rien n'apparaît dans la liste : ${dit.split("\n")[0]}`);
   check(await plus.evaluate((e) => e === document.activeElement), "le focus revient au bouton");
   await bloc.getByRole("button", { name: "Close" }).click();
-  await poser({ agenda: { connecte: true, lu: new Date().toISOString(), erreur: "The calendar isn't answering right now (network). Try again in a few minutes.", evenements: [{ debut: new Date().toISOString(), fin: new Date().toISOString(), titre: "Kept", lieu: null, journee: false }] } });
+  await poser({ agenda: { connecte: true, lu: new Date().toISOString(), erreur: "The calendar isn't answering.", erreur_code: "injoignable", evenements: [{ debut: new Date().toISOString(), fin: new Date().toISOString(), titre: "Kept", lieu: null, journee: false }] } });
   await bloc.getByRole("alert").waitFor();
-  check(/Not updated since \d\d:\d\d\. The calendar/.test(await bloc.getByRole("alert").innerText()) && (await page.locator('[data-creneau="Kept"]').count()) === 1, "une erreur se lit, et la dernière lecture reste");
+  check(/^Not updated since \d\d:\d\d\./.test(await bloc.getByRole("alert").innerText()) && (await page.locator('[data-creneau="Kept"]').count()) === 1, "une erreur se lit, et la dernière lecture reste");
 
   await page.goto(`${BASE}/v2.html?exemple=sans-principal`);
   await bloc.getByText("Calendar not connected.").waitFor();

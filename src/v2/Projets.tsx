@@ -6,6 +6,8 @@ import { useHeureMinute } from "@/components/roster/Horloge";
 import { illustrationProjet } from "@/lib/agentAvatar";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { adresse } from "./adresse";
+import { pasRelu } from "./avis";
+import { Regler } from "./Bandeau";
 import { ChampDossier } from "./ChampDossier";
 import { court } from "./chemin";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
@@ -72,7 +74,7 @@ function Liste({ service, quitte, onProjet }: {
   onProjet: (nom: string) => void;
 }) {
   const { t } = useHeureMinute();
-  const { valeur: projets, avis } = useLecture<ResumeProjet[]>(service, "projets.lister", "{}", SUIVIS);
+  const { valeur: projets, erreur, lu, relire } = useLecture<ResumeProjet[]>(service, "projets.lister", "{}", SUIVIS);
   const [ajout, setAjout] = useState(false);
   const bouton = useRetour<HTMLButtonElement>(ajout);
   useEffect(() => {
@@ -91,7 +93,7 @@ function Liste({ service, quitte, onProjet }: {
         )}
       </header>
       {ajout && <Ajouter service={service} onAjoute={onProjet} onAnnuler={() => setAjout(false)} />}
-      {avis && <p role="alert" className="v2-vide">{avis}</p>}
+      {erreur && <Illisible phrase={projets ? pasRelu(jour(lu, t)) : "Your projects can't be read."} raison={erreur} service={service} onRelire={relire} />}
       {projets?.length === 0 && <p className="v2-vide">No projects. Add the folder of a project to start.</p>}
       <ul className="v2-projets">
         {projets?.map((p) => (
@@ -180,6 +182,16 @@ function Ouverte({ mission, agent, enCloture, onOuvrir }: { mission: MissionProj
   );
 }
 
+/** Une lecture ratée : ce qui s'est passé, et la relancer. Service coupé, le bandeau le dit déjà. */
+function Illisible({ phrase, raison, service, onRelire }: { phrase: string; raison: string; service: Service; onRelire: () => Promise<unknown> }) {
+  return (
+    <p role="alert" className="v2-vide v2-illisible">
+      <span title={raison}>{phrase}</span>
+      {service.liaison === "branche" && <Regler data-action="reessayer" enCours="Retrying…" onRegler={onRelire}>Try again</Regler>}
+    </p>
+  );
+}
+
 function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }: {
   nom: string;
   agents: FicheAgent[];
@@ -190,7 +202,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
   onNouveau: (projet: string) => Promise<unknown>;
 }) {
   const { t } = useHeureMinute();
-  const { valeur: projet, avis } = useLecture<Projet>(service, "projet.lire", JSON.stringify({ nom }), SUIVIS);
+  const { valeur: projet, erreur, lu: depuis, relire } = useLecture<Projet>(service, "projet.lire", JSON.stringify({ nom }), SUIVIS);
   const [ouverture, setOuverture] = useState(false);
   const [lu, setLu] = useState<string | null>(null);
   const { ouvertes, passees } = ranger(projet?.missions ?? []);
@@ -223,7 +235,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
           {ouverture ? "Launching…" : "+ Launch an agent"}
         </button>
       </header>
-      {avis && <p role="alert" className="v2-vide">{avis}</p>}
+      {erreur && <Illisible phrase={projet ? pasRelu(jour(depuis, t)) : erreur} raison={erreur} service={service} onRelire={relire} />}
       {projet && (
         <>
           {lu && <Lecture key={lu} chemin={lu} service={service} onFermer={() => setLu(null)} />}

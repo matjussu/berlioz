@@ -6,17 +6,17 @@ import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { etatCiel } from "@/lib/ciel.mjs";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { libelleFuseau, statutCreneau } from "@/lib/tableau-de-bord.mjs";
+import { direSource, pasRelu } from "./avis";
+import { Regler, RefusPrincipal, Reparer, useRefusPrincipal } from "./Bandeau";
 import { focusPerdu, useRetour } from "./clavier";
 import { jourNomme, plage } from "./dates";
 import { jour } from "./projets-lecture";
 import { styleCiel } from "./trame";
 import type { Agenda, Aujourdhui, Emails, Note, SourceDuJour } from "./types";
+import type { Service } from "./useService";
 
 const AGENDA = "https://calendar.google.com/calendar/u/0/r";
 const BOITE = "https://mail.google.com/mail/u/0/#inbox";
-
-/** Rend l'agent à qui la demande est partie, ou la raison d'un refus. */
-export type DemanderEvenement = (texte: string) => Promise<{ agent: string } | { refus: string }>;
 
 export type GestesNotes = {
   ajouter: (texte: string) => Promise<boolean>;
@@ -38,18 +38,72 @@ function Entete({ titre, lien, url, children }: { titre: ReactNode; lien?: strin
   );
 }
 
+/** La lecture de la journée par la fenêtre. `erreur` : pourquoi le service ne l'a pas rendue. */
+type Lecture = { erreur: string | null; lu: string; relire: () => Promise<unknown> };
+
+const Erreur = ({ phrase, raison, children }: { phrase: string; raison: string | null; children?: ReactNode }) => (
+  <p role="alert" className="rk-ciel-vide v2-jour-erreur">
+    <span title={raison ?? undefined}>{phrase}</span>
+    {children}
+  </p>
+);
+const Reessayer = ({ onRelire }: { onRelire: () => Promise<unknown> }) => (
+  <Regler data-action="reessayer" enCours="Retrying…" onRegler={onRelire}>Retry</Regler>
+);
+
+/** Trois lignes en attente, qu'un curseur lit une à une. */
+function EnLecture({ quoi }: { quoi: "agenda" | "emails" }) {
+  return (
+    <div role="status" aria-busy="true" data-en-lecture={quoi} className="v2-en-lecture">
+      <span className="sr-only">Reading</span>
+      {[0, 1, 2].map((i) => (
+        <span key={i} aria-hidden>
+          <i /><i />
+          <span><i /><i /></span>
+          <em />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Vrai un instant, quand le contenu arrive après une lecture qu'on a vue. */
+function useDevoile(enLecture: boolean): boolean {
+  const [avant, setAvant] = useState(enLecture);
+  const [devoile, setDevoile] = useState(false);
+  if (enLecture !== avant) {
+    setAvant(enLecture);
+    setDevoile(!enLecture);
+  }
+  useEffect(() => {
+    if (!devoile) return;
+    const id = window.setTimeout(() => setDevoile(false), 1000);
+    return () => window.clearTimeout(id);
+  }, [devoile]);
+  return devoile;
+}
+
 /** Ce qu'une source a rendu, ou pourquoi il n'y a rien. Une erreur s'ajoute à la dernière lecture. */
-function Source({ etat, absent, avis, t, onConnecter, children }: {
+function Source({ quoi, etat, absent, lecture, service, t, onConnecter, children }: {
+  quoi: "agenda" | "emails";
   /** undefined : pas encore de réponse du service. */
   etat: SourceDuJour | undefined;
   absent: string;
-  /** Pourquoi le service n'a pas répondu, ou null. */
-  avis: string | null;
+  lecture: Lecture;
+  service: Service;
   t: number;
   onConnecter: () => void;
-  children: ReactNode;
+  /** `devoile` : ses lignes se découvrent l'une après l'autre. */
+  children: (devoile: boolean) => ReactNode;
 }) {
-  if (!etat) return avis ? <p role="alert" className="rk-ciel-vide v2-jour-erreur">{avis}</p> : <p className="rk-ciel-vide v2-jour-vide" />;
+  const [relecture, setRelecture] = useState(false);
+  const enLecture = !!etat?.connecte && !etat.lu && (!etat.erreur || relecture);
+  const devoile = useDevoile(enLecture);
+  if (!etat)
+    return lecture.erreur ? (
+      // Service coupé : le bandeau le dit, et rien ne se relit avant son retour.
+      <Erreur phrase={pasRelu(null)} raison={lecture.erreur}>{service.liaison === "branche" && <Reessayer onRelire={lecture.relire} />}</Erreur>
+    ) : <p className="rk-ciel-vide v2-jour-vide" />;
   if (!etat.connecte)
     return (
       <p className="rk-ciel-vide v2-jour-vide">
@@ -59,19 +113,27 @@ function Source({ etat, absent, avis, t, onConnecter, children }: {
         </button>
       </p>
     );
+  const relire = async () => {
+    setRelecture(true);
+    await service.relireJour(quoi);
+    await lecture.relire();
+    setRelecture(false);
+  };
+  if (enLecture) return <EnLecture quoi={quoi} />;
+  const dit = direSource(etat, etat.lu && jour(etat.lu, t));
   return (
     <>
-      {etat.erreur && (
-        <p role="alert" className="rk-ciel-vide v2-jour-erreur">
-          {etat.lu ? `Not updated since ${jour(etat.lu, t)}.` : "Not read yet."} {etat.erreur}
-        </p>
+      {dit && (
+        <Erreur phrase={dit.phrase} raison={etat.erreur}>
+          {dit.geste === "reconnecter" ? <Regler data-action="reconnecter" onRegler={onConnecter}>Reconnect</Regler> : <Reessayer onRelire={relire} />}
+        </Erreur>
       )}
-      {etat.lu ? children : !etat.erreur && <p className="rk-ciel-vide v2-jour-vide">Reading…</p>}
+      {etat.lu && children(devoile)}
     </>
   );
 }
 
-function Creneaux({ agenda, t }: { agenda: Agenda; t: number }) {
+function Creneaux({ agenda, t, devoile }: { agenda: Agenda; t: number; devoile: boolean }) {
   const liste = useRef<HTMLUListElement>(null);
   const evenements = agenda.connecte ? agenda.evenements : [];
   // Trois lignes visibles : la liste s'ouvre sur ce qui est en cours ou vient, pas sur le matin déjà passé.
@@ -83,7 +145,7 @@ function Creneaux({ agenda, t }: { agenda: Agenda; t: number }) {
   if (!agenda.connecte) return null;
   if (evenements.length === 0) return <p className="rk-ciel-vide v2-jour-vide">Nothing today.</p>;
   return (
-    <ul ref={liste} className="rk-ciel-creneaux">
+    <ul ref={liste} data-devoile={devoile ? "" : undefined} className="rk-ciel-creneaux">
       {evenements.map((e) => {
         const creneau = { debut: e.debut, fin: e.fin, tout_le_jour: e.journee };
         const statut = statutCreneau(creneau, t);
@@ -102,11 +164,11 @@ function Creneaux({ agenda, t }: { agenda: Agenda; t: number }) {
   );
 }
 
-function Boite({ emails, t }: { emails: Emails; t: number }) {
+function Boite({ emails, t, devoile }: { emails: Emails; t: number; devoile: boolean }) {
   if (!emails.connecte) return null;
   if (emails.derniers.length === 0) return <p className="rk-ciel-vide v2-jour-vide">No emails.</p>;
   return (
-    <ul className="rk-ciel-mails">
+    <ul data-devoile={devoile ? "" : undefined} className="rk-ciel-mails">
       {emails.derniers.map((m, i) => (
         <li key={`${i} ${m.heure} ${m.objet}`} data-email={m.objet} data-lu={m.lu ? "" : undefined} className="rk-mail">
           <span role="img" aria-label={m.lu ? "read" : "unread"} className={`rk-mail-point${m.lu ? " rk-mail-point--lu" : ""}`} />
@@ -156,27 +218,28 @@ function Composeur({ texte, onTexte, exemple, libelle, geste, enCours, onEnvoyer
 
 /** Le « + » d'Aujourd'hui. Berlioz ne sait pas écrire dans l'agenda : la demande part à l'agent
  *  principal. On dit qu'elle est partie, jamais que l'événement existe. */
-function useDemande({ onDemander, nomme, onOuvrir }: { onDemander: DemanderEvenement; nomme: (nom: string) => string; onOuvrir: (nom: string) => void }) {
+function useDemande({ service, nomme, onOuvrir }: { service: Service; nomme: (nom: string) => string; onOuvrir: (nom: string) => void }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
   const [enCours, setEnCours] = useState(false);
-  const [rendu, setRendu] = useState<Awaited<ReturnType<DemanderEvenement>> | null>(null);
+  const [parti, setParti] = useState<string | null>(null);
+  const [refus, setRefus] = useRefusPrincipal(service);
   const plus = useRetour<HTMLButtonElement>(ouvert);
   const envoyer = async () => {
     if (enCours || !texte.trim()) return;
     setEnCours(true);
-    setRendu(null);
-    const r = await onDemander(texte.trim());
+    setRefus(null);
+    const r = await service.demanderEvenement(texte.trim());
     setEnCours(false);
-    setRendu(r);
-    if ("refus" in r) return;
+    if ("refus" in r) return setRefus(r.refus);
+    setParti(r.agent);
     setTexte("");
     setOuvert(false);
   };
   const fermer = () => {
     setOuvert(false);
     setTexte("");
-    setRendu(null);
+    setRefus(null);
   };
   return {
     bouton: (
@@ -188,7 +251,7 @@ function useDemande({ onDemander, nomme, onOuvrir }: { onDemander: DemanderEvene
         title="Ask the main agent for a new event"
         disabled={ouvert}
         onClick={() => {
-          setRendu(null);
+          setParti(null);
           setOuvert(true);
         }}
         className="v2-plus"
@@ -199,17 +262,17 @@ function useDemande({ onDemander, nomme, onOuvrir }: { onDemander: DemanderEvene
     ligne: (
       <>
         {ouvert && <Composeur texte={texte} onTexte={setTexte} exemple="Dentist, Friday at 15:00" libelle="The event, with its day and time" geste={enCours ? "Asking…" : "Ask"} enCours={enCours} onEnvoyer={envoyer} onFermer={fermer} />}
-        {rendu && "refus" in rendu && <p role="alert" className="rk-ciel-vide v2-jour-erreur">{rendu.refus}</p>}
-        {rendu && "agent" in rendu && (
+        {ouvert && refus && <p className="rk-ciel-vide v2-jour-erreur"><RefusPrincipal refus={refus} service={service} /></p>}
+        {parti && (
           <p role="status" data-demande="" className="v2-composeur v2-demandee">
             <span>
               Asked{" "}
-              <button type="button" onClick={() => onOuvrir(rendu.agent)} className="v2-lien">
-                {nomme(rendu.agent)}
+              <button type="button" onClick={() => onOuvrir(parti)} className="v2-lien">
+                {nomme(parti)}
               </button>{" "}
               to add it.
             </span>
-            <button type="button" onClick={() => setRendu(null)} aria-label="Close" className="rk-note-suppr">
+            <button type="button" onClick={() => setParti(null)} aria-label="Close" className="rk-note-suppr">
               ×
             </button>
           </p>
@@ -219,7 +282,7 @@ function useDemande({ onDemander, nomme, onOuvrir }: { onDemander: DemanderEvene
   };
 }
 
-function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes }) {
+function Notes({ notes, gestes, service }: { notes: Note[] | null; gestes: GestesNotes; service: Service }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
   const nouvelle = useRetour<HTMLButtonElement>(ouvert);
@@ -230,6 +293,7 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
     if (n < avant.current && focusPerdu()) nouvelle.current?.focus();
     avant.current = n;
   }, [n, nouvelle]);
+  const abime = service.abimes.find((a) => a.quoi === "notes");
   const fermer = () => {
     setOuvert(false);
     setTexte("");
@@ -248,8 +312,13 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
         )}
       </Entete>
       {ouvert && <Composeur texte={texte} onTexte={setTexte} exemple="Your note…" libelle="Text of the note" geste="Add" onEnvoyer={ajouter} onFermer={fermer} />}
-      {!notes?.length ? (
-        <p className="rk-ciel-vide">{notes ? "No notes" : "Notes aren't available."}</p>
+      {!notes ? (
+        <div className="rk-ciel-vide v2-notes-absentes">
+          <p>Notes aren't available.</p>
+          {abime && <Reparer fichier={abime.fichier} service={service} />}
+        </div>
+      ) : !notes.length ? (
+        <p className="rk-ciel-vide">No notes</p>
       ) : (
         <ul className="rk-ciel-notes">
           {notes.map((n) => (
@@ -276,7 +345,8 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
   );
 }
 
-export function Ciel({ grand, hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter, ...pourDemander }: {
+export function Ciel({ service, grand, hh, mm, t, aujourdhui, lecture, notes, gestes, onConnecter, nomme, onOuvrir }: {
+  service: Service;
   /** Le grand ciel, ou le bandeau quand la liste des agents a besoin de la place. */
   grand: boolean;
   hh: string;
@@ -284,18 +354,17 @@ export function Ciel({ grand, hh, mm, t, aujourdhui, avis, notes, gestes, onConn
   t: number;
   /** undefined : pas encore de réponse du service. */
   aujourdhui: Aujourdhui | undefined;
-  /** Pourquoi il n'a pas répondu, ou depuis quand il ne répond plus. */
-  avis: string | null;
+  lecture: Lecture;
   notes: Note[] | null;
   gestes: GestesNotes;
   onConnecter: () => void;
-  onDemander: DemanderEvenement;
   /** Le nom à montrer pour un identifiant d'agent. */
   nomme: (nom: string) => string;
   onOuvrir: (nom: string) => void;
 }) {
-  const demande = useDemande(pourDemander);
+  const demande = useDemande({ service, nomme, onOuvrir });
   const { agenda, emails } = aujourdhui ?? {};
+  const source = { lecture, service, t, onConnecter };
   const visible = useFenetreVisible();
   const etat = etatCiel(new Date(t).getHours());
   return (
@@ -326,9 +395,9 @@ export function Ciel({ grand, hh, mm, t, aujourdhui, avis, notes, gestes, onConn
               {demande.bouton}
             </Entete>
             {demande.ligne}
-            {aujourdhui && avis && <p role="alert" className="rk-ciel-vide v2-jour-erreur">{avis}</p>}
-            <Source etat={agenda} absent="Calendar not connected." avis={avis} t={t} onConnecter={onConnecter}>
-              {agenda && <Creneaux agenda={agenda} t={t} />}
+            {aujourdhui && lecture.erreur && <Erreur phrase={pasRelu(jour(lecture.lu, t))} raison={lecture.erreur}><Reessayer onRelire={lecture.relire} /></Erreur>}
+            <Source quoi="agenda" etat={agenda} absent="Calendar not connected." {...source}>
+              {(devoile) => agenda && <Creneaux agenda={agenda} t={t} devoile={devoile} />}
             </Source>
           </section>
           <section aria-label="Emails">
@@ -341,12 +410,12 @@ export function Ciel({ grand, hh, mm, t, aujourdhui, avis, notes, gestes, onConn
               }
               lien="Inbox →" url={BOITE}
             />
-            <Source etat={emails} absent="Not connected." avis={avis} t={t} onConnecter={onConnecter}>
-              {emails && <Boite emails={emails} t={t} />}
+            <Source quoi="emails" etat={emails} absent="Not connected." {...source}>
+              {(devoile) => emails && <Boite emails={emails} t={t} devoile={devoile} />}
             </Source>
           </section>
         </div>
-        <Notes notes={notes} gestes={gestes} />
+        <Notes notes={notes} gestes={gestes} service={service} />
       </div>
     </section>
   );

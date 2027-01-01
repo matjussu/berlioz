@@ -37,7 +37,7 @@ export function textes(source, nom) {
   };
   (function voir(n) {
     if (ts.isImportDeclaration(n) || ts.isTypeNode(n)) return;
-    if (ts.isJsxAttribute(n) && /^(?:className|type|role|key|id|href|d|data-.*)$/.test(n.name.getText())) return;
+    if (ts.isJsxAttribute(n) && /^(?:className|type|role|key|id|href|d|quoi|data-.*)$/.test(n.name.getText())) return;
     if (ts.isJsxText(n)) dire(n, n.text);
     else if (ts.isStringLiteralLike(n)) {
       if (affichee(n) || !nomDeCode(n.text)) dire(n, n.text);

@@ -53,5 +53,5 @@ export function useLecture<T>(
   const raison = jamaisLu ? "Not read yet. It will be once Berlioz is back." : erreur;
   /** Ce qu'un écran dit de l'échec : s'il montre encore la dernière lecture, il dit aussi son heure. */
   const avis = raison && valeur !== undefined ? neSeRelitPlus(lu, Date.now(), raison) : raison;
-  return { valeur, erreur: raison, avis, relire };
+  return { valeur, erreur: raison, avis, lu, relire };
 }

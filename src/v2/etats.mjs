@@ -46,6 +46,7 @@ await atelier(async (photographier) => {
           ...VARIANTES[v],
           // L'image ne vaut que si l'état y est : présent, et dans le cadre.
           controler: async (page) => {
+            await image.controler?.(page);
             const la = page.locator(voir).first();
             await la.waitFor();
             const { height } = page.viewportSize();

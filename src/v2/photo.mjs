@@ -33,7 +33,7 @@ export const jouer = (geste, ...arguments_) => async (page) => {
 export const nePlusRelire = (methode, evenement, params = {}) => async (page) => {
   await page.evaluate((m) => (window.berliozDepart.refus = { [m]: "Berlioz can't read this right now. Try again in a few minutes." }), methode);
   await jouer("annoncer", evenement, params)(page);
-  await page.getByText(/No longer updating/).first().waitFor({ state: "attached" });
+  await page.getByText(/No longer updating|Not updated since/).first().waitFor({ state: "attached" });
 };
 
 /** Donne à `faire` la fonction qui prend une image, et range tout après. */

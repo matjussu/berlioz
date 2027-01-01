@@ -43,6 +43,8 @@ export function Lecture({ chemin, service, onFermer }: { chemin: string; service
           <div className="v2-lecture-image">
             <img src={`data:${f.type};base64,${f.base64}`} alt={f.nom} />
           </div>
+        ) : f && !f.texte ? (
+          <p className="v2-vide">This file is empty.</p>
         ) : (
           <pre tabIndex={0}>{f && (PROSE.test(chemin) ? morceaux(f.texte).map((m, i) => (m.fixe ? <code key={i}>{m.texte}</code> : m.texte)) : <code>{f.texte}</code>)}</pre>
         )}

@@ -90,7 +90,7 @@ try {
   await arreter();
   const bandeau = page.locator("[data-coupure]");
   await bandeau.waitFor();
-  check(/frozen at \d\d:\d\d/.test(await bandeau.innerText()) && (await page.locator("[data-fige]").count()) === 1, "service arrêté : une phrase, et l'écran marqué figé");
+  check(/^Berlioz stopped answering at \d\d:\d\d\. Reconnecting…$/.test(await bandeau.innerText()) && (await page.locator("[data-fige]").count()) === 1, "service arrêté : une phrase, et l'écran marqué figé");
   check((await page.locator(".v2-ajouter input").inputValue()) === "/un/dossier" && (await page.locator('[data-surface="projets"] .v2-vide').innerText()).startsWith("No projects"), "ce qui était affiché reste, la saisie aussi");
   await page.locator('[data-page="reglages"]').click();
   await page.locator('[data-onglet="automatisations"]').click();

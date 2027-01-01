@@ -10,17 +10,19 @@ const FORME: Record<EtatAgent, { variante: string; puce: "plein" | "creux" | nul
   interrompu: { variante: "", puce: null },
 };
 
-export function PuceEtat({ agent, enCloture }: {
+export function PuceEtat({ agent, enCloture, sEteint }: {
   agent: Pick<FicheAgent, "etat" | "interruption">;
   /** L'agent écrit le compte rendu de sa mission. */
   enCloture?: boolean;
+  /** Il vient de s'éteindre, sa ligne se vide. */
+  sEteint?: boolean;
 }) {
   const pause = attendReprise(agent);
-  const { variante, puce } = pause ? { variante: "", puce: null } : FORME[agent.etat];
+  const { variante, puce } = sEteint ? FORME.demarre : pause ? { variante: "", puce: null } : FORME[agent.etat];
   return (
-    <span data-etat={agent.etat} data-pause={pause ? "" : undefined} className={`rk-chip-etat v2-puce ${variante}`}>
+    <span data-etat={sEteint ? "eteint" : agent.etat} data-pause={pause ? "" : undefined} className={`rk-chip-etat v2-puce ${variante}`}>
       {puce && <span aria-hidden className={puce === "plein" ? "rk-chip-sq" : "rk-chip-sqh"} />}
-      <span>{libelleEtat(agent, enCloture)}</span>
+      <span>{sEteint ? "Turning off" : libelleEtat(agent, enCloture)}</span>
     </span>
   );
 }
