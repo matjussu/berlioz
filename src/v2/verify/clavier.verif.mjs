@@ -269,7 +269,7 @@ try {
       const projet = f.querySelector(".v2-bande dd");
       return { haut: Math.round(t.height), titre: nomLu.title, libre: Math.round(puce.left - fin.right), projet: projet.scrollWidth - projet.clientWidth, sort: f.scrollWidth - f.clientWidth };
     });
-    check(m.haut <= 100 && m.titre === long && m.libre >= 0 && m.projet <= 0 && m.sort <= 1, `${long.length} caractères à 1024 : l'en-tête reste sur une ligne, la fin du nom se lit, le projet aussi (${JSON.stringify(m)})`);
+    check(m.haut <= 72 && m.titre === long && m.libre >= 0 && m.projet <= 0 && m.sort <= 1, `${long.length} caractères à 1024 : l'en-tête reste sur une ligne, la fin du nom se lit, le projet aussi (${JSON.stringify(m)})`);
   }
   check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
 } finally {

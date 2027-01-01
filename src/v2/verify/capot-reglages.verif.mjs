@@ -22,6 +22,8 @@ try {
   await capot("shop-5");
   check((await page.locator(".v2-capot-attente").count()) === 0, "ensuite, elle ne le dit plus");
   check((await page.locator('[data-serveur="branche"]').count()) === 4 && /failed/.test(await page.locator('[data-serveur="en-echec"]').innerText()), "les serveurs branchés, et celui en échec");
+  const dessins = await page.locator("[data-serveur] svg").evaluateAll((l) => l.map((e) => `${e.dataset.icone} ${e.getAttribute("aria-hidden")}`));
+  check(dessins.join() === "github true,notion true,agenda true,fichier true,micro true", `un logo pour les marques, une icône pour les autres, muets : ${dessins.join()}`);
   const texte = page.locator(".v2-capot-texte");
   check(!(await texte.isVisible()), "la consigne est repliée");
   await page.locator(".v2-repli summary").first().click();

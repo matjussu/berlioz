@@ -29,6 +29,7 @@ try {
   await onglet("Mission").click();
   const taches = await page.locator("[data-tache]").evaluateAll((l) => l.map((e) => e.dataset.tache));
   check(taches.join() === "fait,fait,en-cours,a-faire,a-faire,a-faire", `tâches : ${taches.join(", ")}`);
+  check(/2 of 6 done/.test((await page.getByRole("region", { name: "Tasks" }).locator("header").innerText()).replace(/\s+/g, " ")) && (await page.locator("[data-segment]").evaluateAll((l) => l.map((e) => e.dataset.segment))).join() === taches.join(), "le titre les compte, avec une case par tâche dans le même ordre");
   check((await page.locator(".v2-bloc").count()) === 6, "les six blocs, et rien sur des coupures quand il n'y en a pas");
 
   check(/^Opened .*, by you\n?.*shop/.test(await lu(".v2-faits")), `l'heure d'ouverture et le dossier, sur une ligne : ${await lu(".v2-faits")}`);

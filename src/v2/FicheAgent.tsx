@@ -8,6 +8,7 @@ import { Capot } from "./Capot";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { Courrier } from "./Courrier";
+import { Icone } from "./Icone";
 import { bande, luA, missionsOuvertes, neSeRelitPlus, type MissionLue, type MissionOuverte, seTermine } from "./mission";
 import { Nom } from "./Nom";
 import { OngletMission } from "./OngletMission";
@@ -346,78 +347,80 @@ export function FicheAgent({
   };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="v2-fiche">
       <header className="rk-fiche-tete">
-        <div className="rk-fiche-ligne v2-tete-ligne">
+        <div className="v2-tete-ligne">
           <Avatar nom={agent.nom} taille={40} agent={agent} />
-          <div className="min-w-0 flex-1">
+          <div className="v2-tete-nom">
             <NomModifiable key={agent.nom} agent={agent} onNommer={(nom) => service.nommer(agent.nom, nom)} />
-            <div className="rk-fiche-desc v2-type" title={agent.type === "equipier" ? `Teammate of ${nomParmi(agents, agent.parent ?? "")}` : undefined}>
-              {agent.type === "equipier" && agent.parent ? `Teammate of ${nomParmi(agents, agent.parent ?? "")}` : LIBELLE_TYPE[agent.type]}
+            <div className="v2-sous-nom">
+              <span className="rk-fiche-desc v2-type" title={agent.type === "equipier" ? `Teammate of ${nomParmi(agents, agent.parent ?? "")}` : undefined}>
+                {agent.type === "equipier" && agent.parent ? `Teammate of ${nomParmi(agents, agent.parent ?? "")}` : LIBELLE_TYPE[agent.type]}
+              </span>
+              {attend && (
+                <p className="v2-attend" data-attend={attend.nom}>
+                  <span>Waiting for </span>
+                  <button type="button" onClick={() => onOuvrir(attend.nom)} className="v2-lien">
+                    <Nom>{attend.parent === agent.nom ? nomCourt(attend) : nomDe(attend)}</Nom>
+                  </button>
+                </p>
+              )}
             </div>
-            {attend && (
-              <p className="v2-attend" data-attend={attend.nom}>
-                Waiting for{" "}
-                <button type="button" onClick={() => onOuvrir(attend.nom)} className="v2-lien">
-                  {attend.parent === agent.nom ? nomCourt(attend) : nomDe(attend)}
-                </button>
-              </p>
-            )}
           </div>
           <PuceEtat agent={agent} enCloture={enCloture} />
-        </div>
-        <div className="rk-fiche-actions v2-gestes" onKeyDown={aConfirmer ? surEchap(() => setAConfirmer(false)) : undefined}>
-          {/* Mission close : un projet se reprend avec un agent neuf (contrat, section 8). */}
-          {arrete && mission?.faits?.etat !== "close" && (
-            <button
-              ref={bascule}
-              type="button"
-              data-action="basculer"
-              disabled={geste}
-              onClick={() => void agir(service.rallumer)}
-              className={agent.etat === "interrompu" && !pause && !aConfirmer ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
-            >
-              Turn on
+          <div className="v2-gestes" onKeyDown={aConfirmer ? surEchap(() => setAConfirmer(false)) : undefined}>
+            {/* Mission close : un projet se reprend avec un agent neuf (contrat, section 8). */}
+            {arrete && mission?.faits?.etat !== "close" && (
+              <button
+                ref={bascule}
+                type="button"
+                data-action="basculer"
+                disabled={geste}
+                onClick={() => void agir(service.rallumer)}
+                className={agent.etat === "interrompu" && !pause && !aConfirmer ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
+              >
+                Turn on
+              </button>
+            )}
+            {/* Coupé par Claude, il s'éteint aussi : c'est ce qui annule sa relance. */}
+            {(!arrete || coupeParClaude(agent)) && (
+              <button
+                ref={arrete ? extinction : bascule}
+                type="button"
+                data-action={arrete ? "eteindre" : "basculer"}
+                disabled={geste}
+                title={aConfirmer ? "Turn off the main agent?" : agent.interruption?.reprise_prevue ? "It won't start again by itself" : undefined}
+                onClick={eteindre}
+                className={aConfirmer ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
+              >
+                {aConfirmer ? "Turn off?" : "Turn off"}
+              </button>
+            )}
+            {aConfirmer && (
+              <button type="button" autoFocus aria-label="Cancel, leave the main agent on" onClick={() => setAConfirmer(false)} className="rk-btn-2">
+                Cancel
+              </button>
+            )}
+            {agent.type === "travail" && mission?.faits?.etat !== "close" && (
+              <button
+                ref={boutonEquipiers}
+                type="button"
+                aria-expanded={voirEquipiers}
+                onClick={() => setVoirEquipiers((v) => !v)}
+                className="rk-btn-2"
+              >
+                Teammates · {equipiers.length}
+              </button>
+            )}
+            {agent.type === "persistant" && (
+              <button ref={boutonRetrait} type="button" data-action="retirer" aria-expanded={!!retrait} onClick={() => setRetrait((r) => (r ? null : {}))} className="rk-btn-2">
+                Remove
+              </button>
+            )}
+            <button type="button" data-fermer aria-label="Close" title="Close" onClick={onFermer} className="rk-btn-2">
+              <Icone nom="croix" taille={12} />
             </button>
-          )}
-          {/* Coupé par Claude, il s'éteint aussi : c'est ce qui annule sa relance. */}
-          {(!arrete || coupeParClaude(agent)) && (
-            <button
-              ref={arrete ? extinction : bascule}
-              type="button"
-              data-action={arrete ? "eteindre" : "basculer"}
-              disabled={geste}
-              title={aConfirmer ? "Turn off the main agent?" : agent.interruption?.reprise_prevue ? "It won't start again by itself" : undefined}
-              onClick={eteindre}
-              className={aConfirmer ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
-            >
-              {aConfirmer ? "Turn off?" : "Turn off"}
-            </button>
-          )}
-          {aConfirmer && (
-            <button type="button" autoFocus aria-label="Cancel, leave the main agent on" onClick={() => setAConfirmer(false)} className="rk-btn-2">
-              Cancel
-            </button>
-          )}
-          {agent.type === "travail" && mission?.faits?.etat !== "close" && (
-            <button
-              ref={boutonEquipiers}
-              type="button"
-              aria-expanded={voirEquipiers}
-              onClick={() => setVoirEquipiers((v) => !v)}
-              className="rk-btn-2"
-            >
-              Teammates · {equipiers.length}
-            </button>
-          )}
-          {agent.type === "persistant" && (
-            <button ref={boutonRetrait} type="button" data-action="retirer" aria-expanded={!!retrait} onClick={() => setRetrait((r) => (r ? null : {}))} className="rk-btn-2">
-              Remove
-            </button>
-          )}
-          <button type="button" data-fermer onClick={onFermer} className="rk-btn-2">
-            Close
-          </button>
+          </div>
         </div>
         {voirEquipiers && (
           <div className="v2-equipiers" onKeyDown={surEchap(() => setVoirEquipiers(false))}>

@@ -109,6 +109,13 @@ try {
   await avis.waitFor();
   check((await avis.innerText()).startsWith(renonce) && (await orange('[data-fiche="app-1"] .v2-avis')) === 1 && (await ordre()).startsWith("website-2,report-1,app-1"), "après le renoncement, sa phrase, et il attend un geste");
   check((await eteindre.count()) === 1 && (await orange('[data-fiche="app-1"] .v2-gestes button')) === 1, "il s'éteint aussi, et seul « Turn on » appelle");
+  // L'en-tête le plus chargé : un état long et quatre boutons.
+  const avantTaille = page.viewportSize();
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await page.waitForTimeout(300);
+  const tete = await page.locator('[data-fiche="app-1"] .rk-fiche-tete').evaluate((e) => ({ haut: Math.round(e.getBoundingClientRect().height), nom: e.querySelector(".v2-nom").scrollWidth <= e.querySelector(".v2-nom").clientWidth }));
+  check(tete.haut <= 72 && tete.nom, `à 1024, il tient encore sur une ligne, le nom entier (${tete.haut} px)`);
+  await page.setViewportSize(avantTaille);
   // La seconde fiche ne vient jamais : cinq secondes, puis la première vaut pour complète.
   await reprend();
   await couper("fournisseur", { expliquee: false });
