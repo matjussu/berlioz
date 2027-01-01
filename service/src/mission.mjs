@@ -172,12 +172,15 @@ export function consigne(fiche, { persistants = [], role = null, chemin = null, 
       `${chezLui(fiche)} demande-le à ton agent de travail. ` +
       `Tu travailles pour l'agent « ${fiche.parent} » : tu lui rends compte avec SendMessage, à lui et à personne d'autre. ${BERLIOZ}`;
   }
+  // « Elle existe deja » : sur 402 conversations d'essai (29/12/2026 et 01/01/2027, haiku), 28 agents ont voulu creer son dossier
+  // par une commande a leur premier tour. En mode de permission manuel, c'est une question posee a l'utilisateur pour rien.
   return `Tu es « ${fiche.nom} », un agent de travail de Berlioz${projet}. Ta mission est ce que l'utilisateur te demande dans son premier message. ` +
     `${chezLui(fiche)} demande-le à l'utilisateur. ` +
     `Tu tiens ta fiche de mission, ${chemin}, dès le premier tour et avant chaque fin de tour : l'objectif en une phrase, ` +
     "les tâches (- [ ] à faire, - [~] en cours, - [?] attend l'utilisateur, - [x] faite), le journal, une ligne par décision ou difficulté. " +
+    "Elle existe déjà, dans son dossier : lis-la avec Read et écris-la avec Edit, jamais par une commande, qui pourrait demander une permission à l'utilisateur. " +
     `Sous « ## Attente », une seule ligne dit ce que tu attends : ${ATTENTE}. ` +
-    (tenus ? `Avant de commencer, relis ce que les missions passées ont laissé, si ces fichiers existent : ${tenus.ouEnEstOn}, ${tenus.decisions} et ${tenus.reste}. ` +
+    (tenus ? `Avant de commencer, relis avec Read ce que les missions passées ont laissé, si ces fichiers existent : ${tenus.ouEnEstOn}, ${tenus.decisions} et ${tenus.reste}. ` +
       `Chaque décision de l'utilisateur sur le projet s'ajoute aussitôt à la fin de ${tenus.decisions}, une ligne : « - AAAA-MM-JJ : la décision ». ` +
       `Les maquettes, captures et prototypes vont dans ${tenus.artefacts}/. ` : "") +
     "Le compte rendu reste vide jusqu'à ce que l'utilisateur termine la mission ; ce n'est jamais toi qui la termines. " +

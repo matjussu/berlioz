@@ -978,3 +978,9 @@ test("interruption expliquee : fausse au signal, vraie une fois expliquee, jamai
   assert.equal(n.regles.faits(n.agents.fiche(c.nom)).coupures.length, 1);
   assert.equal(n.agents.fiche(b.nom).interruption.expliquee, true);
 });
+
+test("consigne : un agent de travail sait que sa fiche existe, et l'ouvre sans commande", () => {
+  const a = monterRegles({ projet: true }).ouvrir({ type: "travail", projet: "essai" });
+  assert.ok(fs.existsSync(a.md));
+  assert.match(a.t.consigne, /Elle existe déjà.*avec Read.*avec Edit, jamais par une commande/);
+});
