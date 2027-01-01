@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { PROGRAMME } from "../src/gestes.mjs";
 import { agentLaunchd, gestesSession, uniteSystemd } from "../src/session.mjs";
+import { jetable } from "./faux.mjs";
 
-const neuf = () => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "bz-g-"));
+const neuf = () => jetable("bz-g-");
 const portLibre = () => new Promise((ok) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
 // Un faux `claude`, pour ne lancer aucun agent : les gestes n'en lisent que la version.
