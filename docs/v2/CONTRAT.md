@@ -348,13 +348,16 @@ L'accueil garde, dans le ciel à côté de l'horloge, les blocs du Berlioz actue
 **Les verbes**
 
 - `aujourdhui.lire` → `{ agenda, emails }`, chacun `{ connecte: false }` ou :
-  - agenda : `{ connecte: true, lu, erreur, evenements: [{ debut, fin, titre, lieu, journee }] }` ;
-  - emails : `{ connecte: true, lu, erreur, compte, non_lus, derniers: [{ de, objet, heure, lu }] }`.
-- `agenda.connecter { adresse }` et `emails.connecter { hote, port?, identifiant, mot_de_passe }` essaient d'abord : en cas d'échec l'erreur est lisible et rien n'est gardé. Ils rendent la partie concernée, comme `agenda.deconnecter` et `emails.deconnecter` (qui retirent le secret du trousseau).
+  - agenda : `{ connecte: true, lu, erreur, erreur_code, evenements: [{ debut, fin, titre, lieu, journee }] }` ;
+  - emails : `{ connecte: true, lu, erreur, erreur_code, compte, non_lus, derniers: [{ de, objet, heure, lu }] }`.
+  - `erreur` : une phrase courte, ce qui s'est passé, sans conseil ; le détail technique va au journal du service. Ce qui avait été lu reste rendu à côté.
+  - `erreur_code` : `null` sans erreur, sinon `"refuse"` (identifiant ou mot de passe refusé ; adresse de calendrier refusée, réponses 401, 403, 404 et 410), `"injoignable"` (délai dépassé, pas de réseau, nom de serveur introuvable, serveur arrêté ou en panne) ou `"autre"` (trousseau verrouillé, connexion sécurisée impossible, calendrier illisible ou trop gros...).
+- `aujourdhui.relire { quoi: "agenda" | "emails" }` : relit tout de suite et rend la partie relue, même forme que dans `aujourdhui.lire`. Une seule lecture à la fois par source : un appel qui arrive pendant une lecture attend celle-là et rend son résultat. `aujourdhui.change` part si le contenu a changé. Source pas branchée : `{ connecte: false }`. Après un mot de passe de boîte refusé, rend l'erreur sans rien présenter au serveur ; une adresse de calendrier refusée, elle, est réessayée.
+- `agenda.connecter { adresse }` et `emails.connecter { hote, port?, identifiant, mot_de_passe }` essaient d'abord : en cas d'échec l'erreur est lisible, suivie ici de quoi faire, et rien n'est gardé. Ils rendent la partie concernée, comme `agenda.deconnecter` et `emails.deconnecter` (qui retirent le secret du trousseau).
 - `agenda.demander { texte }` → `{ agent }`, l'agent principal qui a reçu la demande. Berlioz lit l'agenda sans pouvoir y écrire : il tape au principal « Ajoute cet événement à mon agenda, avec tes propres accès : <texte> », comme un message de l'utilisateur, avec les garde-fous de `agent.ecrire`. Il ne vérifie pas que l'événement a été créé : la fenêtre dit « demandé », pas « ajouté ». Refus en clair : texte vide, pas d'agent principal, agent éteint, pas encore prêt, saisie occupée (après 15 secondes d'attente). L'agenda peut ne pas être branché.
 - Événement `aujourdhui.change` : la même forme que `aujourdhui.lire`.
 
-**Prouvé** le 29/12 par `recette/aujourdhui.mjs` sur un calendrier et un serveur IMAP d'essai, avec un vrai trousseau dans une session à part : aucune commande d'écriture reçue par le serveur, rien marqué lu, aucun secret dans le dossier de Berlioz, les réponses ou le journal. **À essayer** (chantier 8) : un vrai agenda, une vraie boîte, le trousseau de la session de l'utilisateur sous Linux. Même recette verte sur un Mac le 29/12, dans le vrai trousseau, sous le chemin du dossier d'essai, retirée ensuite, sans demande restée en attente. Supposé : avec le Node de Homebrew, non signé, une mise à jour de Node ferait redemander l'accès.
+**Prouvé** le 01/01/2027 par la même recette : `aujourdhui.relire`, les trois codes, et rien de présenté au serveur après un mot de passe refusé. **Prouvé** le 29/12 par `recette/aujourdhui.mjs` sur un calendrier et un serveur IMAP d'essai, avec un vrai trousseau dans une session à part : aucune commande d'écriture reçue par le serveur, rien marqué lu, aucun secret dans le dossier de Berlioz, les réponses ou le journal. **À essayer** (chantier 8) : un vrai agenda, une vraie boîte, le trousseau de la session de l'utilisateur sous Linux. Même recette verte sur un Mac le 29/12, dans le vrai trousseau, sous le chemin du dossier d'essai, retirée ensuite, sans demande restée en attente. Supposé : avec le Node de Homebrew, non signé, une mise à jour de Node ferait redemander l'accès.
 
 ## 12. La fenêtre et le service
 
@@ -429,7 +432,7 @@ L'enveloppe des messages :
 
 - requête : `{ "id", "method", "params" }`
 - réponse : `{ "id", "ok": true, "result" }` ou `{ "id", "ok": false, "error" }`
-- `error`, et tout texte que Berlioz affiche (`question` quand il la pose lui-même, `pourquoi`, `problemes`, `en_clair`, `erreur`, les sorties de la commande `berlioz` et de l'installation), est une phrase entière en anglais simple : ce qui ne va pas, puis quoi faire. Ni nom de champ, ni mot interne. La fenêtre l'affiche telle quelle et ne lit rien dedans.
+- `error`, et tout texte que Berlioz affiche (`question` quand il la pose lui-même, `pourquoi`, `problemes`, `en_clair`, `erreur`, les sorties de la commande `berlioz` et de l'installation), est une phrase entière en anglais simple : ce qui ne va pas, puis quoi faire, sauf là où un bouton de la fenêtre fait le geste : une seule phrase alors, ce qui s'est passé. Ni nom de champ, ni mot interne. La fenêtre l'affiche telle quelle et ne lit rien dedans.
 - événement poussé : `{ "event", "params" }`
 
 | Requête | Rend | Chantier |
@@ -459,7 +462,8 @@ L'enveloppe des messages :
 | `graphe.lire`, `graphe.placer { nom, x, y }` | positions des cartes, une par nom d'agent, gardées dans `graphe.json` ; un agent éteint garde sa place | 4 |
 | `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil). Tant que la clé `liens` est absente, trois liens neutres (GitHub, Vercel, Claude) ; une liste vide enregistrée reste vide. `principal.nom` est un nom affiché, libre. Changer ici le nom ou le dossier d'un principal déjà créé est refusé, avec la valeur actuelle dans l'erreur (son nom affiché se change par `agent.nommer`) | 1 |
 | `notes.lister`, `notes.ajouter { texte }`, `notes.cocher { id }`, `notes.retirer { id }` | les notes de l'accueil, `[{ id, texte, fait, creee }]`, gardées dans `notes.json` du dossier de Berlioz | 1 |
-| `aujourdhui.lire`, `agenda.connecter / deconnecter / demander`, `emails.connecter / deconnecter` | section 11 | 3 |
+| `aujourdhui.lire / relire`, `agenda.connecter / deconnecter / demander`, `emails.connecter / deconnecter` | section 11 | 3 |
+| `fichier.reparer { fichier }` | rend `{ agent }` : l'agent principal, à qui Berlioz a tapé la demande de réparer ce fichier, comme un message de l'utilisateur (copie de l'original à côté, en `.copie`, rien d'inventé). `fichier` : un de ceux signalés par `fichier.abime`, tout autre est refusé. Mêmes garde-fous et mêmes refus que `agenda.demander`. Berlioz ne vérifie pas la réparation : la fenêtre dit « demandé », pas « réparé ». **Prouvé** le 01/01/2027 (`recette/reparation.mjs`) | 3 |
 
 **Ce que rend `dossier.examiner`** (mesures du 29/12 sur la 2.1.358, `recette/persistants.mjs` et `test/dossier.test.mjs`) :
 - `dossier` : le dossier réel, liens suivis. `refus` : la phrase que donnerait `agent.ouvrir` pour un persistant, ou `null`. `agents` : les agents de Berlioz qui s'en servent, `[{ nom, nom_affiche, type, etat }]`.
@@ -494,7 +498,7 @@ L'enveloppe des messages :
 | `automatisations.change { automatisations }` | une automatisation a été créée, changée, supprimée, ou un passage a commencé ou fini (section 10) |
 | `aujourdhui.change { agenda, emails }` | l'agenda ou les emails ont été branchés, débranchés, ou relus avec un contenu différent (section 11) |
 | `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
-| `fichier.abime { quoi, nom, fichier, message }` | Berlioz n'arrive pas à lire ce fichier. `quoi` : `agent` (il manque dans la liste), `mission` ou `automatisation` ; `message` : la phrase à montrer, avec le fichier et quoi faire. Envoyé aussi à chaque fenêtre qui s'ouvre, tant que le service n'a pas redémarré |
+| `fichier.abime { quoi, nom, fichier, message }` | Berlioz n'arrive pas à lire ce fichier. `quoi` : `agent` (il manque dans la liste), `mission`, `automatisation` ou `notes` (`nom` vaut alors `notes`) ; `message` : une phrase courte, ce qui s'est passé ; le chemin est dans `fichier`. Envoyé aussi à chaque fenêtre qui s'ouvre, tant que le service n'a pas redémarré. Les notes sont relues à chaque demande : réparées, elles reviennent au prochain `notes.lister` et leur signalement s'efface, sans redémarrage ni événement |
 | `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Cinq types, liste entière |
 | … `type: "bloque-au-depart"` | repris par le service, l'agent n'a pas démarré : une question l'arrête dans son terminal (`agent.question` dit laquelle, si Berlioz la reconnaît) |
 | … `type: "interrompu"` | le programme de l'agent a disparu sans signal de fermeture, ou Claude a coupé son tour. `agent.interruption` dit pourquoi |

@@ -43,6 +43,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
     "mission.lire": (p) => regles.lireFiche(texte(p, "agent")),
     "mission.terminer": (p) => regles.terminer(texte(p, "agent")),
     "agenda.demander": (p) => regles.demanderEvenement(typeof p.texte === "string" ? p.texte : ""),
+    "fichier.reparer": (p) => regles.demanderReparation(texte(p, "fichier")),
     "courrier.lister": (p) => regles.courrier.lister(p),
   };
 
@@ -51,13 +52,19 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   try { jeton = lireJson(l.service)?.jeton; } catch { /* illisible : on en refait un */ }
   if (typeof jeton !== "string" || jeton.length < 32) jeton = randomBytes(24).toString("hex");
 
+  // Les notes se relisent a chaque demande : une fenetre qui s'ouvre apprend leur etat du moment, pas celui d'avant.
+  const notes = gestesNotes(l, emettre, abimes);
+  const abimesDuMoment = () => {
+    try { notes["notes.lister"](); } catch { /* signale */ }
+    return abimes.lister();
+  };
   const etat = async () => ({
-    version: VERSION, dossier: l.dossier, abimes: abimes.lister(),
+    version: VERSION, dossier: l.dossier, abimes: abimesDuMoment(),
     harnais: await Promise.all(Object.values(harnais).map(async (h) => ({ nom: h.nom, ...(await h.exigence()) }))),
   });
 
   // Le port d'abord : s'il est pris, rien n'a encore ete lance.
-  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, accueil: () => abimes.lister().map((x) => ["fichier.abime", x]), plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal(), (p) => { if ("reprise_limite" in p) agents.replanifier(); }), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...gestesImages({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
+  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, accueil: () => abimesDuMoment().map((x) => ["fichier.abime", x]), plus: { ...notes, ...gestesReglages(l, emettre, () => regles.principal(), (p) => { if ("reprise_limite" in p) agents.replanifier(); }), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...gestesImages({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
   const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
   vider();
   // Avant la porte : qui la trouve ouverte lit ici l'adresse de ce service, jamais celle du precedent.

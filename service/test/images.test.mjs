@@ -54,7 +54,7 @@ test("image collee : refusee en clair, et rien n'est ecrit", async () => {
   m.dire("demande", { question: "Permission needed", appel: "t1" });
   await refus(/^Error: A question or a menu is open in the terminal of Rapport/);
   await m.agents.eteindre(m.nom);
-  await refus(/^Error: Rapport is off\. Turn it on first\.$/);
+  await refus(/^Error: Rapport is off\.$/);
   assert.deepEqual([m.rangees(), m.colles], [[], []]);
 });
 

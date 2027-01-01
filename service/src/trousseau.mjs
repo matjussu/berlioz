@@ -3,7 +3,7 @@
 // - sans Secret Service, la bibliotheque se rabat sans le dire sur la memoire du noyau, que le
 //   redemarrage de la machine vide : on lui impose le trousseau, et elle echoue ;
 // - un trousseau verrouille rend « absent » a la lecture, et une erreur a l'ecriture.
-import { ErreurRequete } from "./protocole.mjs";
+import { panne } from "./protocole.mjs";
 
 const DELAI = 20_000;
 
@@ -22,7 +22,7 @@ export class Trousseau {
         new Promise((_, non) => { minuterie = setTimeout(() => non(new Error("it took too long")), DELAI); }),
       ]);
     } catch (e) {
-      throw new ErreurRequete(`The system keychain doesn't answer, or is locked (${e.message}). Unlock it, then try again. Berlioz keeps your passwords nowhere else.`);
+      throw panne("The system keychain is locked, or doesn't answer.", { conseil: "Unlock it, then try again. Berlioz keeps your passwords nowhere else.", detail: e.message });
     } finally {
       clearTimeout(minuterie);
     }
@@ -33,6 +33,6 @@ export class Trousseau {
 
   async ecrire(nom, valeur) {
     await this.#faire(nom, (e) => e.setPassword(valeur));
-    if (await this.lire(nom) !== valeur) throw new ErreurRequete("The system keychain didn't keep the password. Unlock it, then try again.");
+    if (await this.lire(nom) !== valeur) throw panne("The system keychain didn't keep the password.", { conseil: "Unlock it, then try again." });
   }
 }

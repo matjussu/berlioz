@@ -9,6 +9,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { attendre, monter, neuf } from "./faux.mjs";
+import { Abimes } from "../src/abimes.mjs";
 import { ouvrirFenetres } from "../src/fenetre.mjs";
 import { demarrerService } from "../src/service.mjs";
 import { ecrireJson, heure, jour, lireJson } from "../src/fichiers.mjs";
@@ -219,12 +220,25 @@ test("activite : annoncee, rendue sur dix minutes, relue apres un redemarrage", 
 test("notes : ajoutees, cochees, retirees, gardees sur disque", () => {
   const l = neuf();
   const evenements = [];
-  const g = gestesNotes(l, (e, p) => evenements.push([e, p.notes.length]));
+  const signales = [];
+  const abimes = new Abimes({ emettre: (_, a) => signales.push(a.message), noter: () => {} });
+  const g = gestesNotes(l, (e, p) => evenements.push([e, p.notes.length]), abimes);
   assert.deepEqual(g["notes.lister"](), []);
   const [n] = g["notes.ajouter"]({ texte: " Rappeler Alix " });
   assert.deepEqual([n.texte, n.fait], ["Rappeler Alix", false]);
   assert.equal(g["notes.cocher"]({ id: n.id })[0].fait, true);
-  assert.equal(gestesNotes(l)["notes.lister"]()[0].fait, true);
+  assert.equal(gestesNotes(l, () => {}, abimes)["notes.lister"]()[0].fait, true);
+  // Abimees : dites une fois, jamais ecrites par-dessus ; reparees, elles reviennent sans redemarrage.
+  const bonnes = fs.readFileSync(l.notes, "utf8");
+  for (const [n, contenu] of [[1, ""], [2, "{}"]]) {
+    fs.writeFileSync(l.notes, contenu);
+    for (const geste of [() => g["notes.lister"](), () => g["notes.ajouter"]({ texte: "x" })]) assert.throws(geste, /^Error: Notes aren't available: their file is damaged\.$/);
+    assert.equal(fs.readFileSync(l.notes, "utf8"), contenu);
+    assert.deepEqual([signales.length, abimes.lister().map((a) => [a.quoi, a.nom, a.fichier])], [n, [["notes", "notes", l.notes]]]);
+    fs.writeFileSync(l.notes, bonnes);
+    assert.equal(g["notes.lister"]()[0].fait, true);
+    assert.deepEqual(abimes.lister(), []);
+  }
   assert.throws(() => g["notes.retirer"]({ id: "x" }), /no longer exists/);
   assert.throws(() => g["notes.ajouter"]({ texte: "  " }), /Write something/);
   assert.deepEqual(g["notes.retirer"]({ id: n.id }), []);
@@ -604,6 +618,7 @@ test("fichier abime : le service demarre, chaque fenetre l'apprend avec le fichi
   }
   fs.mkdirSync(l.automatisations);
   fs.writeFileSync(path.join(l.automatisations, "morning.json"), "{");
+  fs.writeFileSync(l.notes, "[");
   // Un agent en etat, dont seule la mission est abimee.
   const mission = path.join(l.missions, "abimee");
   fs.mkdirSync(mission);
@@ -628,13 +643,13 @@ test("fichier abime : le service demarre, chaque fenetre l'apprend avec le fichi
     };
     for (const recus of [await lire(), await lire()]) {
       const abimes = recus.filter((r) => r.event === "fichier.abime").map((r) => r.params);
-      assert.deepEqual(abimes.map((a) => [a.quoi, a.nom]).sort(), [["agent", "designer"], ["agent", "scout"], ["agent", "tester"], ["automatisation", "morning"], ["mission", sain]]);
-      for (const a of abimes) assert.ok(a.message.includes(a.fichier) && /repair/.test(a.message) && fs.existsSync(a.fichier), a.message);
+      assert.deepEqual(abimes.map((a) => [a.quoi, a.nom]).sort(), [["agent", "designer"], ["agent", "scout"], ["agent", "tester"], ["automatisation", "morning"], ["mission", sain], ["notes", "notes"]]);
+      for (const a of abimes) assert.ok(/^[^.]*damaged\.$/.test(a.message) && fs.existsSync(a.fichier), a.message);
       assert.deepEqual(recus.find((r) => r.id === 1).result.abimes, abimes);
       assert.match(recus.find((r) => r.id === 3).error, /can't read this mission.*faits\.json.*repair/);
       assert.deepEqual(recus.find((r) => r.id === 2).result.map((a) => a.nom), [sain]);
     }
-    assert.equal(notes.filter((n) => n.startsWith("damaged file")).length, 5);
+    assert.equal(notes.filter((n) => n.startsWith("damaged file")).length, 6);
     // Rien n'est ecrit par-dessus : le fichier reste a reparer.
     assert.equal(fs.readFileSync(path.join(mission, "faits.json"), "utf8"), "\0\0\0");
   } finally {

@@ -3,19 +3,27 @@
 import { ImapFlow } from "imapflow";
 import { local } from "./agenda.mjs";
 import { heure } from "./fichiers.mjs";
-import { ErreurRequete } from "./protocole.mjs";
+import { panne } from "./protocole.mjs";
 
 const DELAI = 30_000;
 const DERNIERS = 10;
 
 function enClair(e) {
-  if (e.authenticationFailed) return Object.assign(new ErreurRequete("The user name or the password was refused. Use an app password, not your usual one."), { refuse: true });
   const code = e.code ?? e.cause?.code;
-  if (["ENOTFOUND", "EAI_AGAIN"].includes(code)) return new ErreurRequete("Berlioz can't find this mail server. Check its name.");
-  if (["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ECONNRESET"].includes(code)) return new ErreurRequete("The mail server refuses the connection. Check its name and its port.");
-  if (/CERT|SSL|TLS|SELF_SIGNED/i.test(code ?? "")) return new ErreurRequete(`The secure connection to the mail server failed (${code}). Check its name and its port.`);
-  if (/TIMEOUT/i.test(code ?? "") || e.message === "delai") return new ErreurRequete("The mail server took too long to answer. Try again in a few minutes.");
-  return new ErreurRequete(`Berlioz can't read this mailbox (${code ?? "unexpected answer from the server"}). Try again in a few minutes.`);
+  const detail = e.serverResponseCode ?? code ?? e.message;
+  // Un serveur peut aussi repondre non parce qu'il est en panne (RFC 5530) : le mot de passe n'y est pour rien.
+  if (e.authenticationFailed && e.serverResponseCode !== "UNAVAILABLE") {
+    return panne("The mail server refused the sign-in.", { code: "refuse", conseil: "Check the user name, and use an app password, not your usual one.", detail, arret: true });
+  }
+  if (["ENOTFOUND", "EAI_AGAIN"].includes(code)) return panne("Berlioz can't find the mail server.", { code: "injoignable", conseil: "Check its name.", detail });
+  if (["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ECONNRESET", "EPIPE", "NoConnection", "EConnectionClosed", "ClosedAfterConnectText", "ClosedAfterConnectTLS"].includes(code)) {
+    return panne("Berlioz can't reach the mail server.", { code: "injoignable", conseil: "Check its name and its port.", detail });
+  }
+  if (/CERT|SSL|TLS|SELF_SIGNED/i.test(code ?? "")) return panne("The secure connection to the mail server failed.", { conseil: "Check its name and its port.", detail });
+  if (/TIMEOUT|ETIMEDOUT/i.test(code ?? "") || e.message === "delai" || e.authenticationFailed) {
+    return panne("The mail server isn't answering.", { code: "injoignable", conseil: "Try again in a few minutes.", detail });
+  }
+  return panne("Berlioz can't read this mailbox.", { conseil: "Try again in a few minutes.", detail });
 }
 
 export async function lireBoite({ hote, port, identifiant, mot_de_passe }) {

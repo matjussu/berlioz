@@ -3,13 +3,13 @@
 import { adresseCalendrier, evenementsDuJour, telechargerCalendrier } from "./agenda.mjs";
 import { lireBoite } from "./emails.mjs";
 import { ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
-import { ErreurRequete, texte } from "./protocole.mjs";
+import { ErreurRequete, PERDU, panne, texte } from "./protocole.mjs";
 import { lireReglages } from "./reglages.mjs";
 
 const CADENCES = { agenda: 10 * 60_000, emails: 5 * 60_000 };
 
 export class Aujourdhui {
-  // source -> { lu, erreur, donnees, enCours, arret }
+  // source -> { lu, erreur, code, donnees, enCours, arret } ; `enCours` : la lecture en cours
   #etats = { agenda: {}, emails: {} };
   #minuteries = [];
   #dit = null;
@@ -39,7 +39,7 @@ export class Aujourdhui {
 
   lire() {
     const { agenda, emails } = this.#etats;
-    const commun = (e) => ({ connecte: true, lu: e.lu ?? null, erreur: e.erreur ?? null });
+    const commun = (e) => ({ connecte: true, lu: e.lu ?? null, erreur: e.erreur ?? null, erreur_code: e.erreur ? e.code : null });
     return {
       agenda: this.#branche("agenda") ? { ...commun(agenda), evenements: agenda.donnees ? this.#duJour(agenda.donnees) : [] } : { connecte: false },
       emails: this.#branche("emails") ? { ...commun(emails), compte: emails.compte ?? null, non_lus: emails.donnees?.non_lus ?? null, derniers: emails.donnees?.derniers ?? [] } : { connecte: false },
@@ -61,31 +61,42 @@ export class Aujourdhui {
     this.emettre("aujourdhui.change", etat);
   }
 
-  async #relire(source) {
+  // Une lecture a la fois par source : qui arrive pendant une lecture attend la meme.
+  #relire(source) {
     const e = this.#etats[source];
     // Un mot de passe refuse n'est pas represente toutes les cinq minutes : le compte finirait bloque.
-    if (e.enCours || e.arret || !this.#branche(source)) return;
-    e.enCours = true;
+    if (e.arret || !this.#branche(source)) return null;
+    return e.enCours ??= this.#lire(source, e);
+  }
+
+  async #lire(source, e) {
     try {
       const brut = await this.trousseau.lire(source);
-      if (!brut) throw new ErreurRequete("The system keychain doesn't give the password back. Unlock it, or connect again.");
+      if (!brut) throw panne("The system keychain is locked, or lost the password.");
       const secret = JSON.parse(brut);
       const donnees = await this.sources[source](secret);
       if (this.#etats[source] === e) Object.assign(e, { donnees, compte: secret.identifiant, lu: heure(), erreur: null });
     } catch (x) {
-      e.erreur = x instanceof ErreurRequete ? x.message : "Berlioz couldn't read this. It tries again in a few minutes.";
-      e.arret = x.refuse === true;
-      this.noter(`${source}: ${e.erreur}`);
+      e.erreur = x instanceof ErreurRequete ? x.message : `Berlioz couldn't read the ${source === "agenda" ? "calendar" : "mailbox"}.`;
+      e.code = x.panne ?? "autre";
+      e.arret = x.arret === true;
+      this.noter(`${source}: ${e.erreur}${x.detail ? ` (${x.detail})` : ""}`);
     } finally {
-      e.enCours = false;
+      e.enCours = null;
     }
     if (this.#etats[source] === e) this.#annoncer();
   }
 
   // L'essai d'abord : un branchement qui ne marche pas ne laisse rien derriere lui.
+  // Le conseil suit la phrase : ici, c'est a l'utilisateur de corriger ce qu'il vient d'ecrire.
   async connecter(source, secret) {
-    const donnees = await this.sources[source](secret);
-    await this.trousseau.ecrire(source, JSON.stringify(secret));
+    let donnees;
+    try {
+      donnees = await this.sources[source](secret);
+      await this.trousseau.ecrire(source, JSON.stringify(secret));
+    } catch (x) {
+      throw x.conseil ? new ErreurRequete(`${x.message} ${x.conseil}`) : x;
+    }
     this.#etats[source] = { donnees, compte: secret.identifiant, lu: heure(), erreur: null };
     this.#noterBranche(source, true);
     return this.lire()[source];
@@ -108,6 +119,11 @@ export class Aujourdhui {
   gestes() {
     return {
       "aujourdhui.lire": () => this.lire(),
+      "aujourdhui.relire": async ({ quoi }) => {
+        if (!Object.hasOwn(this.sources, quoi)) throw new ErreurRequete(PERDU);
+        await this.#relire(quoi);
+        return this.lire()[quoi];
+      },
       "agenda.connecter": (p) => this.connecter("agenda", { adresse: adresseCalendrier(texte(p, "adresse")) }),
       "agenda.deconnecter": () => this.deconnecter("agenda"),
       "emails.connecter": (p) => {

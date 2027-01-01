@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import test from "node:test";
+import { lireBoite } from "../src/emails.mjs";
 import { adresseCalendrier, evenementsDuJour, telechargerCalendrier } from "../src/agenda.mjs";
 import { Aujourdhui } from "../src/aujourdhui.mjs";
-import { ErreurRequete } from "../src/protocole.mjs";
+import { ErreurRequete, panne } from "../src/protocole.mjs";
 import { attendre, neuf } from "./faux.mjs";
 
 process.env.TZ = "Europe/Paris";
@@ -123,11 +125,15 @@ test("aujourd'hui : relecture, erreur dite sans perdre ce qui etait lu, arret su
     const lus = m.lus.emails;
     await attendre(() => m.lus.emails > lus + 2);
     assert.equal(m.pousses.length, dits, "la meme erreur ne se repete pas");
-    m.a.panne = Object.assign(new ErreurRequete("password refused"), { refuse: true });
+    assert.equal(lire().erreur_code, "autre");
+    m.a.panne = panne("password refused", { code: "refuse", arret: true });
     await attendre(() => /refused/.test(lire().erreur));
     const essais = m.lus.emails;
     await new Promise((r) => setTimeout(r, 120));
     assert.equal(m.lus.emails, essais);
+    // Le bouton ne contourne pas la regle : il rend l'erreur sans rien presenter au serveur.
+    const rendu = await m.g["aujourdhui.relire"]({ quoi: "emails" });
+    assert.deepEqual([rendu.erreur, rendu.erreur_code, rendu.derniers.length, m.lus.emails], ["password refused", "refuse", 1, essais]);
     m.a.panne = null;
     await m.g["emails.connecter"](BOITE);
     await attendre(() => m.lus.emails > essais + 2);
@@ -136,17 +142,74 @@ test("aujourd'hui : relecture, erreur dite sans perdre ce qui etait lu, arret su
   }
 });
 
+test("aujourd'hui : relire tout de suite, une lecture a la fois, annoncee si le contenu change", async () => {
+  const m = monterAujourdhui();
+  const relire = (quoi) => m.g["aujourdhui.relire"]({ quoi });
+  assert.deepEqual(await relire("emails"), { connecte: false });
+  for (const quoi of [undefined, "notes", "constructor"]) await assert.rejects(relire(quoi), ErreurRequete);
+  await m.g["emails.connecter"](BOITE);
+  await m.g["agenda.connecter"]({ adresse: "https://exemple.fr/a.ics" });
+  const [lus, dits] = [m.lus.emails, m.pousses.length];
+  const rendus = await Promise.all([relire("emails"), relire("emails"), relire("emails")]);
+  assert.equal(m.lus.emails, lus + 1, "trois appuis, une lecture");
+  for (const r of rendus) assert.deepEqual([r.non_lus, r.erreur, r.erreur_code], [lus + 1, null, null]);
+  assert.equal(m.pousses.filter(([e]) => e === "aujourdhui.change").length, m.pousses.slice(0, dits).filter(([e]) => e === "aujourdhui.change").length + 1);
+  assert.deepEqual(m.pousses.at(-1)[1].emails, rendus[0]);
+  // L'agenda rend la meme chose : rien a annoncer.
+  const avant = m.pousses.length;
+  assert.equal((await relire("agenda")).erreur_code, null);
+  assert.deepEqual([m.lus.agenda, m.pousses.length], [2, avant]);
+  // Une panne passagere se dit, puis s'efface a l'appui suivant.
+  m.a.panne = panne("The mail server isn't answering.", { code: "injoignable", conseil: "Try again." });
+  const rate = await relire("emails");
+  assert.deepEqual([rate.erreur, rate.erreur_code, rate.derniers.length], ["The mail server isn't answering.", "injoignable", 1]);
+  assert.equal(m.pousses.at(-1)[1].emails.erreur_code, "injoignable");
+  // La ou l'utilisateur vient d'ecrire ses acces, le conseil suit.
+  await assert.rejects(m.g["emails.connecter"](BOITE), /^Error: The mail server isn't answering\. Try again\.$/);
+  m.a.panne = new Error("interne");
+  assert.deepEqual([(await relire("emails")).erreur, m.g["aujourdhui.lire"]().emails.erreur_code], ["Berlioz couldn't read the mailbox.", "autre"]);
+  m.a.panne = null;
+  assert.deepEqual([(await relire("emails")).erreur, m.g["aujourdhui.lire"]().emails.erreur_code], [null, null]);
+});
+
 test("agenda : une adresse refusee et un calendrier en panne ne se disent pas pareil", async () => {
   let code = 200;
+  const MUET = { message: "The calendar isn't answering.", panne: "injoignable" };
   const serveur = http.createServer((_, r) => r.writeHead(code).end("x")).listen(0, "127.0.0.1");
   await new Promise((ok) => serveur.once("listening", ok));
   const adresse = `http://127.0.0.1:${serveur.address().port}/a.ics`;
   try {
-    for (const c of [401, 403, 404]) { code = c; await assert.rejects(telechargerCalendrier(adresse), /refused this address/, String(c)); }
-    for (const c of [500, 503, 429]) { code = c; await assert.rejects(telechargerCalendrier(adresse), /isn't answering right now/, String(c)); }
+    for (const c of [401, 403, 404]) { code = c; await assert.rejects(telechargerCalendrier(adresse), { message: "The calendar refused this address.", panne: "refuse", arret: false }, String(c)); }
+    for (const c of [500, 503, 429]) { code = c; await assert.rejects(telechargerCalendrier(adresse), MUET, String(c)); }
+    code = 200;
+    await assert.rejects(telechargerCalendrier(adresse), { message: "This address doesn't lead to a calendar.", panne: "autre" });
   } finally {
     serveur.close();
     serveur.closeAllConnections();
   }
-  await assert.rejects(telechargerCalendrier(adresse), /isn't answering right now/);
+  await assert.rejects(telechargerCalendrier(adresse), MUET);
+});
+
+test("emails : un acces refuse, un serveur en panne et un serveur absent ne portent pas le meme code", async () => {
+  let refus = null;
+  const serveur = net.createServer((s) => {
+    s.on("error", () => {});
+    if (!refus) return s.destroy();
+    s.write("* OK [CAPABILITY IMAP4rev1] essai\r\n");
+    s.on("data", (d) => { for (const l of String(d).split("\r\n").filter(Boolean)) { const [n, c] = l.split(" "); s.write(c === "LOGIN" ? `${n} NO [${refus}] non\r\n` : `${n} OK fait\r\n`); } });
+  }).listen(0, "127.0.0.1");
+  await new Promise((ok) => serveur.once("listening", ok));
+  const { port } = serveur.address();
+  const lire = (p = port) => lireBoite({ hote: "127.0.0.1", port: p, identifiant: "essai", mot_de_passe: "x" });
+  try {
+    refus = "AUTHENTICATIONFAILED";
+    await assert.rejects(lire(), { message: "The mail server refused the sign-in.", panne: "refuse", arret: true });
+    refus = "UNAVAILABLE";
+    await assert.rejects(lire(), { message: "The mail server isn't answering.", panne: "injoignable", arret: false });
+    refus = null;
+    await assert.rejects(lire(), { message: "Berlioz can't reach the mail server.", panne: "injoignable", arret: false });
+  } finally {
+    serveur.close();
+  }
+  await assert.rejects(lire(), { panne: "injoignable", detail: "ECONNREFUSED" });
 });

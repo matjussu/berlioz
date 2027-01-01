@@ -43,7 +43,7 @@ function dossierReel(chemin) {
 }
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const eteint = (a) => `${a.fiche.nom_affiche} is off. Turn it on first.`;
+const eteint = (a) => `${a.fiche.nom_affiche} is off.`;
 
 export class Agents {
   #agents = new Map(); // nom -> { fiche, vie, terminal, lancement, dernier, ... }
@@ -347,10 +347,10 @@ export class Agents {
       if (Date.now() > limite) {
         const nom = a.fiche.nom_affiche;
         throw new ErreurRequete(!a.terminal?.vivant ? eteint(a)
-          : estSuspendu(a.fiche) ? `${nom} was stopped by Claude. Turn it on again first.`
-          : !a.vie.pret ? `${nom} hasn't finished starting. Look at its terminal: a question may be waiting there.`
+          : estSuspendu(a.fiche) ? `${nom} was stopped by Claude.`
+          : !a.vie.pret ? `${nom} hasn't finished starting: a question may be waiting in its terminal.`
           : a.vie.question ? `${nom} is waiting for your answer in its terminal: ${a.vie.question}`
-          : `There is a draft or a question in the terminal of ${nom}. Send it, clear it or answer it, then try again.`);
+          : `There is a draft or a question in the terminal of ${nom}.`);
       }
       await dors(100);
     }

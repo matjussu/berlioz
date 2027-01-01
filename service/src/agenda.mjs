@@ -2,8 +2,10 @@
 // d'erreur ne la cite.
 import ICAL from "ical.js";
 import { heure } from "./fichiers.mjs";
-import { ErreurRequete } from "./protocole.mjs";
+import { ErreurRequete, panne } from "./protocole.mjs";
 
+const MUET = "The calendar isn't answering.";
+const PLUS_TARD = "Try again in a few minutes.";
 const TAILLE_MAX = 30 << 20;
 const OCCURRENCES_MAX = 20_000;
 export const local = (hote) => ["localhost", "127.0.0.1", "[::1]", "::1"].includes(hote);
@@ -21,17 +23,18 @@ export async function telechargerCalendrier(adresse) {
   try {
     r = await fetch(adresse, { signal: AbortSignal.timeout(20_000), headers: { accept: "text/calendar" } });
   } catch (e) {
-    throw new ErreurRequete(e.name === "TimeoutError" ? "The calendar isn't answering right now (it took too long). Try again in a few minutes." : `The calendar isn't answering right now (${e.cause?.code ?? "network"}). Try again in a few minutes.`);
+    throw panne(MUET, { code: "injoignable", conseil: PLUS_TARD, detail: e.name === "TimeoutError" ? "it took too long" : e.cause?.code ?? "network" });
   }
   // Une panne du serveur ne dit rien de l'adresse : seul un refus demande de la reprendre.
   if (!r.ok) {
-    throw new ErreurRequete([401, 403, 404, 410].includes(r.status) ? `The calendar server refused this address (error ${r.status}). Copy it again from your calendar.`
-      : `The calendar isn't answering right now (error ${r.status}). Try again in a few minutes.`);
+    const detail = `error ${r.status}`;
+    throw [401, 403, 404, 410].includes(r.status) ? panne("The calendar refused this address.", { code: "refuse", conseil: "Copy it again from your calendar.", detail })
+      : panne(MUET, { code: "injoignable", conseil: PLUS_TARD, detail });
   }
-  if (Number(r.headers.get("content-length")) > TAILLE_MAX) throw new ErreurRequete("This calendar is too big for Berlioz. Choose another one.");
+  if (Number(r.headers.get("content-length")) > TAILLE_MAX) throw panne("This calendar is too big for Berlioz.", { conseil: "Choose another one." });
   let texte;
-  try { texte = await r.text(); } catch { throw new ErreurRequete("The connection dropped while reading the calendar. Try again."); }
-  if (!/^\uFEFF?\s*BEGIN:VCALENDAR/i.test(texte)) throw new ErreurRequete("This address doesn't lead to a calendar. Copy the one your calendar gives in iCal (ICS) format.");
+  try { texte = await r.text(); } catch { throw panne(MUET, { code: "injoignable", conseil: PLUS_TARD, detail: "the connection dropped" }); }
+  if (!/^\uFEFF?\s*BEGIN:VCALENDAR/i.test(texte)) throw panne("This address doesn't lead to a calendar.", { conseil: "Copy the one your calendar gives in iCal (ICS) format." });
   evenementsDuJour(texte);
   return texte;
 }
@@ -41,7 +44,7 @@ export function evenementsDuJour(texte, quand = new Date()) {
   const matin = new Date(quand.getFullYear(), quand.getMonth(), quand.getDate());
   const soir = new Date(quand.getFullYear(), quand.getMonth(), quand.getDate() + 1);
   let calendrier;
-  try { calendrier = new ICAL.Component(ICAL.parse(texte)); } catch { throw new ErreurRequete("Berlioz can't read this calendar: it is damaged. Choose another one."); }
+  try { calendrier = new ICAL.Component(ICAL.parse(texte)); } catch { throw panne("This calendar is damaged.", { conseil: "Choose another one." }); }
   const trouves = [];
   const garder = (ev, debut, fin) => {
     const [d, f] = [debut.toJSDate(), fin.toJSDate()];
