@@ -2,9 +2,9 @@
 // à droite. Les liens viennent des réglages du service, et de rien d'autre.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconeProvider } from "@/components/roster/icones-provider";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { adresse } from "./adresse";
+import { Icone } from "./Icone";
 import { logoDe } from "./logos";
 import type { Lien } from "./types";
 
@@ -39,7 +39,7 @@ export function Liens({ liens, onAjouter, children }: { /** null : ils ne se lis
           const logo = logoDe(l.url);
           return (
             <button key={l.url} type="button" title={l.url} onClick={() => void ouvrirDehors(l.url)} className="rk-reglette-lien">
-              {logo && <IconeProvider provider={logo} taille={14} />}
+              {logo && <Icone nom={logo} taille={14} />}
               <span>{l.nom}</span>
             </button>
           );

@@ -4,19 +4,21 @@
 import { useState, type ReactNode } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { nomCourt, nomDe } from "./agents";
+import { Avatar } from "./Avatar";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { ListeCourrier } from "./Courrier";
 import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, direCoupure, libelleTitre, ligneJournal, moment, neSeRelitPlus, type MissionLue } from "./mission";
 import { EnLigne, Lignes } from "./Texte";
-import type { FicheAgent, LigneCourrier, Mission } from "./types";
+import type { FicheAgent, LigneCourrier, Mission, Tache } from "./types";
 
-function Bloc({ titre, auteur, children }: { titre: string; auteur: "agent" | "berlioz"; children: ReactNode }) {
+function Bloc({ titre, auteur, mesure, children }: { titre: string; auteur: "agent" | "berlioz"; /** À côté du titre. */ mesure?: ReactNode; children: ReactNode }) {
   return (
     <section className="v2-bloc" aria-label={titre}>
       <header>
         <h3>{titre}</h3>
-        <span className="v2-auteur" data-auteur={auteur}>
+        {mesure}
+        <span className="v2-auteur">
           {auteur === "agent" ? "written by the agent" : "written by Berlioz"}
         </span>
       </header>
@@ -26,6 +28,18 @@ function Bloc({ titre, auteur, children }: { titre: string; auteur: "agent" | "b
 }
 
 const Rien = ({ children }: { children: ReactNode }) => <p className="v2-rien">{children}</p>;
+
+/** Où en est la liste : le compte, et une case par tâche. */
+function Avancement({ taches }: { taches: Tache[] }) {
+  return (
+    <p className="v2-avance">
+      <span><b>{taches.filter((x) => x.etat === "fait").length}</b> of {taches.length}<span className="sr-only"> done</span></span>
+      <span aria-hidden className="v2-segments">
+        {taches.map((x, i) => <i key={i} data-segment={x.etat} />)}
+      </span>
+    </p>
+  );
+}
 
 const ETAT_EQUIPIER: Record<string, string> = { allume: "on", rendu: "done", interrompu: "interrupted" };
 
@@ -113,7 +127,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
         {mission.perimee && <p role="alert" className="v2-capot-attente v2-refus">{neSeRelitPlus(mission.lu, t)}</p>}
         <Bloc titre="Goal" auteur="agent">
           {sections.objectif ? (
-            <p>
+            <p className="v2-objectif">
               <EnLigne>{sections.objectif}</EnLigne>
             </p>
           ) : (
@@ -126,7 +140,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
             </p>
           )}
         </Bloc>
-        <Bloc titre="Tasks" auteur="agent">
+        <Bloc titre="Tasks" auteur="agent" mesure={sections.taches.length > 0 && <Avancement taches={sections.taches} />}>
           {sections.taches.length === 0 ? (
             <Rien>No tasks written.</Rien>
           ) : (
@@ -147,16 +161,17 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
           {equipiers.length === 0 ? (
             <Rien>None.</Rien>
           ) : (
-            <ul className="v2-datees">
+            <ul className="v2-equipe">
               {equipiers.map((e) => {
                 const fiche = ouvrables.find((a) => a.nom === e.nom);
                 const nom = nomCourt({ nom: e.nom, nom_affiche: fiche?.nom_affiche, parent: agent.nom });
                 return (
-                  <li key={e.nom}>
-                    <span className="v2-quand">{ETAT_EQUIPIER[e.etat] ?? e.etat}</span>
-                    <span>
+                  <li key={e.nom} data-equipier={e.etat}>
+                    {/* Parti, il n'a plus de fiche : sa place reste, vide. */}
+                    {fiche ? <Avatar nom={e.nom} taille={24} agent={fiche} nu /> : <span aria-hidden className="v2-parti" />}
+                    <span className="min-w-0">
                       {fiche ? (
-                        <button type="button" onClick={() => onOuvrir(e.nom)} className="v2-lien font-bold">
+                        <button type="button" onClick={() => onOuvrir(e.nom)} className="v2-lien">
                           {nom}
                         </button>
                       ) : (
@@ -164,6 +179,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
                       )}
                       {e.role && ` · ${e.role}`}
                     </span>
+                    <span className="v2-equipier-etat">{ETAT_EQUIPIER[e.etat] ?? e.etat}</span>
                   </li>
                 );
               })}
@@ -214,9 +230,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
         </Bloc>
         <Bloc titre="Final report" auteur="agent">
           {rendus.length === 0 ? (
-            <p className="v2-a-venir">
-              Empty while the mission is open.
-            </p>
+            <Rien>Empty while the mission is open.</Rien>
           ) : (
             <dl className="v2-rendu">
               {rendus.map((titre) => (

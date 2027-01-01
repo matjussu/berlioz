@@ -1,7 +1,8 @@
 // Vérifie qu'un message long se replie sur quatre lignes, se déplie en entier sans faire sauter la lecture,
 // et qu'un message qui arrive ne replie rien, sur les données d'exemple. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/courrier.verif.mjs`.
-// Falsification : `BERLIOZ_SABOTAGE=colle` laisse la liste revenir en bas après un dépli.
+// Falsification : `BERLIOZ_SABOTAGE=colle` laisse la liste revenir en bas après un dépli ; `BERLIOZ_SABOTAGE=fin`
+// laisse « show less » à la fin du message.
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -83,6 +84,27 @@ try {
   const ensuite = await vu(de(RELECTURE));
   check(ensuite.defile === apres.defile && ensuite.lignes === apres.lignes && (await vu(de(MAQUETTES))).lignes === deplie.lignes, `un message arrive : rien ne bouge, rien ne se replie (${apres.defile} puis ${ensuite.defile} px)`);
   check(ensuite.coupe && /didn't keep the rest/.test(await de(RELECTURE).innerText()), "déplié, le message coupé dit que la suite n'a pas été gardée");
+
+  // « show less » suit la lecture : du milieu d'un message sans fin, il est sous les yeux, et il replie.
+  if (process.env.BERLIOZ_SABOTAGE === "fin") await page.addStyleTag({ content: ".v2-courrier-depli { position: static !important; }" });
+  await page.locator(".v2-courrier").hover();
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(400);
+  const geste = () =>
+    de(RELECTURE).locator("button").evaluate((b) => {
+      const r = b.getBoundingClientRect(), p = b.closest(".v2-panneau").getBoundingClientRect();
+      return { bas: Math.round(p.bottom - r.bottom), dessus: document.elementFromPoint(r.left + 20, r.top + r.height / 2) === b };
+    });
+  const milieu = { ...(await vu(de(RELECTURE))), ...(await geste()) };
+  check(milieu.haut < 0 && milieu.reste > 1000 && milieu.bas === 0 && milieu.dessus, `au milieu du message, « show less » est au bas de la vue, sans texte dessous (${milieu.bas} px)`);
+  if (milieu.dessus) {
+    await de(RELECTURE).locator("button").click();
+    await page.waitForTimeout(300);
+    const duMilieu = await vu(de(RELECTURE));
+    check(duMilieu.lignes === 4 && duMilieu.haut >= 0 && duMilieu.haut < 440, `il replie de là, et le début du message revient (${duMilieu.haut} px)`);
+    await de(RELECTURE).locator("button").click();
+    await page.waitForTimeout(300);
+  }
 
   await page.locator(".v2-courrier").hover();
   await page.mouse.wheel(0, 90000);

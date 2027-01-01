@@ -2,10 +2,13 @@
 // seule. Les textes longs sont repliés : on lit la liste, on ouvre ce qu'on veut lire.
 
 import { useState, type ReactNode } from "react";
+import plaque from "@/assets/berlioz-orange.svg";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { libelleEffort } from "./agents";
 import { nomFichier, taille, motsDeCommande } from "./capot-lecture";
 import { court } from "./chemin";
+import { dessinConnexion, dessinFichier, dessinSkill } from "./dessins";
+import { Icone } from "./Icone";
 import { Lecture } from "./Lecture";
 import { moment } from "./mission";
 import type { Capot as Definition, FicheAgent } from "./types";
@@ -49,7 +52,7 @@ function Pastilles({ noms }: { noms: string[] }) {
     <ul className="v2-pastilles">
       {(toutes ? noms : noms.slice(0, MONTRES)).map((n) => (
         <li key={n} className="v2-pastille">
-          <span aria-hidden className="rk-chip-sq" />
+          <Icone nom={dessinSkill(n)} taille={15} />
           {n}
         </li>
       ))}
@@ -88,6 +91,9 @@ export function Capot({ agent, service }: { agent: FicheAgent; service: Service 
         <ol className="v2-lus">
           {c.consigne && (
             <li>
+              <span className="v2-cadre-icone">
+                <img src={plaque} alt="" width={22} height={22} />
+              </span>
               <Repli titre="Instructions from Berlioz" detail={`${c.consigne.split(/\s+/).length} words`}>
                 <p className="v2-capot-texte">{c.consigne}</p>
               </Repli>
@@ -95,6 +101,9 @@ export function Capot({ agent, service }: { agent: FicheAgent; service: Service 
           )}
           {c.fichiers.map((f) => (
             <li key={f.chemin}>
+              <span className="v2-cadre-icone">
+                <Icone nom={dessinFichier(f.type)} taille={17} />
+              </span>
               <div className="v2-lu">
                 <span className="min-w-0">
                   <span className="v2-repli-titre">{nomFichier(f)}</span>
@@ -118,11 +127,13 @@ export function Capot({ agent, service }: { agent: FicheAgent; service: Service 
         ) : c.mcp.length === 0 ? (
           <p className="v2-rien">None.</p>
         ) : (
-          <ul className="v2-pastilles">
+          <ul className="v2-connexions">
             {c.mcp.map((s) => (
-              <li key={s.nom} data-serveur={s.etat} className="v2-pastille">
-                <span aria-hidden className={s.etat === "branche" ? "rk-chip-sq" : "rk-chip-sqh"} />
-                {s.nom}
+              <li key={s.nom} data-serveur={s.etat}>
+                <span className="v2-cadre-icone">
+                  <Icone nom={dessinConnexion(s.nom)} taille={19} />
+                </span>
+                <strong title={s.nom}>{s.nom}</strong>
                 <span>{s.etat === "branche" ? (s.outils === 1 ? "1 tool" : `${s.outils} tools`) : "failed"}</span>
               </li>
             ))}

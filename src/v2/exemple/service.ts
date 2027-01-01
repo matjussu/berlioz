@@ -331,7 +331,7 @@ const capot = (nom: string): Capot => {
       { chemin: "/home/example/projects/shop/CLAUDE.md", type: "Project", taille: 31000 },
       ...(neuf ? [] : [{ chemin: "/home/example/.claude/projects/shop/memory/MEMORY.md", type: "AutoMem", taille: 18200 }]),
     ],
-    mcp: neuf ? null : [["documents", 14], ["emails", 22], ["calendar", 9], ["pdf-reader", 1]].map(([n, o]) => ({ nom: String(n), etat: "branche" as const, outils: Number(o) })).concat([{ nom: "dictation", etat: "en-echec" as never, outils: 0 }]),
+    mcp: neuf ? null : [["github", 14], ["notion", 22], ["calendar", 9], ["pdf-reader", 1]].map(([n, o]) => ({ nom: String(n), etat: "branche" as const, outils: Number(o) })).concat([{ nom: "dictation", etat: "en-echec" as never, outils: 0 }]),
     skills: neuf ? null : ["code-review", "commit", "deploy", "journal", "proofreading", "release-notes", "spreadsheet", "tests", "translation", "word-document"],
   };
 };
