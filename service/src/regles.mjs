@@ -106,7 +106,7 @@ export class Regles {
     if (!fiche.mission) throw new ErreurRequete(`${fiche.nom_affiche} has no mission.`);
     const { texte, ...sections } = this.#lire(fiche);
     const faits = this.faits(fiche);
-    if (!faits) throw new ErreurRequete(`Berlioz can't read this mission: ${path.join(fiche.mission, "faits.json")} is missing or damaged. Ask an agent to repair it, then restart Berlioz.`);
+    if (!faits) throw new ErreurRequete("Berlioz can't read this mission: its file is missing or damaged.");
     return { faits, texte, sections };
   }
 

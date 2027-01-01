@@ -146,7 +146,7 @@ async function jouer() {
   await dire(quatre, "Travaille encore.");
   verifier(await attendre(() => alertes(quatre) === 2, 150_000), "une alerte à la coupure, une au renoncement", `${alertes(quatre)} alertes`);
   const renonce = (await fiche(quatre)).interruption;
-  verifier(essais(quatre).length - deja === 3 && /stopped trying/.test(renonce.erreur) && renonce.reprise_prevue === null && renonce.essai === null, "trois essais, puis il le dit", JSON.stringify(renonce));
+  verifier(essais(quatre).length - deja === 3 && /stopped trying/.test(renonce.erreur) && renonce.reprise_prevue === null && renonce.essai === null && renonce.essais === 3, "trois essais, puis il le dit", JSON.stringify(renonce));
   verifier(!f.etats(quatre).includes("libre"), "jamais « Ready »", f.etats(quatre).join(", "));
   verifier((await faits(quatre)).coupures.length === 2, "une seule coupure de plus aux faits");
   await ouvrirFournisseur();
