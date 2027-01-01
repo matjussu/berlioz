@@ -11,6 +11,10 @@ export const LIBELLE_TACHE: Record<EtatTache, string> = {
   "a-faire": "To do",
 };
 
+/** Sa fin est demandée : ici, ou déjà d'après sa fiche de mission. */
+export const seTermine = (nom: string, { missions, clotures }: { missions: Missions; clotures: string[] }): boolean =>
+  clotures.includes(nom) || missions[nom]?.faits?.etat === "en-cloture";
+
 /** Les titres que l'agent écrit dans sa fiche (contrat), et comment la fenêtre les dit. */
 const TITRES: Record<string, string> = {
   "Ce que tu voulais": "What you wanted",

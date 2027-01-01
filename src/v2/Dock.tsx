@@ -1,4 +1,4 @@
-// Les fiches ouvertes, à droite de l'accueil, qui se resserre pour leur faire place : une lue, les autres repliées en
+// Les fiches ouvertes, par-dessus la droite de la page, qui ne bouge pas : une lue, les autres repliées en
 // bande. Seule la fiche lue s'attache à son terminal ; le service garde les
 // autres, elles retrouvent leur historique en se dépliant.
 
@@ -7,11 +7,20 @@ import { FOND_VISIBLE, LARGEUR_MIN, disposition, type Dock as EtatDock } from "@
 import { FicheAgent, type Demande } from "./FicheAgent";
 import { nomDe } from "./agents";
 import { Avatar } from "./Avatar";
+import { seTermine } from "./mission";
 import { PuceEtat } from "./PuceEtat";
 import type { Service } from "./useService";
 import type { FicheAgent as Agent } from "./types";
 
 const PAS_CLAVIER = 16;
+
+/** Ce que prennent `n` fiches sur une page large de `dispo`. Seule, une fiche pouvait prendre presque toute la
+ *  fenêtre : la page garde ici la même place qu'avec plusieurs, de quoi lire un nom. */
+export function places(n: number, largeur: number, dispo: number) {
+  const D = disposition({ n, largeur, dispo });
+  const reste = n === 1 ? Math.max(LARGEUR_MIN, dispo - FOND_VISIBLE) : Infinity;
+  return { ...D, lue: Math.min(D.lue, reste), total: Math.min(D.total, reste), maxLue: Math.min(D.maxLue, reste) };
+}
 
 export function Dock({
   dock,
@@ -56,11 +65,7 @@ export function Dock({
   }, [ouvert]);
 
   if (!lue) return null;
-  // Seule, une fiche pouvait prendre presque toute la fenêtre : l'accueil garde ici la
-  // même place qu'avec plusieurs, de quoi lire un nom et un état.
-  const D = disposition({ n: fiches.length, largeur, dispo });
-  const reste = fiches.length === 1 ? Math.max(LARGEUR_MIN, dispo - FOND_VISIBLE) : Infinity;
-  const L = { ...D, lue: Math.min(D.lue, reste), total: Math.min(D.total, reste), maxLue: Math.min(D.maxLue, reste) };
+  const L = places(fiches.length, largeur, dispo);
   const borner = (w: number) => Math.round(Math.min(L.maxLue, Math.max(LARGEUR_MIN, w)));
 
   const saisir = (e: PointerEvent<HTMLDivElement>) => {
@@ -131,7 +136,7 @@ export function Dock({
             >
               <Avatar nom={a.nom} taille={L.compacte ? 32 : 40} agent={a} />
               {!L.compacte && <span className="rk-bande-nom">{nomDe(a)}</span>}
-              <PuceEtat agent={a} />
+              <PuceEtat agent={a} enCloture={seTermine(a.nom, service)} />
             </button>
           </section>
         ),

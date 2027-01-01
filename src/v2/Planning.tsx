@@ -30,8 +30,10 @@ function Colonne({ titre, cle, taches, onOuvrir }: { titre: string; cle: string;
   );
 }
 
-export function Planning({ agents, missions, onOuvrir, onMission }: {
+export function Planning({ agents, lue, missions, onOuvrir, onMission }: {
   agents: FicheAgent[];
+  /** L'agent dont la fiche est ouverte. */
+  lue: string | null;
   missions: Missions;
   onOuvrir: (nom: string) => void;
   onMission: (nom: string) => void;
@@ -54,8 +56,8 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
           </div>
           {lignes.map(({ agent, illisible, perimee, aFaire, enCours, attend, faites }) => (
             <div key={agent.nom} role="row" data-planning={agent.nom} className="v2-planning-ligne">
-              <div role="rowheader">
-                <button type="button" onClick={() => onOuvrir(agent.nom)} className="v2-planning-agent">
+              <div role="rowheader" data-lue={agent.nom === lue ? "" : undefined}>
+                <button type="button" aria-current={agent.nom === lue || undefined} onClick={() => onOuvrir(agent.nom)} className="v2-planning-agent">
                   <Avatar nom={agent.nom} taille={32} agent={agent} />
                   <span className="min-w-0">
                     <span className="v2-planning-nom"><Nom>{nomDe(agent)}</Nom></span>

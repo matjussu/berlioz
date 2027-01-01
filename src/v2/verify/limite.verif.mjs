@@ -73,9 +73,11 @@ try {
   await avis.waitFor();
   check(/Resumes at/.test(await avis.innerText()) && /Claude Code says: You've hit your session limit/.test(await avis.innerText()) && (await orange('[data-fiche="app-1"] .v2-avis')) === 0, "la fiche dit l'heure et le détail, sans orange");
   check(!/session limit/.test(await ligne.innerText()), "le détail n'est pas sur la ligne");
-  check((await ligne.locator(".v2-ligne-reprise").isVisible()) && !(await ligne.locator(".v2-ligne-raison").isVisible()), "liste resserrée par la fiche : l'heure reste");
+  await page.setViewportSize({ width: 820, height: 900 });
+  check((await ligne.locator(".v2-ligne-reprise").isVisible()) && !(await ligne.locator(".v2-ligne-raison").isVisible()), "fenêtre étroite : l'heure reste");
   const deborde = await ligne.evaluate((e) => { const l = e.getBoundingClientRect(); return [...e.querySelectorAll(".v2-ligne-reprise, .v2-ligne-geste, .v2-puce")].filter((x) => x.getBoundingClientRect().right > l.right || x.scrollWidth > x.clientWidth + 1).length; });
   check(deborde === 0, "et rien ne sort de la ligne");
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await reprend();
   await avis.waitFor({ state: "detached" });

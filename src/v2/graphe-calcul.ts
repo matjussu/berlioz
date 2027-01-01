@@ -147,8 +147,8 @@ const MARGE = 28;
 const LISIBLE = 0.62;
 
 /** La vue qui montre toutes les cartes, sans jamais les grossir. Si elles n'y tiennent
- *  pas en restant lisibles, elle se centre sur `centre`, l'agent dont la fiche est lue. */
-export function cadrer(positions: Iterable<Pos>, largeur: number, hauteur: number, centre?: Pos): Vue {
+ *  pas en restant lisibles, elle se centre sur la première. */
+export function cadrer(positions: Iterable<Pos>, largeur: number, hauteur: number): Vue {
   const l = [...positions];
   if (!l.length || !largeur || !hauteur) return { x: largeur / 2, y: hauteur / 2, k: 1 };
   const xs = l.map((p) => p.x);
@@ -157,8 +157,17 @@ export function cadrer(positions: Iterable<Pos>, largeur: number, hauteur: numbe
   const [y1, y2] = [Math.min(...ys) - CARTE.h / 2, Math.max(...ys) + CARTE.h / 2];
   const k = Math.min(1, (largeur - 2 * MARGE) / (x2 - x1), (hauteur - 2 * MARGE) / (y2 - y1));
   if (k < LISIBLE) {
-    const c = centre ?? l[0];
+    const c = l[0];
     return { x: largeur / 2 - c.x * LISIBLE, y: hauteur / 2 - c.y * LISIBLE, k: LISIBLE };
   }
   return { x: largeur / 2 - ((x1 + x2) / 2) * k, y: hauteur / 2 - ((y1 + y2) / 2) * k, k };
+}
+
+/** Ce qui reste libre entre une carte ramenée en vue et le bord de la fiche. */
+const BORD = 12;
+
+/** De combien la vue doit glisser vers la gauche pour qu'une carte tienne dans les `visibles` premiers pixels. */
+export function glissement(vue: Vue, carte: Pos, visibles: number): number {
+  const gauche = vue.x + (carte.x - CARTE.l / 2) * vue.k;
+  return Math.max(0, Math.min(gauche + CARTE.l * vue.k + BORD - visibles, gauche - BORD));
 }

@@ -9,7 +9,7 @@ import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "@/lib/graphe-layout.
 import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { LIBELLE_TYPE, nomCourt, nomDe, nomParmi } from "./agents";
 import { Nom } from "./Nom";
-import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe-calcul";
+import { CARTE, cadrer, glissement, liensDe, placer, tracer, type Pos, type Vue } from "./graphe-calcul";
 import { Avatar } from "./Avatar";
 import { PuceEtat } from "./PuceEtat";
 import type { FicheAgent } from "./types";
@@ -49,10 +49,12 @@ function useHorloge(passages: Pulse[], anime: boolean, visible: boolean): number
 
 type Prise = { nom: string | null; x: number; y: number; origine: Pos; bouge: boolean };
 
-export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser, onOuvrir, onCourrier }: {
+export function Graphe({ agents, lue, cache, passages, echanges, posees, cases, onPoser, onOuvrir, onCourrier }: {
   agents: FicheAgent[];
-  /** L'agent dont la fiche est ouverte à côté. */
+  /** L'agent dont la fiche est ouverte. */
   lue: string | null;
+  /** La largeur que les fiches ouvertes cachent, à droite d'un graphe large de `dispo`. */
+  cache: (dispo: number) => number;
   passages: Pulse[];
   echanges: Echange[];
   posees: Record<string, Pos>;
@@ -64,12 +66,8 @@ export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser
 }) {
   const ref = useRef<HTMLElement>(null);
   const [taille, setTaille] = useState({ l: 0, h: 0 });
-  /** null : la vue suit les cartes. Sinon, celle que l'utilisateur a choisie. */
-  const [vueChoisie, setVue] = useState<Vue | null>(null);
-  // Ouvrir une fiche rétrécit le graphe : une vue réglée avant cacherait la carte lue.
-  useEffect(() => {
-    if (lue) setVue(null);
-  }, [lue]);
+  /** null : la vue suit les cartes. Sinon, celle que l'utilisateur a choisie, et la fiche ouverte à ce moment. */
+  const [choisie, setChoisie] = useState<{ vue: Vue; lue: string | null } | null>(null);
   const [enMain, setEnMain] = useState<{ nom: string; p: Pos } | null>(null);
   const prise = useRef<Prise | null>(null);
 
@@ -91,13 +89,19 @@ export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser
   }, [place, cases]);
   const { positions } = place;
 
-  const cadree = cadrer(positions.values(), taille.l, taille.h, positions.get(lue ?? ""));
-  // Pendant qu'on tient une carte, la vue ne se recadre pas sous la main.
-  const figee = useRef(cadree);
-  if (!enMain) figee.current = cadree;
-  const vue = vueChoisie ?? figee.current;
+  const reglee = choisie?.vue ?? cadrer(positions.values(), taille.l, taille.h);
+  // La carte lue tombe sous la fiche : la vue glisse, juste assez pour la montrer, et revient quand la fiche se
+  // ferme. Dès que l'utilisateur la bouge lui-même, elle est à lui.
+  const carteLue = choisie && choisie.lue === lue ? undefined : positions.get(lue ?? "");
+  const vue = carteLue ? { ...reglee, x: reglee.x - glissement(reglee, carteLue, taille.l - cache(taille.l)) } : reglee;
   const refVue = useRef(vue);
   refVue.current = vue;
+  const regler = (v: Vue) => {
+    refVue.current = v;
+    setChoisie({ vue: v, lue });
+  };
+  const refRegler = useRef(regler);
+  refRegler.current = regler;
 
   const visible = useFenetreVisible();
   const anime = !useMouvementReduit() && visible;
@@ -112,7 +116,7 @@ export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser
       e.preventDefault();
       const r = el.getBoundingClientRect();
       const facteur = e.deltaY < 0 ? ZOOM.cran : 1 / ZOOM.cran;
-      setVue((v) => zoomAutourDe(v ?? refVue.current, { x: e.clientX - r.left, y: e.clientY - r.top }, facteur, ZOOM.min, ZOOM.max));
+      refRegler.current(zoomAutourDe(refVue.current, { x: e.clientX - r.left, y: e.clientY - r.top }, facteur, ZOOM.min, ZOOM.max));
     };
     el.addEventListener("wheel", molette, { passive: false });
     return () => el.removeEventListener("wheel", molette);
@@ -129,21 +133,21 @@ export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser
     if (!d) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
-    d.bouge ||= depasseSeuil(dx, dy, SEUIL_CLIC);
-    if (!d.bouge) return;
+    if (!d.bouge) {
+      d.bouge = depasseSeuil(dx, dy, SEUIL_CLIC);
+      if (!d.bouge) return;
+      // La vue ne se recadre pas sous la main, ni une fois la carte posée.
+      regler(vue);
+    }
     if (d.nom) setEnMain({ nom: d.nom, p: { x: caler(d.origine.x + dx / vue.k), y: caler(d.origine.y + dy / vue.k) } });
-    else setVue({ ...vue, x: d.origine.x + dx, y: d.origine.y + dy });
+    else regler({ ...vue, x: d.origine.x + dx, y: d.origine.y + dy });
   };
   const lacher = () => {
     const d = prise.current;
     prise.current = null;
     if (!d?.nom) return;
     if (!d.bouge) onOuvrir(d.nom);
-    else if (enMain) {
-      // La carte posée, la vue reste : elle sauterait si elle se recadrait à cet instant.
-      setVue(vue);
-      onPoser(enMain.nom, enMain.p);
-    }
+    else if (enMain) onPoser(enMain.nom, enMain.p);
     setEnMain(null);
   };
   const annuler = () => {
@@ -221,6 +225,8 @@ export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser
               key={a.nom}
               type="button"
               data-carte={a.nom}
+              data-lue={a.nom === lue ? "" : undefined}
+              aria-current={a.nom === lue || undefined}
               data-glisse={enMain?.nom === a.nom ? "" : undefined}
               title={nomDe(a)}
               onPointerDown={saisir(a.nom, p)}
@@ -229,7 +235,7 @@ export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser
                 const pas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
                 if (pas) {
                   e.preventDefault();
-                  setVue(vue);
+                  regler(vue);
                   onPoser(a.nom, { x: caler(p.x + pas[0] * TRAME * 2), y: caler(p.y + pas[1] * TRAME * 2) });
                 }
                 if (e.key !== "Enter" && e.key !== " ") return;
@@ -249,12 +255,12 @@ export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser
           );
         })}
       </div>
-      {vueChoisie && (
+      {choisie && (
         <button
           type="button"
           data-action="recentrer"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => setVue(null)}
+          onClick={() => setChoisie(null)}
           className="rk-btn-2 v2-recentrer"
         >
           Show all

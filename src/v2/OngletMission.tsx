@@ -3,7 +3,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
-import { LIBELLE_ETAT, nomCourt, nomDe } from "./agents";
+import { nomCourt, nomDe } from "./agents";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { ListeCourrier } from "./Courrier";
@@ -42,7 +42,7 @@ function Terminer({ agent, mission, enCloture, onTerminer }: {
   if (faits?.etat === "close") {
     return <p className="v2-terminer">Mission finished{faits.close ? `, ${moment(faits.close, t)}` : ""}.</p>;
   }
-  if (enCloture || faits?.etat === "en-cloture") {
+  if (enCloture) {
     return (
       <p role="status" className="v2-terminer">
         {nomDe(agent)} is writing its report. Berlioz will turn it off after that.
@@ -111,14 +111,6 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
     <>
       <div role="region" aria-label="Mission file" tabIndex={0} className="v2-panneau">
         {mission.perimee && <p role="alert" className="v2-capot-attente v2-refus">{neSeRelitPlus(mission.lu, t)}</p>}
-        {agent.etat === "t-attend" && agent.question && (
-          <p className="v2-question">
-            <strong>Waiting for you</strong>
-            <span>
-              <EnLigne>{agent.question}</EnLigne>
-            </span>
-          </p>
-        )}
         <Bloc titre="Goal" auteur="agent">
           {sections.objectif ? (
             <p>
@@ -127,32 +119,13 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
           ) : (
             <Rien>The agent will write it from your first message.</Rien>
           )}
+          {faits && (
+            <p className="v2-faits">
+              <span>Opened {moment(faits.ouverte, t)}, by {faits.ouverte_par === "utilisateur" ? "you" : faits.ouverte_par}</span>
+              <span title={faits.dossier}>{court(faits.dossier)}</span>
+            </p>
+          )}
         </Bloc>
-        {faits && (
-          <Bloc titre="Facts" auteur="berlioz">
-            <dl className="v2-reperes">
-              <div data-redit="">
-                <dt>Project</dt>
-                <dd>{faits.projet ?? "No project"}</dd>
-              </div>
-              <div>
-                <dt>Opened</dt>
-                <dd>
-                  {moment(faits.ouverte, t)}
-                  {faits.ouverte_par === "utilisateur" ? ", by you" : `, by ${faits.ouverte_par}`}
-                </dd>
-              </div>
-              <div>
-                <dt>Folder</dt>
-                <dd title={faits.dossier}>{court(faits.dossier)}</dd>
-              </div>
-              <div data-redit="">
-                <dt>State</dt>
-                <dd>{faits.etat === "close" ? "finished" : LIBELLE_ETAT[agent.etat].toLowerCase()}</dd>
-              </div>
-            </dl>
-          </Bloc>
-        )}
         <Bloc titre="Tasks" auteur="agent">
           {sections.taches.length === 0 ? (
             <Rien>No tasks written.</Rien>

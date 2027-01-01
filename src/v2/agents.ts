@@ -38,8 +38,10 @@ export const LIBELLE_ETAT: Record<EtatAgent, string> = {
   interrompu: "Interrupted",
 };
 
-/** Le mot de la puce : coupé par Claude ne se lit pas comme un programme mort. */
-export function libelleEtat(a: Pick<FicheAgent, "etat" | "interruption">): string {
+/** Le mot de la puce : coupé par Claude ne se lit pas comme un programme mort. Une mission en clôture
+ *  le dit aussi, sauf si l'agent attend un geste ou s'est arrêté. */
+export function libelleEtat(a: Pick<FicheAgent, "etat" | "interruption">, enCloture = false): string {
+  if (enCloture && estAllume(a) && a.etat !== "t-attend") return "Finishing";
   const cause = a.etat === "interrompu" ? a.interruption?.cause : null;
   return cause === "limite-usage" ? "Usage limit" : cause === "fournisseur" ? "Claude error" : LIBELLE_ETAT[a.etat];
 }
@@ -98,7 +100,7 @@ export function phraseInterruption(i: Interruption | null | undefined, maintenan
 /** Un agent que l'utilisateur garde : éteint, il reste dans la liste. */
 export const estPersistant = (a: Pick<FicheAgent, "type">): boolean => a.type === "principal" || a.type === "persistant";
 
-export const estAllume = (a: FicheAgent): boolean =>
+export const estAllume = (a: Pick<FicheAgent, "etat">): boolean =>
   a.etat !== "eteint" && a.etat !== "interrompu";
 
 export type LigneAccueil = { agent: FicheAgent; equipiers: FicheAgent[]; groupe: number };

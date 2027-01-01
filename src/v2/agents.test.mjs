@@ -190,3 +190,9 @@ test("une panne dit son prochain essai, puis le renoncement tel quel", () => {
   assert.equal(phraseInterruption({ ...LIMITE, ...fini }, t), fini.erreur);
   assert.equal(lignesAccueil([coupe(fini)])[0].groupe, 0);
 });
+
+test("une mission en clôture le dit, sauf si l'agent attend un geste ou s'est arrêté", () => {
+  const dit = (etat) => libelleEtat({ etat, interruption: null }, true);
+  assert.deepEqual(["travaille", "libre", "demarre", "t-attend", "interrompu", "eteint"].map(dit), ["Finishing", "Finishing", "Finishing", "Waiting for you", "Interrupted", "Off"]);
+  assert.equal(libelleEtat({ etat: "travaille", interruption: null }), "Working");
+});

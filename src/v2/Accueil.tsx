@@ -13,6 +13,7 @@ import type { Service } from "./useService";
 import { Ciel, type GestesNotes } from "./Ciel";
 import { duree } from "./duree";
 import { Liens } from "./Liens";
+import { seTermine } from "./mission";
 import { Nom } from "./Nom";
 import { PuceEtat } from "./PuceEtat";
 import { Sismographe } from "./Sismographe";
@@ -42,8 +43,11 @@ function Rallumer({ nom, onRallumer }: { nom: string; onRallumer: (nom: string) 
   );
 }
 
-function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRallumer, children }: {
+function Ligne({ agent, lue, enCloture, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRallumer, children }: {
   agent: FicheAgent;
+  /** Vrai si sa fiche est ouverte. */
+  lue: boolean;
+  enCloture: boolean;
   /** Vrai pour un équipier rangé sous son agent. */
   sous?: boolean;
   /** Vrai pour la première ligne d'un groupe, sauf le premier. */
@@ -64,11 +68,12 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
       <li
         data-agent={agent.nom}
         data-etat={agent.etat}
+        data-lue={lue ? "" : undefined}
         data-sous={sous ? "" : undefined}
         data-tete={tete ? "" : undefined}
         className={`rk-flotte-ligne v2-ligne${sous ? " v2-ligne--sous" : ""}`}
       >
-        <button type="button" aria-describedby={`etat-${agent.nom}`} onClick={() => onOuvrir(agent.nom)} className="rk-flotte-id rk-flotte-ouvrir">
+        <button type="button" aria-current={lue || undefined} aria-describedby={`etat-${agent.nom}`} onClick={() => onOuvrir(agent.nom)} className="rk-flotte-id rk-flotte-ouvrir">
           <Avatar nu nom={agent.nom} taille={sous ? 24 : 40} agent={agent} />
           <span className="min-w-0">
             <span className="v2-ligne-tete">
@@ -94,7 +99,7 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
           </span>
         </button>
         <span id={`etat-${agent.nom}`} className="v2-ligne-etat">
-          <PuceEtat agent={agent} />
+          <PuceEtat agent={agent} enCloture={enCloture} />
         </span>
         <span className="v2-ligne-trace">
           {agent.etat === "t-attend" ? (
@@ -194,7 +199,9 @@ function useGrandCiel(n: number): boolean {
   return grand.current;
 }
 
-export function Accueil({ service, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRepondre, onRallumer, onMission, onCreer, onCreerPrincipal, onConnecter, onLien }: {
+export function Accueil({ service, lue, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRepondre, onRallumer, onMission, onCreer, onCreerPrincipal, onConnecter, onLien }: {
+  /** L'agent dont la fiche est ouverte. */
+  lue: string | null;
   agents: FicheAgent[];
   notes: Note[] | null;
   reglages: Reglages | null | undefined;
@@ -259,10 +266,11 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
           <ul className="rk-flotte-lignes v2-lignes" {...gestesListe}>
             {lignes.map(({ agent, equipiers, groupe }, i) => {
               const communs = { fin, t: tAgents, onOuvrir, onRepondre, onRallumer };
+              const etat = (a: FicheAgent) => ({ agent: a, lue: a.nom === lue, enCloture: seTermine(a.nom, service) });
               return (
-                <Ligne key={agent.nom} {...communs} agent={agent} tete={i > 0 && groupe !== lignes[i - 1].groupe} phrase={phraseAgent(agent, service.missions[agent.nom], agents)}>
+                <Ligne key={agent.nom} {...communs} {...etat(agent)} tete={i > 0 && groupe !== lignes[i - 1].groupe} phrase={phraseAgent(agent, service.missions[agent.nom], agents)}>
                   {equipiers.map((e) => (
-                    <Ligne key={e.nom} {...communs} sous agent={e} />
+                    <Ligne key={e.nom} {...communs} {...etat(e)} sous />
                   ))}
                 </Ligne>
               );

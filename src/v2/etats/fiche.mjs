@@ -32,6 +32,30 @@ const equipier = (role) => async (page) => {
 };
 const allumer = bouton("Add a teammate");
 
+/** Un message d'environ 150 mots, tel qu'un agent l'écrit. */
+const LONG = `The checkout is ready for review. Before you start, here is what changed and why, because two decisions will look odd if you only read the code.
+
+The total now includes delivery from the very first screen. We used to add it on the last step, and that is where most people left. The price service answers in about 200 milliseconds, so the page waits for it instead of showing a number that changes.
+
+What I would like you to check, in this order:
+- the total on a small phone, with a discount code and two items;
+- an address outside the country, where delivery can't be computed;
+- going back from payment to the cart: nothing typed should be lost.
+
+I left the old payment page in place. Removing it touches the emails, and that is another mission.
+
+Tests pass on my side, except one about rounding that already failed before I started. Tell me what you find in one message rather than one by one, and I will fix it all in a single pass.`;
+/** Ce que le service en garde aujourd'hui : une ligne, 200 caractères (service/src/regles.mjs). */
+const GARDE = `${LONG.replaceAll(/\s+/g, " ").slice(0, 199)}…`;
+/** Joué dans la page : le texte y entre écrit, pas par son nom. */
+const unLong = (texte) => `() => ({ courrier: (l, g) => l.map((m) => (m.de === "shop-5.designer-1" && m.vers === "shop-5" ? { ...m, debut: ${JSON.stringify(texte)} } : m)) })`;
+
+/** Un objectif de 80 mots, une entrée de journal de 110. */
+const LONGUE = () => ({ missions: (m) => { const s = m["shop-5"].sections;
+    s.objectif = "Rebuild the shop checkout so that nobody has to guess what they will pay: the total, the delivery costs, the discount and the delay all show on the first screen, on a phone as well as on a desktop. Keep the payment provider as it is, keep every address already saved, and leave the emails alone. Done means: the three steps work end to end on a small phone, going back never loses what was typed, and the old pages still answer for anyone who kept a link.";
+    s.journal[1] = `${s.journal[1].split(": ")[0]}: compared three ways of computing delivery. On the server at each change: always right, but 200 ms of waiting at every keystroke. In the page from a table: instant, but wrong for two countries out of eleven. In the page first, then corrected by the server: instant and right, but the total can move under the eyes. Chose the first one, with a wait of 300 ms after the last keystroke, because a total that moves is exactly what made people leave. To look at again if the price service gets slower than 500 ms.`;
+    return m; } });
+
 export const titre = "Fiche d'agent";
 export const note = "L'écran de terminal est un décor, le même pour tous les agents.";
 export const etats = [
@@ -80,11 +104,13 @@ export const etats = [
   { nom: "image-trop-lourde", poser: sur("shop-5", null, collerImage(11 << 20)), voir: ".v2-avis", montre: "L'image dépasse 10 Mo : elle n'est pas envoyée.", vrai: "Une très grande capture." },
 
   { famille: "Mission" },
-  { nom: "mission", variantes: [SOMBRE, PETIT], poser: sur("shop-5", "Mission"), voir: "[data-tache]", montre: "La fiche de mission. Chaque bloc dit qui l'écrit : l'agent ou Berlioz.", vrai: "L'onglet Mission." },
+  { nom: "mission", variantes: [SOMBRE, PETIT], poser: sur("shop-5", "Mission"), voir: "[data-tache]", montre: "La fiche de mission. Chaque bloc dit qui l'écrit. Sous l'objectif, l'heure d'ouverture et le dossier.", vrai: "L'onglet Mission." },
   { nom: "mission-bas", poser: sur("shop-5", "Mission", descendre), voir: ".v2-a-venir", montre: "La même, descendue : équipiers, journal, courrier, compte rendu à venir.", vrai: "La molette." },
   { nom: "mission-coupures", variantes: [SOMBRE, PETIT], depart: () => ({ missions: (m, _, { il_y_a }) => { m["shop-5"].faits.coupures = [{ heure: il_y_a(1500), reprise: il_y_a(1497) }, { heure: il_y_a(110), reprise: il_y_a(107), cause: "service" }, { heure: il_y_a(95), reprise: il_y_a(80), cause: "limite-usage" }, { heure: il_y_a(70), reprise: null, cause: "fournisseur" }, { heure: null, reprise: il_y_a(60) }, { heure: null, reprise: null }]; return m; } }), poser: sur("shop-5", "Mission", (p) => p.locator(".v2-coupures").evaluate((e) => { const p = e.closest(".v2-panneau"); p.scrollTop += e.closest("section").previousElementSibling.getBoundingClientRect().top - p.getBoundingClientRect().top; })), voir: ".v2-coupures", montre: "Ses tours coupés, sous le journal, chacun avec sa cause : ce que Berlioz sait, sans inventer une heure.", vrai: "Le service s'est arrêté pendant un tour, ou Claude l'a coupé." },
   { nom: "mission-vide", poser: sur("work-3", "Mission"), voir: "text=The agent will write it from your first message.", montre: "Rien d'écrit encore.", vrai: "Un agent neuf, avant son premier message." },
-  { nom: "mission-question", poser: sur("website-2", "Mission"), voir: ".v2-question", montre: "La question qui t'attend, en tête. On la lit ici ; on y répond dans le terminal.", vrai: "Il finit son tour sur une question." },
+  { nom: "mission-longue", variantes: [PETIT], depart: LONGUE, poser: sur("shop-5", "Mission"), voir: ".v2-faits", montre: "Un objectif de 80 mots : il s'affiche entier et pousse le reste vers le bas.", vrai: "Un agent qui détaille ce que « fini » veut dire." },
+  { nom: "mission-longue-journal", depart: LONGUE, poser: sur("shop-5", "Mission", async (p) => { await p.getByRole("region", { name: "Log" }).evaluate((e) => { const p = e.closest(".v2-panneau"); p.scrollTop += e.getBoundingClientRect().top - p.getBoundingClientRect().top; }); }), voir: '[aria-label="Log"] li', montre: "La même, descendue au journal : une entrée de 110 mots s'affiche entière, d'un seul bloc.", vrai: "La molette." },
+  { nom: "mission-question", variantes: [SOMBRE], poser: sur("website-2", "Mission"), voir: '[data-tache="t-attend"]', montre: "Un agent qui t'attend : l'en-tête et l'accueil le disent, l'onglet ne le redit pas. Sa tâche garde sa marque.", vrai: "Il finit son tour sur une question." },
 
   { famille: "Un agent que l'on garde" },
   { nom: "persistant", cas: "persistants", variantes: [SOMBRE, PETIT], poser: sur("communication"), voir: '[data-action="retirer"]', montre: "Ni mission, ni onglet Mission : son dossier à la place.", vrai: "Un clic sur un agent permanent." },
@@ -96,7 +122,7 @@ export const etats = [
 
   { famille: "Terminer la mission" },
   { nom: "terminer-demande", poser: sur("shop-5", "Mission", clic('[data-action="terminer"]')), voir: '[data-action="confirmer-fin"]', montre: "La demande de confirmation, en bas de la fiche.", vrai: "« Finish the mission »." },
-  { nom: "terminer-en-cours", depart: () => ({ missions: (m) => { m["shop-5"].faits.etat = "en-cloture"; return m; } }), poser: sur("shop-5", "Mission"), voir: 'p.v2-terminer[role="status"]', montre: "L'agent écrit son compte rendu.", vrai: "Juste après la confirmation." },
+  { nom: "terminer-en-cours", variantes: [SOMBRE, PETIT], depart: () => ({ missions: (m) => { m["shop-5"].faits.etat = "en-cloture"; return m; } }), poser: sur("shop-5", "Mission"), voir: 'p.v2-terminer[role="status"]', montre: "L'agent écrit son compte rendu : l'en-tête et la ligne de l'accueil disent « Finishing ».", vrai: "Juste après la confirmation." },
   { nom: "terminer-incomplet", poser: sur("shop-5", "Mission", (p) => p.evaluate(() => window.berliozExemple.alerter("shop-5", "compte-rendu-incomplet", { manque: ["Ce qui reste", "Les difficultés"] }))), voir: '.v2-bandeau[role="alert"]', montre: "Le compte rendu est incomplet : un bandeau dit ce qui manque, et la mission reste ouverte.", vrai: "L'agent finit son tour sans avoir tout rempli." },
   { nom: "terminee", ancre: "projets/shop", poser: async (p) => { await clic('[data-passee="shop-4"]')(p); await p.locator(".v2-rendu").waitFor(); await descendre(p); }, voir: ".v2-rendu", montre: "Mission terminée : le compte rendu en cinq parties. L'agent est éteint, plus rien ne le rallume.", vrai: "Une mission passée, depuis la page de son projet." },
 
@@ -104,6 +130,8 @@ export const etats = [
   { nom: "courrier", variantes: [SOMBRE], poser: sur("shop-5.designer-1", "Messages"), voir: "[data-refuse]", montre: "Un message reçu, un envoyé, un refusé par Berlioz, un qui n'est pas arrivé.", vrai: "Un équipier qui a voulu écrire à un autre que son agent." },
   { nom: "courrier-vide", poser: sur("work-3", "Messages"), voir: "text=No messages yet.", montre: "Aucun message.", vrai: "Un agent neuf." },
   { nom: "courrier-long", depart: () => ({ courrier: (l, g) => Array.from({ length: 24 }, (_, i) => ({ ...l[1 + (i % 2)], heure: g.il_y_a(300 - i * 11) })) }), poser: sur("shop-5", "Messages"), voir: ".v2-courrier", montre: "Vingt-quatre messages : le dernier est en bas, la liste s'ouvre dessus.", vrai: "Un agent et ses équipiers qui se parlent beaucoup." },
+  { nom: "courrier-message-long", depart: unLong(GARDE), poser: sur("shop-5", "Messages"), voir: ".v2-courrier", montre: "Un message de 150 mots, tel que le service le garde : ses 200 premiers caractères, sur une ligne. La suite n'existe pas dans la fenêtre.", vrai: "Un agent écrit un long compte rendu à un autre." },
+  { nom: "courrier-message-entier", depart: unLong(LONG), poser: sur("shop-5", "Messages"), voir: ".v2-courrier", montre: "Le même, si le service le rendait entier : tout s'affiche à la suite, les paragraphes et la liste se collent. Pour juger, rien ne le produit aujourd'hui.", vrai: "Impossible aujourd'hui." },
   { nom: "courrier-entre-deux", ancre: "graphe", poser: async (p) => { await p.locator('[data-trait="shop-5>shop-5.designer-1"]').focus(); await p.keyboard.press("Enter"); }, voir: ".v2-filtre", montre: "Seulement l'échange entre deux agents.", vrai: "Un clic sur un trait du graphe." },
   { nom: "courrier-indisponible", depart: () => ({ refus: { "courrier.lister": "Berlioz can't read this right now. Try again in a few minutes." } }), poser: sur("shop-5", "Messages"), voir: "text=Messages aren't available.", montre: "Le courrier ne se lit pas.", vrai: "Le service n'a pas pu le rendre." },
 
@@ -123,9 +151,7 @@ export const etats = [
 ];
 
 export const manques = [
-  "L'agent dont la fiche est ouverte : rien ne le marque dans la liste de gauche.",
-  "La question qui t'attend : elle se lit dans l'onglet Mission et dans le terminal, pas dans l'en-tête. Un équipier n'a pas d'onglet Mission : sa question ne se lit que dans son terminal, ou sur l'accueil quand aucune fiche n'est ouverte.",
-  "Mission en clôture : seul le bas de l'onglet Mission le dit. L'en-tête garde « Working » et « Turn off ».",
+  "La question qui t'attend : elle se lit dans le terminal, et sur l'accueil quand aucune fiche n'est ouverte.",
   "Agent en train de s'éteindre : pas d'état, seul le bouton grisé.",
   "Contexte presque plein : aucun signal.",
   "Agent ouvert hors de Berlioz (`origine: externe`, sans terminal au contrat) : la fiche ne le prévoit pas.",

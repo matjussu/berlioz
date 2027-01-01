@@ -72,6 +72,22 @@ try {
   const revenu = { b: await boite(carte("shop-5")), j: await boite(carte("main-agent")) };
   check(Math.abs(revenu.b.x - revenu.j.x - (apres.b.x - avant.j.x)) < 2, "elle garde sa place quand on change de page");
 
+  // Une carte que la fiche cacherait : la vue glisse juste assez, et revient. Les cartes gardent leurs places entre elles.
+  const tout = () => page.locator("[data-carte]").evaluateAll((l) => l.map((e) => { const b = e.getBoundingClientRect(); return [e.dataset.carte, Math.round(b.x), Math.round(b.y), Math.round(b.width)]; }));
+  const repos = await tout();
+  const [aGauche, aDroite] = [repos.reduce((a, b) => (b[1] < a[1] ? b : a)), repos.reduce((a, b) => (b[1] > a[1] ? b : a))];
+  const ouverte = async (nom) => { await page.locator(carte(nom)).click(); await page.locator(`[data-fiche="${nom}"] .xterm-rows`).waitFor(); await page.waitForTimeout(500); return { cartes: await tout(), bord: (await boite(".v2-dock")).x, lue: await boite(carte(nom)) }; };
+  const g = await ouverte(aGauche[0]);
+  check(g.lue.d <= g.bord && JSON.stringify(g.cartes) === JSON.stringify(repos), `une carte déjà visible : rien ne bouge (${aGauche[0]})`);
+  await page.locator("[data-fermer]").click();
+  const d = await ouverte(aDroite[0]);
+  const ecarts = new Set(d.cartes.map(([, x, y, l], i) => [repos[i][1] - x, repos[i][2] - y, repos[i][3] - l].join()));
+  check(aDroite[1] + aDroite[3] > d.bord && d.lue.d <= d.bord && d.bord - d.lue.d < 20 && ecarts.size === 1, `une carte sous la fiche : la vue glisse d'un bloc, juste assez (${aDroite[0]}, ${[...ecarts]})`);
+  check((await page.locator("[data-lue]").count()) === 1 && (await page.locator(`${carte(aDroite[0])}[data-lue]`).count()) === 1, "sa carte est marquée, et elle seule");
+  await page.locator("[data-fermer]").click();
+  await page.waitForTimeout(300);
+  check(JSON.stringify(await tout()) === JSON.stringify(repos), "fiche fermée, la vue revient à sa place");
+
   // Une vue réglée à la main d'abord : elle ne doit pas cacher la carte lue, fiche ouverte.
   const fond = await boite("[data-surface=graphe]");
   await page.mouse.move(fond.x + 20, fond.y + 20);

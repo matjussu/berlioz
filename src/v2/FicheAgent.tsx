@@ -8,7 +8,7 @@ import { Capot } from "./Capot";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { Courrier } from "./Courrier";
-import { bande, luA, missionsOuvertes, neSeRelitPlus, type MissionLue, type MissionOuverte } from "./mission";
+import { bande, luA, missionsOuvertes, neSeRelitPlus, type MissionLue, type MissionOuverte, seTermine } from "./mission";
 import { Nom } from "./Nom";
 import { OngletMission } from "./OngletMission";
 import { Avatar } from "./Avatar";
@@ -312,6 +312,7 @@ export function FicheAgent({
   // Seul un agent de travail a une fiche de mission (contrat, section 3).
   const onglets = ONGLETS.filter((o) => o.id !== "mission" || agent.type === "travail");
   const pause = attendReprise(agent);
+  const enCloture = seTermine(agent.nom, service);
   const arrete = agent.etat === "eteint" || agent.etat === "interrompu";
 
   const lire = (o: Onglet) => {
@@ -363,7 +364,7 @@ export function FicheAgent({
               </p>
             )}
           </div>
-          <PuceEtat agent={agent} />
+          <PuceEtat agent={agent} enCloture={enCloture} />
         </div>
         <div className="rk-fiche-actions v2-gestes" onKeyDown={aConfirmer ? surEchap(() => setAConfirmer(false)) : undefined}>
           {/* Mission close : un projet se reprend avec un agent neuf (contrat, section 8). */}
@@ -517,7 +518,7 @@ export function FicheAgent({
           agent={agent}
           mission={mission}
           courrier={courrier}
-          enCloture={service.clotures.includes(agent.nom)}
+          enCloture={enCloture}
           onTerminer={() => {
             ongletLu()?.focus();
             void service.terminer(agent.nom);
