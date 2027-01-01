@@ -47,7 +47,6 @@ export const manques = [
   "Un agent qui en attend un autre : ni les cartes ni le trait ne le disent.",
   "Un message refusé par Berlioz ou resté en route : rien ne se voit, seul un message arrivé fait passer un carré.",
   "Remettre les cartes à leur place : « Show all » recadre, il ne range pas.",
-  "Mission en clôture : la carte garde « Working ».",
   "Les places des cartes qui ne se lisent pas : elles reprennent leur place d'origine, sans un mot.",
   "Agent ouvert hors de Berlioz (`origine: externe`) : rien ne le prévoit.",
 ];

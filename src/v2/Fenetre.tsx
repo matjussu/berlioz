@@ -14,6 +14,7 @@ import { Dock, places } from "./Dock";
 import type { Demande } from "./FicheAgent";
 import { Graphe } from "./Graphe";
 import type { Pos } from "./graphe-calcul";
+import { seTermine } from "./mission";
 import { Planning } from "./Planning";
 import { Projets } from "./Projets";
 import { jour } from "./projets-lecture";
@@ -34,6 +35,8 @@ const PAGES = [
   { id: "reglages", libelle: "Settings" },
 ] as const;
 type Page = (typeof PAGES)[number]["id"];
+/** On y va pour lire ou écrire sur toute la largeur : les fiches ouvertes se ferment en arrivant. */
+const SANS_FICHE: readonly Page[] = ["projets", "reglages"];
 
 /** Une page, et ce qu'on y lit : le projet ouvert. */
 type Lieu = { page: Page; detail: string | null };
@@ -289,6 +292,8 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   const allerA = (p: Page, d: string | null = null, cible = 'main [data-action="liste-projets"], main [aria-current="page"]') => {
     window.history.replaceState(null, "", d ? `#${p}/${encodeURIComponent(d)}` : `#${p}`);
     change.current = cible;
+    // Une fiche demandée depuis la page d'un projet y reste ; revenir à la liste des projets la ferme.
+    if (SANS_FICHE.includes(p) && (p !== page || !d)) setDock(dockVide);
     setLieu({ page: p, detail: d });
   };
   const ouvrirUnAgent = async (projet?: string) => {
@@ -376,6 +381,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
             <Graphe
               agents={agents}
               lue={dock.lue}
+              enCloture={(nom) => seTermine(nom, service)}
               cache={(dispo) => places(dock.ouverts.length, largeur, dispo).total}
               passages={service.passages}
               echanges={service.echanges}

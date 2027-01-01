@@ -49,7 +49,7 @@ function useHorloge(passages: Pulse[], anime: boolean, visible: boolean): number
 
 type Prise = { nom: string | null; x: number; y: number; origine: Pos; bouge: boolean };
 
-export function Graphe({ agents, lue, cache, passages, echanges, posees, cases, onPoser, onOuvrir, onCourrier }: {
+export function Graphe({ agents, lue, cache, passages, echanges, posees, cases, enCloture, onPoser, onOuvrir, onCourrier }: {
   agents: FicheAgent[];
   /** L'agent dont la fiche est ouverte. */
   lue: string | null;
@@ -60,6 +60,7 @@ export function Graphe({ agents, lue, cache, passages, echanges, posees, cases, 
   posees: Record<string, Pos>;
   /** Les cases reçues par les cartes que personne n'a posées ; survit au changement de page. */
   cases: { current: Map<string, Pos> };
+  enCloture: (nom: string) => boolean;
   onPoser: (nom: string, p: Pos) => void;
   onOuvrir: (nom: string) => void;
   onCourrier: (nom: string, avec: string) => void;
@@ -249,7 +250,7 @@ export function Graphe({ agents, lue, cache, passages, echanges, posees, cases, 
               <span className="min-w-0 flex-1">
                 <span className="rk-graphe-nom"><Nom>{nomCourt(a)}</Nom></span>
                 <span className="rk-graphe-role">{a.type === "travail" ? (a.projet ?? "No project") : LIBELLE_TYPE[a.type]}</span>
-                <PuceEtat agent={a} />
+                <PuceEtat agent={a} enCloture={enCloture(a.nom)} />
               </span>
             </button>
           );

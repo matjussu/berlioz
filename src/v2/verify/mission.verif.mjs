@@ -96,6 +96,31 @@ try {
   await page.locator('[data-fiche="shop-5.reviewer-1"]').waitFor();
   check(true, "sa fiche dit qui il attend, et y mène");
   check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
+
+  // En clôture, le même mot partout où l'état de l'agent se lit, sans orange.
+  const autre = await page.context().newPage();
+  autre.setDefaultTimeout(8000);
+  await autre.setViewportSize({ width: 1440, height: 900 });
+  await autre.addInitScript(() => {
+    localStorage.clear();
+    window.berliozDepart = { missions: (m) => ((m["shop-5"].faits.etat = "en-cloture"), m) };
+  });
+  const dit = async (selecteur) => {
+    const puce = autre.locator(`${selecteur} .v2-puce`).first();
+    await puce.waitFor();
+    return puce.evaluate((e) => `${e.innerText.trim().toLowerCase()}${e.className.includes("alerte") ? " en orange" : ""}`);
+  };
+  await autre.goto(`${BASE}/v2.html?exemple`);
+  await autre.locator('[data-agent="main-agent"] button').first().click();
+  await autre.getByRole("button", { name: /^\d+ more$/ }).click();
+  const mots = [await dit('[data-ouverte="shop-5"]')];
+  await autre.locator('[data-page="graphe"]').click();
+  mots.push(await dit('[data-carte="shop-5"]'));
+  await autre.locator('[data-page="projets"]').click();
+  await autre.locator('button[data-projet="shop"]').click();
+  mots.push(await dit('[data-mission="shop-5"]'));
+  check(mots.join() === "finishing,finishing,finishing", `en clôture, chez le principal, au graphe et sur la page du projet : ${mots.join(", ")}`);
+  await autre.close();
 } finally {
   await s.close();
 }

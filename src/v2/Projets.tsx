@@ -13,6 +13,7 @@ import { duree } from "./duree";
 import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lecture";
 import { nomDe, nomParmi } from "./agents";
 import { Avatar } from "./Avatar";
+import { seTermine } from "./mission";
 import { PuceEtat } from "./PuceEtat";
 import { IMAGE, Lecture } from "./Lecture";
 import { EnLigne, Lignes } from "./Texte";
@@ -161,7 +162,7 @@ function Document({ nom, chemin, image, onLire }: { nom: string; chemin: string;
 
 const SANS_TITRE = <span className="v2-rien">No goal yet</span>;
 
-function Ouverte({ mission, agent, onOuvrir }: { mission: MissionProjet; agent: FicheAgent | undefined; onOuvrir: (nom: string) => void }) {
+function Ouverte({ mission, agent, enCloture, onOuvrir }: { mission: MissionProjet; agent: FicheAgent | undefined; enCloture: boolean; onOuvrir: (nom: string) => void }) {
   const nom = agent ? nomDe(agent) : mission.agent;
   return (
     <li>
@@ -171,7 +172,7 @@ function Ouverte({ mission, agent, onOuvrir }: { mission: MissionProjet; agent: 
           <strong title={nom}>{nom}</strong>
           <span title={mission.titre ?? undefined}>{mission.titre ? <EnLigne>{mission.titre}</EnLigne> : SANS_TITRE}</span>
         </span>
-        {agent && <PuceEtat agent={agent} />}
+        {agent && <PuceEtat agent={agent} enCloture={enCloture} />}
       </button>
     </li>
   );
@@ -242,7 +243,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
             ) : (
               <ul className="v2-missions-ouvertes">
                 {ouvertes.map((m) => (
-                  <Ouverte key={m.fiche} mission={m} agent={agentDe(agents, m)} onOuvrir={onOuvrir} />
+                  <Ouverte key={m.fiche} mission={m} agent={agentDe(agents, m)} enCloture={seTermine(m.agent, service)} onOuvrir={onOuvrir} />
                 ))}
               </ul>
             )}

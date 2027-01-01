@@ -167,7 +167,7 @@ const MONTREES = 3;
 
 /** À la place de la bande, chez l'agent principal : tout ce qui est ouvert. Trois
  *  lignes, puis le reste à la demande : le terminal garde sa place. */
-function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; onOuvrir: (nom: string) => void }) {
+function MissionsOuvertes({ missions, enCloture, onOuvrir }: { missions: MissionOuverte[]; enCloture: (nom: string) => boolean; onOuvrir: (nom: string) => void }) {
   const { t } = useHeureMinute();
   const [toutes, setToutes] = useState(false);
   const caches = missions.length - MONTREES;
@@ -189,7 +189,7 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
                     mission.sections.objectif || <span className="v2-rien">No goal yet</span>
                   )}
                 </span>
-                <PuceEtat agent={agent} />
+                <PuceEtat agent={agent} enCloture={enCloture(agent.nom)} />
               </button>
             </li>
           ))}
@@ -470,6 +470,7 @@ export function FicheAgent({
       {agent.type === "principal" ? (
         <MissionsOuvertes
           missions={missionsOuvertes(lignesAccueil(agents, true).map((l) => l.agent), service.missions)}
+          enCloture={(nom) => seTermine(nom, service)}
           onOuvrir={onOuvrir}
         />
       ) : (

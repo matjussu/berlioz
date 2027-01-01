@@ -71,7 +71,6 @@ export const etats = [
 export const manques = [
   "Retirer un projet de la liste : ni le contrat ni la fenêtre ne le prévoient.",
   "Changer sa description, son état, ses liens ou ses documents clés : ils se lisent ici, et s'écrivent à la main dans son `projet.json`.",
-  "Mission en clôture : la ligne d'une mission ouverte montre l'état de l'agent, pas celui de la mission.",
   "Un dossier sans git : les commits et les langages manquent, sans un mot.",
   "La lecture en cours : rien n'est écrit tant que la liste ou la page n'est pas arrivée.",
   "Chercher un projet, ou changer l'ordre de la liste.",

@@ -1,5 +1,5 @@
 // Vérifie qu'une fiche ouverte laisse à chaque page sa pleine largeur, sans texte écrit à la verticale, à
-// 1024 px, sur les données d'exemple. Lancer `pnpm dev:v2` d'abord, puis
+// 1024 px, et qu'elle se ferme en allant aux projets ou aux réglages, sur les données d'exemple. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/etroit.verif.mjs`.
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
@@ -22,22 +22,24 @@ const debout = () => {
   return { lus, pris };
 };
 try {
-  /** Le nom, les clics qui y mènent, et ce qui doit y être. */
+  /** Le nom, les clics qui y mènent, ce qui doit y être, et les fiches qui restent ouvertes. */
   const PAGES = [
-    ["accueil", [], "[data-agent]"],
-    ["planning", ['[data-page="planning"]'], "[data-planning]"],
-    ["graphe", ['[data-page="graphe"]'], ".v2-carte"],
-    ["projets", ['[data-page="projets"]'], "button[data-projet]"],
-    ["page d'un projet", ['[data-page="projets"]', 'button[data-projet="shop"]'], "[data-mission]"],
-    ["réglages", ['[data-page="reglages"]'], "[data-lien]"],
-    ["automatisations", ['[data-page="reglages"]', '[data-onglet="automatisations"]', '[data-automatisation="dependencies"] [data-action="modifier"]'], "[data-correction]"],
-    ["comptes", ['[data-page="reglages"]', '[data-onglet="comptes"]'], "[data-branchement]"],
+    ["accueil", [], "[data-agent]", 1],
+    ["planning", ['[data-page="planning"]'], "[data-planning]", 1],
+    ["graphe", ['[data-page="graphe"]'], ".v2-carte", 1],
+    ["projets", ['[data-page="projets"]'], "button[data-projet]", 0],
+    ["page d'un projet", ['[data-page="projets"]', 'button[data-projet="shop"]'], "[data-mission]", 0],
+    ["fiche ouverte depuis un projet", ['[data-page="projets"]', 'button[data-projet="shop"]', '[data-mission="shop-5"]'], "[data-fiche]", 1],
+    ["retour à la liste des projets", ['[data-page="projets"]', 'button[data-projet="shop"]', '[data-mission="shop-5"]', '[data-action="liste-projets"]'], "button[data-projet]", 0],
+    ["réglages", ['[data-page="reglages"]'], "[data-lien]", 0],
+    ["automatisations", ['[data-page="reglages"]', '[data-onglet="automatisations"]', '[data-automatisation="dependencies"] [data-action="modifier"]'], "[data-correction]", 0],
+    ["comptes", ['[data-page="reglages"]', '[data-onglet="comptes"]'], "[data-branchement]", 0],
   ];
-  for (const [nom, clics, pret] of PAGES) {
+  for (const [nom, clics, pret, fiches] of PAGES) {
     const page = await s.page.context().newPage();
     page.setDefaultTimeout(8000);
     await page.setViewportSize({ width: 1024, height: 720 });
-    // La fiche s'ouvre par l'accueil, et reste ouverte d'une page à l'autre.
+    // La fiche s'ouvre par l'accueil ; le planning et le graphe la gardent.
     await page.addInitScript(() => localStorage.clear());
     await page.goto(`${BASE}/v2.html?exemple#accueil`);
     await page.locator('[data-agent="shop-5"] button').first().click();
@@ -48,8 +50,10 @@ try {
     await page.waitForTimeout(400);
     const { lus, pris } = await page.evaluate(debout);
     const large = await page.locator("main").evaluate((e) => e.getBoundingClientRect().width);
-    check(large === 1024, `${nom} : pleine largeur sous la fiche (${large} px)`);
-    check((await page.locator("[data-fiche]").count()) === 1 && lus > 3 && pris.length === 0, `${nom} : ${lus} textes, ${pris.join(" ; ") || "aucun à la verticale"}`);
+    check(large === 1024, `${nom} : pleine largeur (${large} px)`);
+    const restees = await page.locator("[data-fiche]").count();
+    check(restees === fiches, `${nom} : ${fiches ? "la fiche est ouverte" : "la fiche s'est fermée"} (${restees})`);
+    check(lus > 3 && pris.length === 0, `${nom} : ${lus} textes, ${pris.join(" ; ") || "aucun à la verticale"}`);
     await page.close();
   }
 } finally {

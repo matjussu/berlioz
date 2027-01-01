@@ -77,7 +77,7 @@ export const etats = [
 
   { famille: "Quand le service ne répond plus" },
   { nom: "service-coupe", ancre, avant: service("absent"), poser: ensuite(attendre("[data-lien]"), jouer("couper")), voir: "[data-coupure]", montre: "Les réglages restent, en gris.", vrai: "Le service s'arrête." },
-  { nom: "avec-fiche", variantes: [PETIT], ancre: "accueil", poser: async (p) => { await p.locator('[data-agent="shop-5"] button').first().click(); await p.locator('[data-fiche="shop-5"] .xterm-rows').waitFor(); await p.locator('[data-page="reglages"]').click(); await p.locator('[data-surface="reglages"]').waitFor(); }, voir: '[data-fiche="shop-5"]', montre: "Une fiche restée ouverte passe par-dessus les réglages : leurs champs et une partie des onglets sont dessous, il faut la fermer.", vrai: "Aller aux réglages sans fermer la fiche." },
+  { nom: "depuis-une-fiche", variantes: [PETIT], ancre: "accueil", poser: async (p) => { await p.locator('[data-agent="shop-5"] button').first().click(); await p.locator('[data-fiche="shop-5"] .xterm-rows').waitFor(); await p.waitForFunction(() => document.activeElement.closest("[data-fiche]")); await p.locator('[data-page="reglages"]').focus(); await p.keyboard.press("Enter"); await p.locator('[data-fiche]').waitFor({ state: "detached" }); }, voir: "[data-lien]", montre: "Une fiche était ouverte sur l'accueil : elle s'est fermée, les réglages sont entiers. Le clavier reste sur « Settings ».", vrai: "Aller aux réglages depuis une fiche ouverte." },
 ];
 
 export const manques = [
