@@ -902,17 +902,27 @@ test("panne de Claude : trois essais a 5, 15 et 45 minutes, puis Berlioz renonce
   t.mock.timers.tick(3 * MIN);
   assert.equal(a.couper().quand, debut);
   assert.match(a.etat().interruption.erreur, /after 3 tries, so Berlioz stopped trying\. Turn this agent on again/);
-  assert.deepEqual([a.essai(), m.alertes()], [[null, null, null], 2]);
+  // Aucun essai prevu, trois joues : la fenetre n'a rien a lire dans la phrase.
+  assert.deepEqual([a.essai(), m.alertes()], [[null, 3, null], 2]);
+  for (const reprise_limite of [false, true]) {
+    ecrireJson(m.l.reglages, { reprise_limite });
+    m.agents.replanifier();
+    assert.deepEqual(a.essai(), [null, 3, null]);
+  }
   assert.deepEqual(a.coupures(), [{ heure: debut, reprise: null, cause: "fournisseur" }]);
   // Un collegue lui ecrit pendant la panne : ni essai de plus, ni alerte de plus.
+  // Le reglage coupe n'y change rien : les trois essais ont bien ete joues.
+  ecrireJson(m.l.reglages, { reprise_limite: false });
   a.dire("message", { auteur: "main-agent" });
   a.couper();
-  assert.deepEqual([a.essai(), m.alertes(), a.coupures().length], [[null, null, null], 2, 1]);
+  assert.deepEqual([a.essai(), m.alertes(), a.coupures().length], [[null, 3, null], 2, 1]);
+  ecrireJson(m.l.reglages, {});
   await m.agents.reprendreLimites(Date.now() + 1000 * MIN);
   assert.equal(a.etat().etat, "interrompu");
 
   // « Turn on » : trois essais neufs, la meme coupure, et l'utilisateur sait que cela rate encore.
   await m.agents.rallumer(a.nom);
+  assert.equal(a.etat().interruption?.essais ?? null, null);
   await attendre(() => a.t.tape.split("Une erreur de Claude").length === 5);
   a.dire("message", { auteur: "berlioz" });
   t.mock.timers.tick(3 * MIN);

@@ -15,12 +15,13 @@ function monterLecture() {
   for (const d of [mission, path.join(b, "artefacts", "sous")]) fs.mkdirSync(d, { recursive: true });
   ecrireJson(l.reglages, { dossier_projets: path.dirname(projet) });
   const poser = (f, t = "bonjour") => { fs.writeFileSync(f, t); return f; };
+  const signales = [];
   const capot = { fichiers: [] };
   const agents = { fiches: () => [{ mission: path.join(l.missions, "m2") }], decrire: async () => capot };
   fs.mkdirSync(path.join(l.missions, "m2"));
   ecrireJson(path.join(mission, "faits.json"), { ouverte: "2026-12-29T10:00:00+01:00" });
-  const g = gestesLecture({ lieux: l, agents });
-  return { l, projet, b, mission, poser, capot, g, lire: (chemin) => g["fichier.lire"]({ chemin }) };
+  const g = gestesLecture({ lieux: l, agents, abimes: () => signales.map((fichier) => ({ fichier })) });
+  return { signales, l, projet, b, mission, poser, capot, g, lire: (chemin) => g["fichier.lire"]({ chemin }) };
 }
 
 test("fichier.lire : ce que Berlioz a designe, et rien d'autre", async () => {
@@ -65,6 +66,40 @@ test("fichier.lire : etre designe ne suffit pas pour un secret, un lien qui sort
   // Un gros fichier est coupe, meme au milieu d'un caractere.
   const gros = m.lire(m.poser(artefact("gros.txt"), `a${"é".repeat(TAILLE_MAX)}`));
   assert.deepEqual([gros.tronque, gros.taille, gros.texte.length], [true, 2 * TAILLE_MAX + 1, TAILLE_MAX / 2]);
+});
+
+test("fichier.lire : un fichier signale abime, lui seul, et tant qu'il est signale", () => {
+  const m = monterLecture();
+  const dossier = path.join(m.l.dossier, "agents", "scout");
+  fs.mkdirSync(dossier, { recursive: true });
+  const fiche = m.poser(path.join(dossier, "agent.json"), '{"nom":"sco');
+  const voisin = m.poser(path.join(dossier, "programme.json"), "{}");
+  assert.throws(() => m.lire(fiche), /lists itself/);
+  m.signales.push(fiche);
+  assert.deepEqual(m.lire(fiche), { chemin: fiche, nom: "agent.json", taille: 11, texte: '{"nom":"sco', tronque: false });
+  for (const f of [voisin, dossier, `${dossier}/../scout/agent.json`]) assert.throws(() => m.lire(f), /lists itself/, f);
+  assert.throws(() => m.g["artefact.image"]({ chemin: fiche }), /lists itself/);
+  // Signale ne suffit pas pour un fichier reserve, un dossier, un binaire, un lien.
+  const cle = m.poser(path.join(dossier, "credentials.json"), "{");
+  m.signales.push(m.poser(m.l.service, "{"), cle, dossier, voisin);
+  for (const f of [m.l.service, cle]) assert.throws(() => m.lire(f), /doesn't open this file/, f);
+  assert.throws(() => m.lire(dossier), /not a file/);
+  m.poser(voisin, "\0\0");
+  assert.throws(() => m.lire(voisin), /isn't text/);
+  m.poser(fiche, "x".repeat(TAILLE_MAX + 1));
+  assert.deepEqual([m.lire(fiche).tronque, m.lire(fiche).texte.length], [true, TAILLE_MAX]);
+  m.poser(voisin, "{}");
+  for (const cible of [voisin, m.poser(path.join(m.l.dossier, "dehors.txt"))]) {
+    fs.rmSync(fiche);
+    fs.symlinkSync(cible, fiche);
+    assert.throws(() => m.lire(fiche), /doesn't open this file/, cible);
+  }
+  fs.rmSync(fiche);
+  assert.throws(() => m.lire(fiche), /no longer exists/);
+  // Repare et relu : il n'est plus signale.
+  m.poser(fiche, "{}");
+  m.signales.length = 0;
+  assert.throws(() => m.lire(fiche), /lists itself/);
 });
 
 test("artefact.image : une vraie image posee dans artefacts/, et rien d'autre", () => {

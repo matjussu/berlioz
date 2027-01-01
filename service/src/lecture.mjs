@@ -8,6 +8,7 @@ import { ErreurRequete, texte } from "./protocole.mjs";
 
 export const TAILLE_MAX = 512 * 1024;
 export const IMAGE_MAX = 4 << 20;
+const HORS = Symbol("hors du dossier");
 const refuser = (m) => { throw new ErreurRequete(m); };
 const reel = (f) => { try { return fs.realpathSync(f); } catch { return null; } };
 export const dansDossier = (f, dossier) => f.startsWith(dossier + path.sep);
@@ -24,21 +25,24 @@ export function typeImage(o) {
   return /^RIFF[\s\S]{4}WEBP/.test(tete) ? "image/webp" : null;
 }
 
-export function gestesLecture({ lieux, agents }) {
+export function gestesLecture({ lieux, agents, abimes = () => [] }) {
   const duCapot = new Set(); // chemins rendus par `capot.lire` depuis le demarrage du service
 
   // chemin designe -> dossier d'ou le fichier reel ne doit pas sortir, ou null (un CLAUDE.md est souvent un lien)
   const racine = (chemin) => {
     for (const { fichier, dossier } of fichiersDesProjets(lieux)) if (fichier === chemin) return dossier;
     for (const f of agents.fiches()) if (f.mission && path.join(f.mission, "mission.md") === chemin) return f.mission;
-    return duCapot.has(chemin) ? null : undefined;
+    if (duCapot.has(chemin)) return null;
+    // Un fichier signale abime, tant qu'il l'est. Lui seul : s'il est devenu un lien, ce n'est plus lui.
+    if (abimes().some((a) => a.fichier === chemin)) return fs.lstatSync(chemin, { throwIfNoEntry: false })?.isSymbolicLink() ? HORS : path.dirname(chemin);
+    return undefined;
   };
 
   // Le debut d'un fichier designe, `max` octets au plus, et sa taille.
   const lire = (chemin, dossier, max) => {
     if (dossier === undefined) refuser("Berlioz only opens the files it lists itself. Open this one in another program.");
     const vrai = reel(chemin) ?? refuser("This file no longer exists.");
-    if (reserve(chemin) || reserve(vrai) || (dossier && !dansDossier(vrai, reel(dossier)))) refuser("Berlioz doesn't open this file: it may hold secrets, or sit outside the project. Open it in another program.");
+    if (reserve(chemin) || reserve(vrai) || dossier === HORS || (dossier && !dansDossier(vrai, reel(dossier)))) refuser("Berlioz doesn't open this file: it may hold secrets, or sit outside the project. Open it in another program.");
     if (!fs.statSync(vrai).isFile()) refuser("This is a folder, not a file.");
     const fd = fs.openSync(vrai, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     try {

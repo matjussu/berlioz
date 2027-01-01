@@ -441,12 +441,14 @@ export class Agents {
   // Quand Berlioz le relancera, d'apres le reglage, la cause et les essais deja faits.
   #planifier(a, cause, retour) {
     const p = a.panne;
+    // Renonce : aucun essai prevu, et combien ont ete joues, meme si le reglage est coupe depuis.
+    if (p?.passagere && p.faites >= ESSAIS_MIN.length) return { ...SANS_REPRISE, essais: p.faites };
     if (!this.#repriseVoulue()) {
       if (p) p.prevue = null;
       return SANS_REPRISE;
     }
     if (cause === "limite-usage") return { ...SANS_REPRISE, reprise_prevue: retour && this.#prevoir(a, Date.parse(retour) + MARGE_MS) };
-    if (!p?.passagere || p.faites >= ESSAIS_MIN.length) return SANS_REPRISE;
+    if (!p?.passagere) return SANS_REPRISE;
     // Un essai a pu travailler longtemps avant d'etre coupe : jamais moins de cinq minutes apres.
     p.prevue ??= this.#prevoir(a, Math.max(Date.parse(p.depuis) + ESSAIS_MIN[p.faites] * this.minute, p.faites ? Date.now() + ESSAIS_MIN[0] * this.minute : 0));
     return { reprise_prevue: p.prevue, essai: p.faites + 1, essais: ESSAIS_MIN.length };

@@ -64,7 +64,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   });
 
   // Le port d'abord : s'il est pris, rien n'a encore ete lance.
-  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, accueil: () => abimesDuMoment().map((x) => ["fichier.abime", x]), plus: { ...notes, ...gestesReglages(l, emettre, () => regles.principal(), (p) => { if ("reprise_limite" in p) agents.replanifier(); }), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...gestesImages({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
+  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, accueil: () => abimesDuMoment().map((x) => ["fichier.abime", x]), plus: { ...notes, ...gestesReglages(l, emettre, () => regles.principal(), (p) => { if ("reprise_limite" in p) agents.replanifier(); }), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents, abimes: abimesDuMoment }), ...gestesImages({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
   const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
   vider();
   // Avant la porte : qui la trouve ouverte lit ici l'adresse de ce service, jamais celle du precedent.

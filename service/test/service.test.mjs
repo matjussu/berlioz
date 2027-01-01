@@ -636,8 +636,11 @@ test("fichier abime : le service demarre, chaque fenetre l'apprend avec le fichi
       await new Promise((ok) => ws.on("open", ok));
       ws.send('{"id":1,"method":"service.etat"}');
       ws.send('{"id":2,"method":"agents.lister"}');
+      // « Show the file » : un fichier signale se lit, son voisin non.
+      ws.send(JSON.stringify({ id: 4, method: "fichier.lire", params: { chemin: l.agent("tester").fiche } }));
+      ws.send(JSON.stringify({ id: 5, method: "fichier.lire", params: { chemin: l.agent(sain).fiche } }));
       ws.send(JSON.stringify({ id: 3, method: "mission.lire", params: { agent: sain } })); // relit le fichier
-      await attendre(() => [1, 2, 3].every((id) => recus.some((r) => r.id === id)));
+      await attendre(() => [1, 2, 3, 4, 5].every((id) => recus.some((r) => r.id === id)));
       ws.close();
       return recus;
     };
@@ -646,7 +649,9 @@ test("fichier abime : le service demarre, chaque fenetre l'apprend avec le fichi
       assert.deepEqual(abimes.map((a) => [a.quoi, a.nom]).sort(), [["agent", "designer"], ["agent", "scout"], ["agent", "tester"], ["automatisation", "morning"], ["mission", sain], ["notes", "notes"]]);
       for (const a of abimes) assert.ok(/^[^.]*damaged\.$/.test(a.message) && fs.existsSync(a.fichier), a.message);
       assert.deepEqual(recus.find((r) => r.id === 1).result.abimes, abimes);
-      assert.match(recus.find((r) => r.id === 3).error, /can't read this mission.*faits\.json.*repair/);
+      assert.equal(recus.find((r) => r.id === 4).result.texte, '{"nom":"tes');
+      assert.match(recus.find((r) => r.id === 5).error, /lists itself/);
+      assert.match(recus.find((r) => r.id === 3).error, /^Berlioz can't read this mission: its file is missing or damaged\.$/);
       assert.deepEqual(recus.find((r) => r.id === 2).result.map((a) => a.nom), [sain]);
     }
     assert.equal(notes.filter((n) => n.startsWith("damaged file")).length, 6);
