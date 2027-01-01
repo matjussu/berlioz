@@ -12,6 +12,7 @@ import { attendre, monter, neuf } from "./faux.mjs";
 import { ouvrirFenetres } from "../src/fenetre.mjs";
 import { demarrerService } from "../src/service.mjs";
 import { ecrireJson, heure, jour, lireJson } from "../src/fichiers.mjs";
+import { TEXTE_MAX } from "../src/courrier.mjs";
 import { gestesGraphe } from "../src/graphe.mjs";
 import { gestesNotes } from "../src/notes.mjs";
 import { ouvrirPorte, viderAttente } from "../src/porte.mjs";
@@ -66,6 +67,23 @@ test("berlioz-signal : transmet et rend la reponse du service", async () => {
   assert.equal(recus.length, 1);
   assert.deepEqual([recus[0].agent, recus[0].lancement, recus[0].genre, recus[0].charge.gros.length], ["a-1", "L", "signal", 4000]);
   assert.equal(fs.existsSync(l.attente), false);
+});
+
+test("berlioz-signal : un message entre agents passe entier, et depasse encore la borne du courrier s'il est trop long", async () => {
+  const l = neuf();
+  const recus = [];
+  const porte = await ouvrirPorte(l.porte, (e) => { recus.push(e.charge); return null; });
+  const message = `Un é.\n- ${"x".repeat(TEXTE_MAX - 8)}`;
+  const enveloppe = (t) => `<cross-session-message from="uds:/x.sock" from-name="ailleurs">\n${t}\n</cross-session-message>`;
+  await signaler(l, { tool_name: "SendMessage", tool_input: { to: "b", message } });
+  await signaler(l, { prompt: enveloppe(message) });
+  await signaler(l, { tool_name: "SendMessage", tool_input: { to: "b", message: "x".repeat(90_000) } });
+  await signaler(l, { prompt: enveloppe("x".repeat(90_000)) });
+  await signaler(l, { tool_name: "Write", tool_input: { message }, prompt: message });
+  porte.fermer();
+  assert.deepEqual([recus[0].tool_input.message, recus[1].prompt], [message, enveloppe(message)]);
+  for (const t of [recus[2].tool_input.message, recus[3].prompt]) assert.ok(t.length > TEXTE_MAX + 1000 && t.length <= 20_000, `${t.length}`);
+  assert.deepEqual([recus[4].tool_input.message.length, recus[4].prompt.length], [4000, 4000]);
 });
 
 test("berlioz-signal : service absent ou muet, l'agent passe et le signal attend", async () => {

@@ -23,7 +23,7 @@ test("reglages generes : tous les signaux du contrat, ligne d'etat devant celle 
 
 test("message d'un autre agent : auteur et debut sans l'enveloppe", () => {
   const s = traduire({ hook_event_name: "UserPromptSubmit", prompt: '<cross-session-message from="uds:/x.sock" from-name="essai-d" from-mode="prompting">\nAjoute aussi abricots\n</cross-session-message>' });
-  assert.deepEqual(s, { signal: "message", auteur: "essai-d", adresse: "uds:/x.sock", debut: "Ajoute aussi abricots" });
+  assert.deepEqual(s, { signal: "message", auteur: "essai-d", adresse: "uds:/x.sock", debut: "Ajoute aussi abricots", texte: "Ajoute aussi abricots" });
   assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: "[Berlioz] Bonjour" }).auteur, "berlioz");
   assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: '<agent-message from="a170a39312687bd6e">\n[Subagent hand-back]' }).auteur, "harnais");
   assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: "Bonjour" }).auteur, "utilisateur");
@@ -31,7 +31,7 @@ test("message d'un autre agent : auteur et debut sans l'enveloppe", () => {
 
 test("SendMessage porte son destinataire ; signal inconnu ignore", () => {
   const s = traduire({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_use_id: "t1", tool_input: { to: "essai-b", message: "Salut" } });
-  assert.deepEqual(s, { signal: "outil", outil: "SendMessage", sens: "ecriture", vers: "essai-b", debut: "Salut", appel: "t1" });
+  assert.deepEqual(s, { signal: "outil", outil: "SendMessage", sens: "ecriture", vers: "essai-b", debut: "Salut", texte: "Salut", appel: "t1" });
   assert.equal(traduire({ hook_event_name: "PreCompact" }), null);
 });
 
