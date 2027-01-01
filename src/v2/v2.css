@@ -373,7 +373,12 @@
 .v2-courrier li { padding: 9px 0; border-bottom: 1px solid var(--rk-line); }
 .v2-courrier li:last-child { border-bottom: 0; }
 .v2-courrier-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-weight: 700; }
-.v2-courrier-texte { display: block; overflow-wrap: anywhere; }
+.v2-courrier-texte { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
+.v2-courrier-texte[data-replie] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+/* La fenêtre tient elle-même la place de lecture quand un message se déplie. */
+.v2-courrier { overflow-anchor: none; }
+.v2-courrier-depli { display: block; margin-top: 4px; color: var(--rk-dim); font-size: 12px; }
+.v2-courrier-coupe { display: block; margin-top: 8px; color: var(--rk-dim); font-size: 12px; }
 .v2-filtre { display: flex; flex: none; justify-content: space-between; gap: 16px; padding: 9px 18px; border-bottom: 1px solid var(--rk-rule); background: var(--rk-panel); font-size: 13px; }
 .v2-refuse { padding: 0 6px; background: var(--rk-accent); color: var(--rk-accent-fg); font-size: 10.5px; letter-spacing: .06em; }
 .v2-pas-parti { padding: 0 6px; border: 1px dashed var(--rk-rule); font-size: 10.5px; letter-spacing: .06em; }

@@ -199,6 +199,18 @@ export type Projet = ResumeProjet & {
 };
 
 /** Ni refusé ni remis : Berlioz l'a accepté, et il n'est pas arrivé. */
-export type LigneCourrier = { heure: string; de: string; vers: string; debut: string; refuse: boolean; remis: boolean };
+export type LigneCourrier = {
+  heure: string;
+  de: string;
+  vers: string;
+  /** Une ligne, 200 caractères au plus. */
+  debut: string;
+  /** Le message, avec ses retours à la ligne. Absent des lignes écrites avant que le service le garde. */
+  texte?: string;
+  /** Le service n'a pas gardé la fin de `texte`. */
+  coupe?: boolean;
+  refuse: boolean;
+  remis: boolean;
+};
 
 export type Evenement = { event: string; params: Record<string, unknown> };
