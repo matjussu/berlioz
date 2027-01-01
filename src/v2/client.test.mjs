@@ -1,8 +1,12 @@
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { ClientService } from "./client.ts";
 
 const tic = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+// Un client qu'un test raté n'arrête pas réessaie sans fin, et le programme ne se termine jamais.
+const clients = [];
+afterEach(() => clients.splice(0).forEach((c) => c.arreter()));
 
 function banc(options = {}) {
   const prises = [];
@@ -16,6 +20,7 @@ function banc(options = {}) {
     delais: [5],
     ...options,
   });
+  clients.push(client);
   return { client, prises };
 }
 
