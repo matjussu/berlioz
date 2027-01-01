@@ -1,6 +1,7 @@
 // Vérifie le planning et le graphe sur les données d'exemple : le dessin et les gestes,
 // jamais le service. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/planning-graphe.verif.mjs`.
+// Falsification : `BERLIOZ_SABOTAGE=traits` met tous les traits en tirets ; `BERLIOZ_SABOTAGE=etat` remplit « Interrupted ».
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -107,6 +108,23 @@ try {
   await page.locator(carte("website-2")).click();
   await page.locator('[data-fiche="website-2"] .xterm-rows').waitFor();
   check(true, "un clic sur une carte ouvre sa fiche, sur son terminal");
+
+  // Un état a le même dessin sur l'accueil et sur le planning ; qui dépend de qui ne ressemble pas à qui a écrit à qui.
+  await page.goto("about:blank");
+  await page.goto(`${BASE}/v2.html?exemple=persistants`);
+  await page.waitForSelector("[data-agent]");
+  const sabotages = { traits: ".v2-graphe-traits .rk-graphe-fil { stroke-dasharray: 5 6 !important; }", etat: ".v2-planning-agent .v2-puce { background: var(--rk-accent) !important; }" };
+  if (process.env.BERLIOZ_SABOTAGE in sabotages) await page.addStyleTag({ content: sabotages[process.env.BERLIOZ_SABOTAGE] });
+  const dessin = (ou) => page.locator(`${ou} .v2-puce[data-etat="interrompu"]`).first().evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderTopColor, c.color].join(" "); });
+  const accueil = await dessin(".v2-ligne");
+  await allerA("planning");
+  const planning = await dessin(".v2-planning-agent");
+  check(planning === accueil && planning.startsWith("rgba(0, 0, 0, 0)"), `« Interrupted » en contour, comme sur l'accueil : ${planning}`);
+  await allerA("graphe");
+  await page.locator("[data-trait][data-libre]").first().waitFor();
+  const tirets = (sel) => page.locator(`${sel} .rk-graphe-fil`).evaluateAll((l) => l.map((e) => getComputedStyle(e).strokeDasharray !== "none"));
+  const [libres, liens] = [await tirets("[data-libre]"), await tirets("[data-trait]:not([data-libre])")];
+  check(libres.length > 0 && libres.every(Boolean) && liens.length > 0 && !liens.some(Boolean), `en tirets ce qui s'est écrit (${libres.length}), plein ce qui dépend (${liens.length})`);
   check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
 } finally {
   await s.close();

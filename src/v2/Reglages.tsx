@@ -12,6 +12,8 @@ import { ChampDossier } from "./ChampDossier";
 import { court } from "./chemin";
 import { focusPerdu } from "./clavier";
 import { CreerAgent, type Neuf } from "./CreerAgent";
+import { Icone } from "./Icone";
+import { logoDe } from "./logos";
 import type { FicheAgent, Lien, Reglages as Valeurs } from "./types";
 import type { Service } from "./useService";
 
@@ -94,19 +96,20 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
       <ul ref={liste} className="v2-liens-regles">
         {liens.map((l, i) => (
           <li key={`${i} ${l.url}`} data-lien={l.nom}>
+            <span className="v2-cadre-icone"><Icone nom={logoDe(l.url) ?? "lien"} taille={16} /></span>
             <span className="v2-lien-nom" title={l.nom}>{l.nom}</span>
             <span className="v2-lien-url" title={l.url}>
               {l.url.replace(/^https?:\/\//, "")}
             </span>
             <span className="v2-lien-gestes">
-              <button type="button" aria-label={`Move up ${l.nom}`} disabled={i === 0} onClick={() => deplacer(i, -1)} className="rk-btn-2">
+              <button type="button" aria-label={`Move up ${l.nom}`} disabled={i === 0} onClick={() => deplacer(i, -1)} className="v2-fleche">
                 ↑
               </button>
-              <button type="button" aria-label={`Move down ${l.nom}`} disabled={i === liens.length - 1} onClick={() => deplacer(i, 1)} className="rk-btn-2">
+              <button type="button" aria-label={`Move down ${l.nom}`} disabled={i === liens.length - 1} onClick={() => deplacer(i, 1)} className="v2-fleche">
                 ↓
               </button>
-              <button type="button" aria-label={`Remove ${l.nom}`} onClick={() => void poser(liens.filter((_, j) => j !== i), i)} className="rk-btn-2">
-                Remove
+              <button type="button" aria-label={`Remove ${l.nom}`} onClick={() => void poser(liens.filter((_, j) => j !== i), i)} className="v2-lien">
+                remove
               </button>
             </span>
           </li>
@@ -179,7 +182,7 @@ export function Reglages({ onglet, onOnglet, ...general }: PropsGeneral & {
         <h1 className="rk-libelle-fort">Settings</h1>
         <nav aria-label="Settings" className="v2-sous-pages">
           {ONGLETS.map((o) => (
-            <button key={o.libelle} type="button" data-onglet={o.id ?? "general"} aria-current={o.id === lu ? "page" : undefined} onClick={() => onOnglet(o.id)} className="v2-page">
+            <button key={o.libelle} type="button" data-onglet={o.id ?? "general"} aria-current={o.id === lu ? "page" : undefined} onClick={() => onOnglet(o.id)}>
               {o.libelle}
             </button>
           ))}

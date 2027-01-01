@@ -14,6 +14,8 @@ import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lectur
 import { nomDe, nomParmi } from "./agents";
 import { Avatar } from "./Avatar";
 import { seTermine } from "./mission";
+import { Icone } from "./Icone";
+import { logoDe } from "./logos";
 import { PuceEtat } from "./PuceEtat";
 import { IMAGE, Lecture } from "./Lecture";
 import { EnLigne, Lignes } from "./Texte";
@@ -303,6 +305,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
                   {(l) => (
                     <li key={l.url}>
                       <button type="button" title={l.url} onClick={() => void ouvrirDehors(l.url)}>
+                        <span className="v2-cadre-icone"><Icone nom={logoDe(l.url) ?? "lien"} taille={15} /></span>
                         <span className="truncate">{l.nom}</span>
                         <span aria-hidden>↗</span>
                       </button>

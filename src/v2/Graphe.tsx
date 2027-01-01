@@ -184,7 +184,7 @@ export function Graphe({ agents, lue, cache, passages, echanges, posees, cases, 
         <svg className="v2-graphe-traits" width="1" height="1">
           {traits.map(({ cle, parent, enfant, libre, points, plein }) => {
             const trace = points.map((q) => `${q.x},${q.y}`).join(" ");
-            const bout = points[points.length - 1];
+            const bouts = libre ? [points[0], points[points.length - 1]] : points.slice(-1);
             const ouvrir = () => onCourrier(enfant, parent);
             return (
               <g
@@ -205,7 +205,9 @@ export function Graphe({ agents, lue, cache, passages, echanges, posees, cases, 
               >
                 <polyline points={trace} className="v2-trait-prise" />
                 <polyline points={trace} className={plein ? "rk-graphe-fil" : "rk-graphe-fil rk-graphe-fil--silencieux"} />
-                <rect x={bout.x - 4} y={bout.y - 4} width={8} height={8} className={plein ? "rk-graphe-port" : "rk-graphe-port rk-graphe-port--silencieux"} />
+                {bouts.map((q, i) => (
+                  <rect key={i} x={q.x - 4} y={q.y - 4} width={8} height={8} className={plein ? "rk-graphe-port" : "rk-graphe-port rk-graphe-port--silencieux"} />
+                ))}
               </g>
             );
           })}

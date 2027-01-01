@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { Trait } from "./dessins";
 import { MARQUES, type Marque } from "./marques";
 
-const TRAITS: Record<Trait | "croix", ReactNode> = {
+const TRAITS: Record<Trait | "croix" | "lien", ReactNode> = {
   agenda: <><rect x="3.5" y="4.5" width="17" height="16" /><path d="M16 2.5v4M8 2.5v4M3.5 10h17" /></>,
   code: <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />,
   commit: <><circle cx="12" cy="12" r="3.5" /><path d="M2.5 12h6M15.5 12h6" /></>,
@@ -17,6 +17,7 @@ const TRAITS: Record<Trait | "croix", ReactNode> = {
   essai: <path d="m8 12 3 3 6-7M3.5 3.5h17v17h-17z" />,
   etiquette: <><path d="M12 2.5H2.5V12l9.5 9.5 9.5-9.5z" /><path d="M7 7h.01" /></>,
   fichier: <><path d="M14 2.5H5.5v19h13V7zM14 2.5V7h4.5" /><path d="M9 13h6M9 17h6" /></>,
+  lien: <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.1-3.1a4.5 4.5 0 0 0-6.4-6.4L12 5.6M14 10a4.5 4.5 0 0 0-6.4 0l-3.1 3.1a4.5 4.5 0 0 0 6.4 6.4L12 18.4" />,
   livre: <path d="M5 3.5h14v17H5zM9 3.5v17M12.5 8h3.5M12.5 12h3.5" />,
   mail: <><rect x="2.5" y="4.5" width="19" height="15" /><path d="m3 7 9 6 9-6" /></>,
   micro: <><rect x="9" y="2.5" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V22" /></>,

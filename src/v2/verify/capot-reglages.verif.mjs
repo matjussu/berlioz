@@ -38,6 +38,8 @@ try {
   check(avantReglages === 2 && (await ouvertes()) === 0, `aller aux réglages ferme les fiches ouvertes (${avantReglages})`);
   const avant = await liens();
   check((await page.locator('[data-champ="nom"]').count()) === 0, "le principal existe : son nom ne se change pas");
+  const logos = await page.locator("[data-lien] svg").evaluateAll((l) => l.map((e) => e.dataset.icone));
+  check(logos.join() === "github,vercel,claude,lien", `le logo du site devant son nom, une icône de lien sinon : ${logos.join()}`);
   await page.getByRole("button", { name: `Move down ${avant[0]}` }).click();
   await page.waitForFunction((n) => document.querySelectorAll("[data-lien]")[1].dataset.lien === n, avant[0]);
   await page.getByRole("button", { name: `Remove ${avant[2]}` }).click();
