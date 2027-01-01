@@ -32,24 +32,9 @@ const equipier = (role) => async (page) => {
 };
 const allumer = bouton("Add a teammate");
 
-/** Un message d'environ 150 mots, tel qu'un agent l'écrit. */
-const LONG = `The checkout is ready for review. Before you start, here is what changed and why, because two decisions will look odd if you only read the code.
-
-The total now includes delivery from the very first screen. We used to add it on the last step, and that is where most people left. The price service answers in about 200 milliseconds, so the page waits for it instead of showing a number that changes.
-
-What I would like you to check, in this order:
-- the total on a small phone, with a discount code and two items;
-- an address outside the country, where delivery can't be computed;
-- going back from payment to the cart: nothing typed should be lost.
-
-I left the old payment page in place. Removing it touches the emails, and that is another mission.
-
-Tests pass on my side, except one about rounding that already failed before I started. Tell me what you find in one message rather than one by one, and I will fix it all in a single pass.`;
-/** Ce que le service en garde aujourd'hui : une ligne, 200 caractères (service/src/regles.mjs). */
-const GARDE = `${LONG.replaceAll(/\s+/g, " ").slice(0, 199)}…`;
-/** Joué dans la page : le texte y entre écrit, pas par son nom. */
-const unLong = (texte) => `() => ({ courrier: (l, g) => l.map((m) => (m.de === "shop-5.designer-1" && m.vers === "shop-5" ? { ...m, debut: ${JSON.stringify(texte)} } : m)) })`;
-
+/** Un message de la liste, déplié ou non, sous les yeux. */
+const MAQUETTES = '[data-courrier]:has-text("Both mockups")', RELECTURE = '[data-courrier]:has-text("I read the cart page")';
+const deplier = (message) => (page) => page.locator(`${message} button`).click();
 /** Un objectif de 80 mots, une entrée de journal de 110. */
 const LONGUE = () => ({ missions: (m) => { const s = m["shop-5"].sections;
     s.objectif = "Rebuild the shop checkout so that nobody has to guess what they will pay: the total, the delivery costs, the discount and the delay all show on the first screen, on a phone as well as on a desktop. Keep the payment provider as it is, keep every address already saved, and leave the emails alone. Done means: the three steps work end to end on a small phone, going back never loses what was typed, and the old pages still answer for anyone who kept a link.";
@@ -130,8 +115,15 @@ export const etats = [
   { nom: "courrier", variantes: [SOMBRE], poser: sur("shop-5.designer-1", "Messages"), voir: "[data-refuse]", montre: "Un message reçu, un envoyé, un refusé par Berlioz, un qui n'est pas arrivé.", vrai: "Un équipier qui a voulu écrire à un autre que son agent." },
   { nom: "courrier-vide", poser: sur("work-3", "Messages"), voir: "text=No messages yet.", montre: "Aucun message.", vrai: "Un agent neuf." },
   { nom: "courrier-long", depart: () => ({ courrier: (l, g) => Array.from({ length: 24 }, (_, i) => ({ ...l[1 + (i % 2)], heure: g.il_y_a(300 - i * 11) })) }), poser: sur("shop-5", "Messages"), voir: ".v2-courrier", montre: "Vingt-quatre messages : le dernier est en bas, la liste s'ouvre dessus.", vrai: "Un agent et ses équipiers qui se parlent beaucoup." },
-  { nom: "courrier-message-long", depart: unLong(GARDE), poser: sur("shop-5", "Messages"), voir: ".v2-courrier", montre: "Un message de 150 mots, tel que le service le garde : ses 200 premiers caractères, sur une ligne. La suite n'existe pas dans la fenêtre.", vrai: "Un agent écrit un long compte rendu à un autre." },
-  { nom: "courrier-message-entier", depart: unLong(LONG), poser: sur("shop-5", "Messages"), voir: ".v2-courrier", montre: "Le même, si le service le rendait entier : tout s'affiche à la suite, les paragraphes et la liste se collent. Pour juger, rien ne le produit aujourd'hui.", vrai: "Impossible aujourd'hui." },
+  { nom: "courrier-replie", variantes: [SOMBRE, PETIT], poser: sur("shop-5", "Messages"), voir: `${MAQUETTES} button`, montre: "Deux messages longs : quatre lignes chacun, puis « show all ». Les courts n'ont pas de bouton.", vrai: "Un agent écrit un long compte rendu à un autre." },
+  { nom: "courrier-deplie", variantes: [SOMBRE, PETIT], poser: sur("shop-5", "Messages", deplier(MAQUETTES)), voir: `${MAQUETTES} [aria-expanded="true"]`, montre: "Le même, entier : ses paragraphes et sa liste, puis « show less ».", vrai: "« show all »." },
+  { nom: "courrier-tres-long", variantes: [PETIT], depart: () => ({ courrier: (l) => l.map((m) => {
+    if (!m.texte?.startsWith("Both mockups")) return m;
+    // Sept fois le même compte rendu : 7 000 caractères, le plus long vu en vrai.
+    return { ...m, texte: Array.from({ length: 7 }, (_, i) => m.texte.replace(/^Both mockups are ready/, i ? `Part ${i + 1}. The mockups are ready` : "$&")).join("\n\n").slice(0, 7000) };
+  }) }), poser: sur("shop-5", "Messages", deplier(MAQUETTES)), voir: `${MAQUETTES}:has([aria-expanded="true"])`, montre: "Un message de 7 000 caractères, déplié : il garde son haut en place et se lit à la molette. « show less » est à sa fin.", vrai: "« show all » sur un très long compte rendu." },
+  { nom: "courrier-coupe", variantes: [SOMBRE, PETIT], poser: sur("shop-5", "Messages", ensuite(deplier(RELECTURE), async (p) => { await descendre(p); await p.waitForTimeout(300); })), voir: "[data-coupe]", montre: "La fin d'un message de plus de 16 000 caractères : Berlioz dit qu'il n'a pas gardé la suite.", vrai: "Un agent colle un très long texte, qu'on déplie." },
+  { nom: "courrier-vieille-ligne", variantes: [SOMBRE, PETIT], depart: () => ({ courrier: (l) => l.map(({ texte, coupe, ...vieille }) => vieille) }), poser: sur("shop-5", "Messages"), voir: ".v2-courrier", montre: "Des messages d'avant : seulement leurs 200 premiers caractères, sur une ligne, finis par « … ».", vrai: "Un message vu avant la mise à jour du service." },
   { nom: "courrier-entre-deux", ancre: "graphe", poser: async (p) => { await p.locator('[data-trait="shop-5>shop-5.designer-1"]').focus(); await p.keyboard.press("Enter"); }, voir: ".v2-filtre", montre: "Seulement l'échange entre deux agents.", vrai: "Un clic sur un trait du graphe." },
   { nom: "courrier-indisponible", depart: () => ({ refus: { "courrier.lister": "Berlioz can't read this right now. Try again in a few minutes." } }), poser: sur("shop-5", "Messages"), voir: "text=Messages aren't available.", montre: "Le courrier ne se lit pas.", vrai: "Le service n'a pas pu le rendre." },
 

@@ -1,18 +1,69 @@
 // Les messages d'un agent : ce qu'il envoie, ce qu'il reçoit, ce que Berlioz a refusé,
 // et ce qui n'est pas arrivé.
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { nomParmi } from "./agents";
 import { entre, moment, nomCourrier } from "./mission";
 import type { FicheAgent, LigneCourrier } from "./types";
 
-export function ListeCourrier({ lignes, agents }: { lignes: LigneCourrier[]; agents: FicheAgent[] }) {
+/** Ce qu'un message replié montre. */
+const LIGNES = 4;
+
+/** Le message entier, replié au-delà de quatre lignes. */
+function Texte({ ligne, qui, onDepli }: { ligne: LigneCourrier; qui: string; onDepli?: () => void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [long, setLong] = useState(false);
+  const [ouvert, setOuvert] = useState(false);
+  /** Le haut du message au moment du clic. */
+  const avant = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const mesurer = () => setLong(el.scrollHeight > LIGNES * parseFloat(getComputedStyle(el).lineHeight) + 1);
+    mesurer();
+    const ro = new ResizeObserver(mesurer);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ligne]);
+  // Le message garde son haut où il était ; replié depuis sa fin, son haut revient dans la vue.
+  useLayoutEffect(() => {
+    const panneau = ref.current!.closest(".v2-panneau");
+    if (avant.current === null || !panneau) return;
+    const haut = ref.current!.parentElement!.getBoundingClientRect().top;
+    const voulu = ouvert ? avant.current : Math.max(avant.current, panneau.getBoundingClientRect().top + 8);
+    avant.current = null;
+    panneau.scrollTop += haut - voulu;
+    onDepli?.();
+  }, [ouvert]);
+  return (
+    <>
+      <span ref={ref} data-replie={ouvert ? undefined : ""} className="v2-courrier-texte">{(ligne.texte ?? ligne.debut).trimEnd()}</span>
+      {ligne.coupe && (ouvert || !long) && <span data-coupe="" className="v2-courrier-coupe">Too long: Berlioz didn't keep the rest.</span>}
+      {long && (
+        <button
+          type="button"
+          aria-expanded={ouvert}
+          aria-label={`${ouvert ? "show less" : "show all"}, message ${qui}`}
+          onClick={() => {
+            avant.current = ref.current!.parentElement!.getBoundingClientRect().top;
+            setOuvert(!ouvert);
+          }}
+          className="v2-lien v2-courrier-depli"
+        >
+          {ouvert ? "show less" : "show all"}
+        </button>
+      )}
+    </>
+  );
+}
+
+export function ListeCourrier({ lignes, agents, onDepli }: { lignes: LigneCourrier[]; agents: FicheAgent[]; onDepli?: () => void }) {
   const { t } = useHeureMinute();
   return (
     <ul className="v2-datees">
-      {lignes.map((l, i) => (
-        <li key={i} data-courrier data-refuse={l.refuse ? "" : undefined} data-pas-parti={!l.refuse && !l.remis ? "" : undefined}>
+      {lignes.map((l) => (
+        // Pas le rang : dans l'onglet Mission, il change à chaque message, et un autre se retrouverait déplié.
+        <li key={`${l.heure} ${l.de} ${l.vers} ${l.debut}`} data-courrier data-refuse={l.refuse ? "" : undefined} data-pas-parti={!l.refuse && !l.remis ? "" : undefined}>
           <span className="v2-quand">{moment(l.heure, t)}</span>
           <span className="min-w-0">
             <span className="v2-courrier-tete">
@@ -23,7 +74,7 @@ export function ListeCourrier({ lignes, agents }: { lignes: LigneCourrier[]; age
                 !l.remis && <span className="v2-pas-parti">Not delivered</span>
               )}
             </span>
-            <span className="v2-courrier-texte">{l.debut}</span>
+            <Texte ligne={l} qui={`from ${nomCourrier(l.de, agents)} to ${nomCourrier(l.vers, agents)}, ${moment(l.heure, t)}`} onDepli={onDepli} />
           </span>
         </li>
       ))}
@@ -48,6 +99,17 @@ export function Courrier({ agent, agents, lignes: toutes, avec, onTous }: {
   useLayoutEffect(() => {
     if (ref.current && colle.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [n]);
+  // Les messages changent de hauteur en se repliant, ou avec la largeur de la fiche : même règle.
+  useLayoutEffect(() => {
+    const liste = ref.current?.firstElementChild;
+    if (!liste) return;
+    const ro = new ResizeObserver(() => {
+      if (ref.current && colle.current) ref.current.scrollTop = ref.current.scrollHeight;
+    });
+    ro.observe(liste);
+    return () => ro.disconnect();
+  }, [n > 0]);
+  const reste = () => (ref.current ? ref.current.scrollHeight - ref.current.scrollTop - ref.current.clientHeight : 0);
   const filtre = avec && (
     <p className="v2-filtre">
       <span>Between {nomParmi(agents, agent)} and {nomParmi(agents, avec)}</span>
@@ -75,12 +137,9 @@ export function Courrier({ agent, agents, lignes: toutes, avec, onTous }: {
       aria-label="Messages"
       tabIndex={0}
       className="v2-panneau v2-courrier"
-      onScroll={(e) => {
-        const d = e.currentTarget;
-        colle.current = d.scrollHeight - d.scrollTop - d.clientHeight < 24;
-      }}
+      onScroll={() => (colle.current = reste() < 24)}
     >
-      <ListeCourrier lignes={lignes} agents={agents} />
+      <ListeCourrier lignes={lignes} agents={agents} onDepli={() => (colle.current = reste() < 1)} />
     </div>
     </>
   );

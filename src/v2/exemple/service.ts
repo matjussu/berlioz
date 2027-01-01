@@ -63,9 +63,9 @@ const PERSISTANTS = (): FicheAgent[] => [
   fiche("personal", { nom_affiche: "Personal", type: "persistant", dossier: "/home/example/Berlioz/persistants/personal", etat: "eteint", depuis: ilYA(1500), jauge: null }),
 ];
 const COURRIER_PERSISTANTS = (): LigneCourrier[] => [
-  { heure: ilYA(55), de: "communication", vers: "production", debut: "Is the new home page live? I'd like to announce it this afternoon.", refuse: false, remis: true },
-  { heure: ilYA(53), de: "production", vers: "communication", debut: "Not yet, website-2 is waiting for an answer. I'll write to you as soon as it is.", refuse: false, remis: true },
-  { heure: ilYA(6), de: "shop-5", vers: "communication", debut: "The checkout now takes three steps. Screenshots are in the project.", refuse: false, remis: true },
+  { heure: ilYA(55), de: "communication", vers: "production", ...ecrit("Is the new home page live? I'd like to announce it this afternoon."), refuse: false, remis: true },
+  { heure: ilYA(53), de: "production", vers: "communication", ...ecrit("Not yet, website-2 is waiting for an answer. I'll write to you as soon as it is."), refuse: false, remis: true },
+  { heure: ilYA(6), de: "shop-5", vers: "communication", ...ecrit("The checkout now takes three steps. Screenshots are in the project."), refuse: false, remis: true },
 ];
 
 const EXAMEN = (dossier: string): Examen => ({
@@ -259,13 +259,34 @@ const AUJOURDHUI = (): Aujourdhui => ({
 /** Un carré orange, pour voir une image s'ouvrir. */
 const IMAGE = "R0lGODdhAQABAIAAAP9KAAAAACwAAAAAAQABAAACAkQBADs=";
 
+const MAQUETTES = `Both mockups are ready, screenshots in artefacts/. Before you choose, here is what changes from one to the other.
+
+The first one shows the total, delivery included, from the very first screen. It is longer: on a small phone you scroll once before the button. The second one keeps the total for the end, and takes one more click.
+
+What I would like you to look at, in this order:
+- the total on a small phone, with a discount code and two items;
+- an address outside the country, where delivery can't be computed;
+- going back from payment to the cart: nothing typed should be lost.
+
+I prefer the first one. People leave when a price changes at the last step, and here it never does.
+
+I did not touch the old payment page: removing it also changes the emails, and that is another mission. Tell me which one you keep, and I will draw the error states.`;
+/** Plus long que ce que le service garde. */
+const RELECTURE = `I read the cart page again, file by file. Everything I noticed is below, the most serious first.\n\n${Array.from({ length: 220 }, (_, i) => `${i + 1}. The line ${40 + i * 3} computes the total again, it could read it from the cart.`).join("\n")}`;
+/** Un message tel que le service le garde : 16 000 caractères, et son début sur une ligne. */
+const ecrit = (texte: string): Pick<LigneCourrier, "debut" | "texte" | "coupe"> => {
+  const ligne = texte.replace(/\s+/g, " ").trim();
+  return { debut: ligne.length > 200 ? `${ligne.slice(0, 199)}…` : ligne, texte: texte.slice(0, 16_000), ...(texte.length > 16_000 && { coupe: true }) };
+};
+/** Les deux premières lignes datent d'avant `texte`. */
 const COURRIER = (): LigneCourrier[] => [
   { heure: ilYA(318), de: "berlioz", vers: PRINCIPAL, debut: "Mission opened: shop-5 on shop. Goal: rebuild the checkout.", refuse: false, remis: true },
   { heure: ilYA(130), de: "shop-5", vers: "shop-5.designer-1", debut: "Draw two cart mockups, side by side. Send me a screenshot of each.", refuse: false, remis: true },
-  { heure: ilYA(96), de: "shop-5.designer-1", vers: "shop-5", debut: "Both mockups are ready, screenshots in artefacts/. The second one takes one more click.", refuse: false, remis: true },
-  { heure: ilYA(90), de: "shop-5.designer-1", vers: PRINCIPAL, debut: "The cart mockups are ready.", refuse: true, remis: false },
-  { heure: ilYA(34), de: "berlioz", vers: "shop-5.designer-1", debut: "Your agent changed its goal. Read its mission file again before you go on.", refuse: false, remis: false },
-  { heure: ilYA(12), de: "shop-5", vers: PRINCIPAL, debut: "Rule to file: a price always shows with its delivery costs.", refuse: false, remis: true },
+  { heure: ilYA(96), de: "shop-5.designer-1", vers: "shop-5", ...ecrit(MAQUETTES), refuse: false, remis: true },
+  { heure: ilYA(90), de: "shop-5.designer-1", vers: PRINCIPAL, ...ecrit("The cart mockups are ready."), refuse: true, remis: false },
+  { heure: ilYA(34), de: "berlioz", vers: "shop-5.designer-1", ...ecrit("Your agent changed its goal. Read its mission file again before you go on."), refuse: false, remis: false },
+  { heure: ilYA(21), de: "shop-5.reviewer-1", vers: "shop-5", ...ecrit(RELECTURE), refuse: false, remis: true },
+  { heure: ilYA(12), de: "shop-5", vers: PRINCIPAL, ...ecrit("Rule to file: a price always shows with its delivery costs."), refuse: false, remis: true },
 ];
 
 const G = "\x1b[38;5;246m";
@@ -428,7 +449,7 @@ export function priseExemple(): Prise {
   const posees: Record<string, { x: number; y: number }> = { ...depart.cartes };
   // Un faux message, pour voir passer un carré : `berliozExemple.message(de, vers)`.
   const message = (de: string, vers: string, refuse = false, remis = !refuse) => {
-    const ligne = { heure: ilYA(0), de, vers, debut: "An example message.", refuse, remis };
+    const ligne = { heure: ilYA(0), de, vers, ...ecrit("An example message."), refuse, remis };
     courrier.push(ligne);
     dire({ event: "courrier.nouveau", params: { ligne } });
   };
