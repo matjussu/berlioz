@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { ouvrirFenetres } from "../src/fenetre.mjs";
-import { monter } from "./faux.mjs";
+import { jetable, monter } from "./faux.mjs";
 
 const JETON = "j".repeat(48);
 
@@ -28,7 +28,7 @@ async function ouvrir(fenetre) {
 }
 
 function construire() {
-  const racine = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-fenetre-"));
+  const racine = jetable("berlioz-fenetre-");
   const d = path.join(racine, "dist-v2");
   fs.mkdirSync(path.join(d, "assets"), { recursive: true });
   const poser = (f, t) => fs.writeFileSync(path.join(d, f), t);
