@@ -68,6 +68,13 @@ test("ligne Attente : formes rencontrees, derniere ligne retenue", () => {
   assert.deepEqual(lire("**Attente :** une réponse de l'utilisateur : on garde ?"), { type: "reponse", question: "on garde ?" });
   assert.deepEqual(lire("- Attente : la réponse de l’utilisateur"), { type: "reponse", question: "la réponse de l’utilisateur" });
   assert.equal(lire("Attente : une réponse : « a »\nAttente : un ordre").type, "ordre");
+  // La question va jusqu'au dernier guillemet fermant : elle en cite parfois d'autres (vu le 02/01/2027).
+  for (const [t, question] of [
+    ["une réponse de l'utilisateur : « quel titre : « Le port » ou « La houle » ? »", "quel titre : « Le port » ou « La houle » ?"],
+    ["une réponse de l'utilisateur : « On garde « Le port » »", "On garde « Le port »"],
+    ["une réponse de l'utilisateur : « On garde ? » (les deux vont)", "On garde ?"],
+    ["une réponse de l'utilisateur : « On garde ? », sinon « La houle » ira", "On garde ? », sinon « La houle"],
+  ]) assert.deepEqual(lire(`Attente : ${t}`), { type: "reponse", question }, t);
   // Un autre agent, sous toutes les formes ; la premiere a ete ecrite par un vrai agent le 29/12/2026.
   for (const t of ["une réponse de work-3.relecteur-1", "un agent : work-3.relecteur-1", "la réponse de l'équipier work-3.relecteur-1 : « ma fiche est-elle claire ? »", "**work-3.relecteur-1**"]) {
     assert.deepEqual(lire(`Attente : ${t}`), { type: "agent", question: null, agent: "work-3.relecteur-1" }, t);
