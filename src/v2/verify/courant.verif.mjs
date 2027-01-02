@@ -85,6 +85,22 @@ try {
   await page.waitForTimeout(200);
   check((await vus()) === "demarre>" && (await agent("main-agent").locator('[data-action="repondre"]').count()) === 1, "« Waiting for you » arrête l'animation, sans arrivée");
 
+  // La ligne qui s'allume ne change pas de place, souris ailleurs : un geste sur la liste en tient déjà l'ordre.
+  await ouvrir();
+  await page.mouse.move(700, 5);
+  const ordre = () => page.locator("[data-agent]:not([data-sous])").evaluateAll((l) => l.map((e) => e.dataset.agent).join());
+  for (const [nom, avant, apres] of [["main-agent", "eteint", "libre"], ["report-1", "interrompu", "interrompu"]]) {
+    await poser(nom, { etat: avant });
+    await page.waitForTimeout(800);
+    const places = [await ordre()];
+    for (const etat of ["demarre", apres]) {
+      await poser(nom, { etat });
+      await page.waitForTimeout(300);
+      places.push(await ordre());
+    }
+    check(new Set(places).size === 1, `${nom} : ${avant}, puis en route, puis ${apres}, la liste ne bouge pas (${[...new Set(places)].join(" | ")})`);
+  }
+
   // --- les équipiers ---
   await ouvrir();
   const compte = () => page.locator("header").first().innerText().then((t) => /(\d+)\s*on/i.exec(t)?.[1]);

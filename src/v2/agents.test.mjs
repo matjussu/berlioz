@@ -12,7 +12,14 @@ const equipier = (nom, parent, etat) => fiche(nom, etat, { type: "equipier", par
 
 test("trois groupes : ce qui attend un geste, ce qui travaille, ce qui est prêt", () => {
   const l = [fiche("e", "libre"), fiche("d", "travaille"), fiche("c", "demarre"), fiche("b", "t-attend"), fiche("a", "interrompu")];
-  assert.deepEqual(lignesAccueil(l).map((x) => [x.agent.nom, x.groupe]), [["a", 0], ["b", 0], ["c", 1], ["d", 1], ["e", 2]]);
+  assert.deepEqual(lignesAccueil(l).map((x) => [x.agent.nom, x.groupe]), [["a", 0], ["b", 0], ["d", 1], ["c", 2], ["e", 2]]);
+});
+
+test("le principal garde sa place, éteint, pendant qu'il s'allume, et prêt", () => {
+  for (const etat of ["eteint", "demarre", "libre"]) {
+    const l = [fiche("b", "libre"), fiche("a", "travaille"), fiche("principal", etat, { type: "principal", depuis: "2026-12-29T11:00:00+01:00" })];
+    assert.deepEqual(tetes(l), ["a", "principal", "b"], etat);
+  }
 });
 
 test("le principal passe devant dans son groupe, pas devant celui qui attend", () => {
@@ -36,7 +43,7 @@ test("un nouveau venu se pose à la fin de son groupe : personne d'autre ne boug
 test("l'ordre tenu garde places et groupes, donne les fiches du moment, et met un neuf à la fin", () => {
   const avant = lignesAccueil([fiche("a", "t-attend"), fiche("b", "travaille"), fiche("c", "libre")]);
   const tenues = tenirOrdre(avant, lignesAccueil([fiche("a", "travaille"), fiche("c", "t-attend"), fiche("neuf", "demarre")]));
-  assert.deepEqual(tenues.map((l) => [l.agent.nom, l.agent.etat, l.groupe]), [["a", "travaille", 0], ["c", "t-attend", 2], ["neuf", "demarre", 1]]);
+  assert.deepEqual(tenues.map((l) => [l.agent.nom, l.agent.etat, l.groupe]), [["a", "travaille", 0], ["c", "t-attend", 2], ["neuf", "demarre", 2]]);
 });
 
 test("sous le nom : la mission, le dernier travail une fois close, ou rien", () => {

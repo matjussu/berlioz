@@ -19,11 +19,11 @@ export const conclure = (agents: FicheAgent[], nom: string, i: Interruption): Fi
 export const attendGeste = (a: FicheAgent): boolean => groupeDe(a) === 0;
 
 /** Les trois groupes de l'accueil : ce qui attend un geste de l'utilisateur, ce qui
- *  travaille, ce qui est prêt. */
+ *  travaille, ce qui est prêt. Celui qui démarre a déjà la place qu'il aura une fois prêt. */
 const GROUPE: Record<EtatAgent, number> = {
   interrompu: 0,
   "t-attend": 0,
-  demarre: 1,
+  demarre: 2,
   travaille: 1,
   libre: 2,
   eteint: 2,
