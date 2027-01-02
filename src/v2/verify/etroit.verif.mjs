@@ -1,6 +1,8 @@
 // Vérifie qu'une fiche ouverte laisse à chaque page sa pleine largeur, sans texte écrit à la verticale, à
-// 1024 px, et qu'elle se ferme en allant aux projets ou aux réglages, sur les données d'exemple. Lancer `pnpm dev:v2` d'abord, puis
-// `VERIFY_KIT=<dossier du harnais> node src/v2/verify/etroit.verif.mjs`.
+// 1024 px, et qu'elle se ferme en allant aux projets ou aux réglages ; que la barre du haut garde ses deux
+// quotas entiers jusqu'à 720 px, et que l'erreur du jour tient sur une ligne, sur les données d'exemple.
+// Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/etroit.verif.mjs`.
+// Falsifications : BERLIOZ_SABOTAGE=jauges (les jauges ne se replient pas), erreur (le bouton reste à côté).
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -35,6 +37,48 @@ try {
     ["automatisations", ['[data-page="reglages"]', '[data-onglet="automatisations"]', '[data-automatisation="dependencies"] [data-action="modifier"]'], "[data-correction]", 0],
     ["comptes", ['[data-page="reglages"]', '[data-onglet="comptes"]'], "[data-branchement]", 0],
   ];
+  const sabotage = process.env.BERLIOZ_SABOTAGE;
+  const barre = await s.page.context().newPage();
+  barre.setDefaultTimeout(8000);
+  // Le pire cas : deux quotas à trois chiffres, et l'agenda qui ne répond plus.
+  await barre.addInitScript(() => {
+    window.berliozDepart = {
+      agents: (l) => l.map((a) => (a.jauge ? { ...a, jauge: { ...a.jauge, quota: { cinq_heures_pct: 100, semaine_pct: 100 } } } : a)),
+      jour: (j) => ({ ...j, agenda: { ...j.agenda, lu: new Date(Date.now() - 95 * 60000).toISOString(), erreur: "No answer.", erreur_code: "injoignable" } }),
+    };
+  });
+  await barre.setViewportSize({ width: 1280, height: 720 });
+  await barre.goto(`${BASE}/v2.html?exemple#accueil`);
+  await barre.locator('[data-action="reessayer"]').waitFor();
+  await barre.evaluate(() => document.fonts.ready);
+  if (sabotage === "jauges") await barre.addStyleTag({ content: ".v2-quota .v2-jauge { display: inline-block !important; width: 74px !important; } .v2-quotas { flex-direction: row !important; }" });
+  if (sabotage === "erreur") await barre.addStyleTag({ content: ".v2-accueil .rk-ciel-vide.v2-jour-erreur { flex-direction: row !important; }" });
+  // Chaque palier, des deux côtés, et les largeurs courantes.
+  for (const largeur of [1280, 1279, 1100, 1099, 1024, 1023, 960, 920, 919, 820, 800, 799, 720]) {
+    await barre.setViewportSize({ width: largeur, height: 720 });
+    await barre.waitForTimeout(100);
+    const { textes, coupes } = await barre.evaluate(() => {
+      const entete = document.querySelector("header");
+      const zone = document.querySelector(".v2-quotas").getBoundingClientRect();
+      const pieces = [...document.querySelectorAll(".v2-quota, .v2-quota *")].filter((e) => e.checkVisibility() && !e.closest("i"));
+      const hors = (r, b) => r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5;
+      const reste = [...entete.children].filter((e) => hors(e.getBoundingClientRect(), entete.getBoundingClientRect()));
+      return { textes: [...document.querySelectorAll(".v2-quota")].map((e) => e.innerText.replace(/\s+/g, " ").trim().toLowerCase()).join(", "), coupes: pieces.filter((e) => hors(e.getBoundingClientRect(), zone)).length + reste.length };
+    });
+    check(textes === "5 h 100%, week 100%" && coupes === 0, `barre à ${largeur} px : « ${textes} », ${coupes} élément coupé`);
+  }
+  for (const largeur of [1280, 1024, 960]) {
+    await barre.setViewportSize({ width: largeur, height: 720 });
+    await barre.waitForTimeout(100);
+    const lignes = await barre.locator('.v2-jour-erreur > span').evaluateAll((l) => l.map((e) => {
+      const plage = document.createRange();
+      plage.selectNodeContents(e);
+      return new Set([...plage.getClientRects()].map((r) => Math.round(r.top))).size;
+    }));
+    check(lignes.length === 1 && lignes[0] === 1, `erreur du jour à ${largeur} px : ${lignes.join()} ligne`);
+  }
+  await barre.close();
+
   for (const [nom, clics, pret, fiches] of PAGES) {
     const page = await s.page.context().newPage();
     page.setDefaultTimeout(8000);

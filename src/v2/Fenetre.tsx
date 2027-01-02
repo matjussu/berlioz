@@ -59,7 +59,7 @@ function lieuDeLAdresse(): Lieu {
 function JaugeQuota({ libelle, pct }: { libelle: string; pct: number | null }) {
   if (pct == null) return null;
   return (
-    <div className="flex flex-none items-center gap-2.5 border-l border-rk-line px-3 first:border-l-0">
+    <div className="v2-quota">
       <span className="rk-libelle-fin whitespace-nowrap">{libelle}</span>
       <span aria-hidden className="v2-jauge v2-jauge--hachure">
         <i style={{ transform: `scaleX(${Math.min(100, Math.max(0, pct)) / 100})` }} />
@@ -90,7 +90,7 @@ function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onP
           </button>
         ))}
       </nav>
-      <div className="flex min-w-0 flex-1 items-stretch justify-end overflow-hidden">
+      <div className="v2-quotas">
         {exemple && <span title="Example data" className="v2-exemple">Example</span>}
         {quota && (
           <>
