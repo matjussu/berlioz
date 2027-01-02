@@ -3,10 +3,10 @@
 // message qui passe, jamais d'animation sans message. Les cartes se posent à la main.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { useFenetreVisible } from "@/hooks/useFenetreVisible";
-import { useMouvementReduit } from "@/hooks/useMouvementReduit";
-import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "@/lib/graphe-layout.mjs";
-import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "@/lib/pulse-graphe.mjs";
+import { useFenetreVisible } from "./lib/useFenetreVisible";
+import { useMouvementReduit } from "./lib/useMouvementReduit";
+import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "./lib/graphe-vue";
+import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "./lib/pulse-graphe";
 import { LIBELLE_TYPE, nomCourt, nomDe, nomParmi } from "./agents";
 import { Nom } from "./Nom";
 import { CARTE, cadrer, glissement, liensDe, placer, tracer, type Pos, type Vue } from "./graphe-calcul";

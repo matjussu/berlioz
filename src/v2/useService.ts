@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService, motifCoupure, type Motif } from "./connexion";
-import { cleArete, type Pulse } from "@/lib/pulse-graphe.mjs";
+import { cleArete, type Pulse } from "./lib/pulse-graphe";
 import { conclure, poserFiche, poserGeste, poserJauge } from "./agents";
 import type { Alerte } from "./avis";
 import type { Pos } from "./graphe-calcul";

@@ -1,7 +1,7 @@
-/* Berlioz V1. Les jetons et les classes rk- viennent de src/index.css ; ici, ce
+/* Berlioz V1. Les jetons et les classes rk- viennent de base.css ; ici, ce
  * que la fiche au terminal et l'accueil trié ajoutent. */
 
-/* src/index.css retire toute ombre portée, avec !important, dans la couche base.
+/* base.css retire toute ombre portée, avec !important, dans la couche base.
  * xterm dessine son curseur en barre avec une ombre : l'exception doit être dans
  * une couche déclarée avant, seule façon de l'emporter en !important. */
 @layer theme {

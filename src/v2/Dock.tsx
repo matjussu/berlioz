@@ -3,7 +3,7 @@
 // autres, elles retrouvent leur historique en se dépliant.
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { FOND_VISIBLE, LARGEUR_MIN, disposition, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
+import { FOND_VISIBLE, LARGEUR_MIN, disposition, type Dock as EtatDock } from "./lib/dock-agents";
 import { FicheAgent, type Demande } from "./FicheAgent";
 import { nomDe } from "./agents";
 import { Avatar } from "./Avatar";

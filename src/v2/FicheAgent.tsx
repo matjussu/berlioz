@@ -1,6 +1,6 @@
 // La fiche d'un agent : qui il est, où il en est, et son terminal.
 
-import { useHeureMinute } from "@/components/roster/Horloge";
+import { useHeureMinute } from "./lib/useHeureMinute";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { NonMesure } from "./NonMesure";
 import { LIBELLE_TYPE, attendReprise, coupeParClaude, estPersistant, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseInterruption } from "./agents";

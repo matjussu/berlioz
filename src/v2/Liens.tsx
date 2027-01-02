@@ -2,7 +2,7 @@
 // à droite. Les liens viennent des réglages du service, et de rien d'autre.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ouvrirDehors } from "@/lib/ouvrir-dehors";
+import { ouvrirDehors } from "./lib/ouvrir-dehors";
 import { adresse } from "./adresse";
 import { Icone } from "./Icone";
 import { logoDe } from "./logos";

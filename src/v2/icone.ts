@@ -1,7 +1,7 @@
-// L'icône d'un agent, jamais en noir et blanc : le dessin vient de src/lib/agentAvatar.ts,
+// L'icône d'un agent, jamais en noir et blanc : le dessin vient de lib/agentAvatar.ts,
 // et un tirage sans couleur est repeint, forme pour forme, dans une rampe colorée.
 
-import { avatarAgent } from "../lib/agentAvatar.ts";
+import { avatarAgent } from "./lib/agentAvatar.ts";
 
 type Rvb = [number, number, number];
 

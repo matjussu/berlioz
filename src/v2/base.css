@@ -1,0 +1,809 @@
+/* Les couleurs, les caractères et les classes `rk-` de Berlioz ; v2.css ajoute ce qui est propre à chaque
+ * écran. Trois valeurs (papier, feuille, encre) et un orange, qui veut dire « on t'attend » ou « agis ici »
+ * et rien d'autre. Le sombre échange papier et encre, l'orange ne bouge pas. */
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-mono: "Space Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --font-sans: var(--font-mono);
+    --color-border: var(--rk-line);
+    /* Seules les couleurs qu'une classe de Tailwind emploie (`bg-rk-bg`) ont leur ligne ici. */
+    --color-rk-bg: var(--rk-bg);
+    --color-rk-header: var(--rk-header);
+    --color-rk-line: var(--rk-line);
+    --color-rk-rule: var(--rk-rule);
+    --color-rk-text: var(--rk-text);
+    --color-rk-bright: var(--rk-bright);
+    --color-rk-accent: var(--rk-accent);
+    --color-rk-act: var(--rk-act);
+    --color-rk-act-fg: var(--rk-act-fg);
+}
+:root {
+    --rk-display: "Archivo Black", system-ui, sans-serif;
+    /* Le fond est le papier ; une carte est une feuille, plus claire. */
+    --v7-papier: #ECECE8;
+    --v7-feuille: #F5F5F2;
+    --v7-encre: #171614;
+    --v7-orange: #FF4A00;
+    /* L'encre en composantes, pour les voiles et les filets. */
+    --rk-ink-rgb: 23, 22, 20;
+    --rk-canvas: var(--v7-papier);
+    --rk-bg: var(--v7-papier);
+    --rk-header: var(--v7-feuille);
+    --rk-footer: var(--v7-feuille);
+    --rk-panel: var(--v7-feuille);
+    --rk-field: var(--v7-papier);
+    --rk-sel: rgba(var(--rk-ink-rgb), .06);
+    /* Le filet fort sépare deux zones ; `line`, deux lignes d'une même zone. */
+    --rk-rule: var(--v7-encre);
+    --rk-line: rgba(var(--rk-ink-rgb), .25);
+    --rk-line-faint: rgba(var(--rk-ink-rgb), .18);
+    --rk-text: var(--v7-encre);
+    --rk-bright: var(--v7-encre);
+    /* 4,63:1 sur le papier, 5,03:1 sur la feuille : plus clair, le petit texte passerait sous 4,5:1. */
+    --rk-dim: #6A6966;
+    /* Jamais un texte à lire : les exemples des champs et ce qui est désactivé. */
+    --rk-mute: color-mix(in oklab, #6A6966 56%, var(--v7-papier));
+    --rk-accent: var(--v7-orange);
+    /* L'orange en texte : en clair il ne fait que 2,85:1, celui-ci fait 4,64:1. */
+    --rk-accent-txt: #BE3B06;
+    /* Sur un aplat d'orange, l'encre (5,37:1), dans les deux modes. */
+    --rk-accent-fg: #171614;
+    --rk-act: var(--v7-encre);
+    --rk-act-fg: var(--v7-papier);
+    --rk-nm: #6A6966;
+    --rk-hachure: repeating-linear-gradient(45deg, transparent 0 3px, rgba(var(--rk-ink-rgb), .55) 3px 4px);
+    --rk-ombre: var(--v7-encre);
+    --rk-ombre-dure: 6px 6px 0;
+}
+.dark {
+    --v7-papier: #0C0B0A;
+    --v7-feuille: #171614;
+    --v7-encre: #EDEBE4;
+    --rk-ink-rgb: 237, 235, 228;
+    --rk-sel: rgba(var(--rk-ink-rgb), .07);
+    --rk-rule: #423E37;
+    --rk-line: rgba(var(--rk-ink-rgb), .18);
+    --rk-line-faint: rgba(var(--rk-ink-rgb), .12);
+    --rk-dim: #82817C;
+    --rk-mute: color-mix(in oklab, #82817C 42%, var(--v7-papier));
+    --rk-accent-txt: var(--v7-orange);
+    --rk-nm: #82817C;
+    --rk-ombre: #000;
+}
+@keyframes rk-blink { 0%, 49% { opacity: 1 } 50%, 100% { opacity: 0 } }
+@keyframes rk-fade {
+    from { opacity: 0 }
+    to { opacity: 1 }
+}
+@utility rk-blink { animation: rk-blink 1s step-start infinite; }
+@utility rk-fade { animation: rk-fade .3s ease both; }
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html, body, #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-rk-bg text-rk-text font-sans antialiased;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Aucun coin arrondi, aucune ombre floue : la seule ombre est dure, et se demande par sa classe. */
+  * {
+    border-radius: 0 !important;
+  }
+  *:not(.rk-ombre-dure) {
+    box-shadow: none !important;
+  }
+  *:not(.rk-ombre-texte-dure):not(.rk-ombre-texte-dure *) {
+    text-shadow: none !important;
+  }
+  :focus-visible {
+    outline: 2px solid var(--rk-accent);
+    outline-offset: 1px;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--rk-line);
+    border: 3px solid transparent; background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: var(--rk-dim); background-clip: padding-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::selection { background: var(--rk-accent); color: var(--rk-accent-fg); }
+}
+@layer components {
+  .rk-libelle-fin { font-size: 9px; letter-spacing: .14em; }
+  .rk-libelle-fort {
+    font-size: 11px;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: var(--rk-bright);
+  }
+  .rk-prose {
+    font-size: 13.5px;
+    line-height: 1.7;
+    max-width: 70ch;
+    color: var(--rk-dim);
+  }
+  .rk-prose-fort { color: var(--rk-text); }
+  .rk-btn, .rk-btn-2 {
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    padding: 10px 22px;
+    border: 1px solid;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color .12s linear, color .12s linear, border-color .12s linear;
+  }
+  .rk-btn {
+    background: var(--rk-act);
+    border-color: var(--rk-act);
+    color: var(--rk-act-fg);
+  }
+  .rk-btn:hover:not(:disabled) {
+    background: var(--rk-accent);
+    border-color: var(--rk-accent);
+    color: var(--rk-accent-fg);
+  }
+  .rk-btn-2 {
+    background: transparent;
+    border-color: var(--rk-rule);
+    color: var(--rk-text);
+  }
+  .rk-btn-2:hover:not(:disabled) {
+    background: var(--rk-act);
+    border-color: var(--rk-act);
+    color: var(--rk-act-fg);
+  }
+  .rk-btn:disabled, .rk-btn-2:disabled {
+    color: var(--rk-mute);
+    border-color: var(--rk-line);
+    background: transparent;
+    cursor: not-allowed;
+  }
+  .rk-btn-mini { padding: 5px 9px; font-size: 10px; letter-spacing: .12em; }
+  .rk-champ {
+    background: var(--rk-field);
+    border: 1px solid var(--rk-line);
+    color: var(--rk-text);
+    font: inherit;
+    font-size: 12.5px;
+    padding: 8px 10px;
+    outline: none;
+  }
+  .rk-champ::placeholder { color: var(--rk-mute); }
+  .rk-champ:focus { border-color: var(--rk-accent); }
+  .rk-champ:disabled { color: var(--rk-mute); background: transparent; }
+  /* Ce qui n'est pas mesuré est hachuré : il ne passe jamais pour zéro. */
+  .rk-nm-creux {
+    display: inline-block;
+    min-width: 2ch;
+    color: var(--rk-nm);
+    background-image: var(--rk-hachure);
+    border: 1px solid color-mix(in oklab, var(--rk-nm) 55%, transparent);
+    padding: 0 5px;
+  }
+  .rk-ombre-dure {
+    box-shadow: var(--rk-ombre-dure) var(--rk-ombre);
+  }
+  .rk-carte {
+    background: var(--rk-panel);
+    border: 1px solid var(--rk-rule);
+  }
+  .rk-chip-etat {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    border: 1px solid var(--rk-rule);
+    background: var(--rk-bg);
+    color: var(--rk-text);
+    padding: 4px 9px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .rk-chip-etat--plein { background: var(--rk-act); color: var(--rk-act-fg); }
+  .rk-chip-etat--alerte {
+    background: var(--rk-accent);
+    border-color: var(--rk-accent);
+    color: var(--rk-accent-fg);
+  }
+  .rk-chip-etat--dodo > span:last-child {
+    background: var(--rk-bg);
+    padding: 0 5px;
+  }
+  .rk-chip-etat--dodo { background-image: var(--rk-hachure); opacity: .8; }
+  .rk-chip-sq { width: 7px; height: 7px; flex: none; background: currentColor; }
+  .rk-chip-sqh { width: 7px; height: 7px; flex: none; border: 1px solid currentColor; }
+  /* ---------- Le ciel de l'accueil (couleurs : lib/ciel.ts) ---------- */
+  .rk-ciel {
+    position: relative;
+    flex: none;
+    overflow: hidden;
+    background: var(--ciel-fond);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-ciel-couche {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    -webkit-mask-repeat: repeat;
+    mask-repeat: repeat;
+  }
+  .rk-ciel-etoiles {
+    background-color: var(--ciel-etoile);
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='4' y='6' width='1' height='1'/%3E%3Crect x='50' y='13' width='1' height='1'/%3E%3Crect x='88' y='8' width='1' height='1'/%3E%3Crect x='46' y='34' width='1' height='1'/%3E%3Crect x='90' y='30' width='1' height='1'/%3E%3Crect x='22' y='30' width='1' height='1'/%3E%3Crect x='70' y='18' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='4' y='6' width='1' height='1'/%3E%3Crect x='50' y='13' width='1' height='1'/%3E%3Crect x='88' y='8' width='1' height='1'/%3E%3Crect x='46' y='34' width='1' height='1'/%3E%3Crect x='90' y='30' width='1' height='1'/%3E%3Crect x='22' y='30' width='1' height='1'/%3E%3Crect x='70' y='18' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    -webkit-mask-size: 384px 160px;
+    mask-size: 384px 160px;
+  }
+  .rk-ciel-nuages-2 {
+    background-color: var(--ciel-nuage-2);
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='30' y='28' width='24' height='6'/%3E%3Crect x='36' y='24' width='10' height='4'/%3E%3Crect x='78' y='8' width='16' height='4'/%3E%3Crect x='82' y='6' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='30' y='28' width='24' height='6'/%3E%3Crect x='36' y='24' width='10' height='4'/%3E%3Crect x='78' y='8' width='16' height='4'/%3E%3Crect x='82' y='6' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
+    -webkit-mask-size: 288px 120px;
+    mask-size: 288px 120px;
+    right: -288px;
+    animation: rk-ciel-derive-2 140s linear infinite;
+  }
+  .rk-ciel-nuages-1 {
+    background-color: var(--ciel-nuage-1);
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='10' y='16' width='28' height='8'/%3E%3Crect x='14' y='12' width='10' height='4'/%3E%3Crect x='26' y='10' width='8' height='6'/%3E%3Crect x='16' y='8' width='6' height='4'/%3E%3Crect x='60' y='26' width='22' height='6'/%3E%3Crect x='64' y='22' width='8' height='4'/%3E%3Crect x='74' y='24' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='10' y='16' width='28' height='8'/%3E%3Crect x='14' y='12' width='10' height='4'/%3E%3Crect x='26' y='10' width='8' height='6'/%3E%3Crect x='16' y='8' width='6' height='4'/%3E%3Crect x='60' y='26' width='22' height='6'/%3E%3Crect x='64' y='22' width='8' height='4'/%3E%3Crect x='74' y='24' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
+    -webkit-mask-size: 432px 180px;
+    mask-size: 432px 180px;
+    left: -432px;
+    animation: rk-ciel-derive-1 90s linear infinite;
+  }
+  @keyframes rk-ciel-derive-1 { to { transform: translateX(432px); } }
+  @keyframes rk-ciel-derive-2 { to { transform: translateX(-288px); } }
+  .rk-ciel[data-cache] .rk-ciel-couche { animation-play-state: paused; }
+  .rk-ciel-rangee {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 28px;
+    padding: 56px 30px 52px;
+    align-items: start;
+  }
+  .rk-ciel-horloge {
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    color: var(--ciel-encre);
+  }
+  .rk-ciel-heure {
+    display: flex;
+    align-items: baseline;
+    font-family: var(--rk-display);
+    font-size: clamp(76px, 9vw, 148px);
+    line-height: .88;
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ciel-encre);
+    text-shadow: 6px 6px 0 var(--ciel-ombre-horloge);
+  }
+  .rk-ciel-deux-points { color: var(--rk-accent); }
+  .rk-ciel-puce {
+    align-self: flex-start;
+    color: var(--ciel-encre);
+    background: var(--ciel-ombre-horloge);
+    text-transform: uppercase;
+  }
+  .rk-ciel-date {
+    margin-top: 18px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .2em;
+  }
+  .rk-ciel-fuseau {
+    margin-top: 4px;
+    padding: 4px 10px;
+    font-size: 10px;
+    letter-spacing: .14em;
+  }
+  .rk-ciel-carte {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--rk-bg);
+    border: 1px solid var(--rk-rule);
+    color: var(--rk-text);
+  }
+  .rk-ciel-carte--notes { align-self: stretch; }
+  .rk-ciel-entete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 16px;
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-ciel-lien {
+    font-size: 10px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  .rk-ciel-lien:hover { color: var(--rk-text); }
+  .rk-ciel-vide { padding: 10px 16px; font-size: 12px; color: var(--rk-dim); }
+  .rk-ciel-creneaux { max-height: 170px; overflow-y: auto; }
+  .rk-creneau {
+    position: relative;
+    display: grid;
+    grid-template-columns: 92px 1fr auto;
+    gap: 12px;
+    align-items: baseline;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--rk-line-faint);
+  }
+  .rk-creneau:last-child { border-bottom: none; }
+  .rk-creneau-plage {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .rk-creneau-titre { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-creneau-tag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--rk-accent-txt);
+  }
+  .rk-creneau[data-statut="passe"] { color: var(--rk-dim); }
+  .rk-creneau[data-statut="passe"] .rk-creneau-titre { text-decoration: line-through; }
+  .rk-creneau[data-statut="en-cours"] { background: var(--rk-panel); }
+  .rk-creneau[data-statut="en-cours"]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--rk-accent);
+  }
+  .rk-ciel-mails { max-height: 178px; overflow-y: auto; }
+  .rk-mail {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 12px;
+    align-items: center;
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--rk-line);
+  }
+  .rk-mail:last-child { border-bottom: none; }
+  .rk-mail-point { width: 8px; height: 8px; flex: none; background: var(--rk-accent); }
+  .rk-mail-point--lu { background: transparent; border: 1px solid var(--rk-dim); }
+  .rk-mail-de { display: block; font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-mail[data-lu] .rk-mail-de { font-weight: 400; color: var(--rk-dim); }
+  .rk-mail-sujet { display: block; font-size: 11px; color: var(--rk-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-mail-heure { font-size: 10px; color: var(--rk-dim); font-variant-numeric: tabular-nums; }
+  .rk-ciel-notes { flex: 1; max-height: 212px; overflow-y: auto; }
+  .rk-note {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 16px;
+    border-bottom: 1px solid var(--rk-line-faint);
+    font-size: 12px;
+  }
+  .rk-note:last-child { border-bottom: none; }
+  .rk-note-case { width: 13px; height: 13px; flex: none; border: 1px solid var(--rk-rule); background: var(--rk-bg); }
+  .rk-note[data-fait] .rk-note-case { background: var(--rk-text); }
+  .rk-note-texte { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-note[data-fait] .rk-note-texte { text-decoration: line-through; color: var(--rk-dim); }
+  .rk-note-suppr { padding: 0 4px; font-size: 15px; line-height: 1; color: var(--rk-dim); }
+  .rk-note-suppr:hover { color: var(--rk-accent-txt); }
+  @media (max-height: 800px) {
+    .rk-ciel-rangee { padding: 36px 30px 32px; }
+    .rk-ciel-creneaux { max-height: 110px; }
+    .rk-ciel-mails { max-height: 104px; }
+    .rk-ciel-notes { max-height: 132px; }
+    .rk-ciel-date { margin-top: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rk-ciel-couche { animation: none; }
+  }
+  /* ---------- Les liens utiles ---------- */
+  .rk-reglette {
+    display: flex;
+    flex: none;
+    height: 44px;
+    align-items: stretch;
+    overflow: hidden;
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-reglette-etiquette {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 0 30px;
+    border-right: 1px solid var(--rk-line);
+  }
+  .rk-reglette-piste {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: stretch;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .rk-reglette-piste::-webkit-scrollbar { display: none; }
+  .rk-reglette-lien {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    padding: 0 22px;
+    border-right: 1px solid var(--rk-line);
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--rk-text);
+    cursor: pointer;
+    transition: background-color 100ms;
+  }
+  .rk-reglette-lien:hover { background: var(--rk-sel); }
+  .rk-reglette-controles {
+    display: flex;
+    flex: none;
+    align-items: stretch;
+  }
+  .rk-reglette-chevron {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    border-left: 1px solid var(--rk-line);
+    color: var(--rk-text);
+    cursor: pointer;
+    transition: background-color 100ms;
+  }
+  .rk-reglette-chevron:hover { background: var(--rk-sel); }
+  @media (max-height: 800px) {
+    .rk-reglette { height: 40px; }
+  }
+  /* ---------- Les lignes des agents et leur sismographe ---------- */
+  .rk-flotte {
+    display: flex;
+    min-height: 150px;
+    flex: 1.1 1 0%;
+    flex-direction: column;
+  }
+  .rk-flotte-ligne {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr) 130px;
+    gap: 18px;
+    align-items: center;
+  }
+  .rk-flotte-lignes { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; }
+  .rk-flotte-ligne {
+    width: 100%;
+    min-height: 64px;
+    flex: 1;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--rk-line);
+    text-align: left;
+    cursor: pointer;
+    position: relative;
+  }
+  .rk-flotte-ligne:hover { background: var(--rk-panel); }
+  .rk-flotte-id { display: flex; min-width: 0; align-items: center; gap: 12px; }
+  .rk-flotte-ouvrir { text-align: left; cursor: pointer; }
+  .rk-flotte-ouvrir::after { content: ""; position: absolute; inset: 0; }
+  .rk-flotte-ouvrir:focus-visible { outline: none; }
+  .rk-flotte-ouvrir:focus-visible::after { outline: 2px solid var(--rk-accent); outline-offset: -2px; }
+  .rk-flotte-nom {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    color: var(--rk-bright);
+  }
+  .rk-sismo { position: relative; display: block; height: 42px; }
+  .rk-sismo-axe {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    background: rgba(var(--rk-ink-rgb), .55);
+  }
+  .rk-sismo-axe::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    transform: translateY(-50%);
+    background: var(--rk-rule);
+  }
+  .rk-sismo--onde .rk-sismo-axe { right: 40px; }
+  .rk-sismo-tic {
+    position: absolute;
+    top: 50%;
+    width: 1px;
+    height: 7px;
+    transform: translateY(-50%);
+    background: rgba(var(--rk-ink-rgb), .45);
+  }
+  .rk-sismo-trait { position: absolute; width: 3px; transform: translateX(-50%); background: var(--rk-rule); }
+  .rk-sismo-trait--ecriture { bottom: 50%; height: 13px; }
+  .rk-sismo-trait--lecture { top: calc(50% + 1px); height: 13px; width: 2px; }
+  .rk-sismo-trait--delegation {
+    top: 50%;
+    width: 5px;
+    height: 18px;
+    transform: translate(-50%, -50%);
+    background: transparent;
+    border: 1px solid var(--rk-rule);
+  }
+  .rk-sismo-trait--commit {
+    top: 50%;
+    width: 7px;
+    height: 30px;
+    transform: translate(-50%, -50%);
+    background: var(--rk-accent);
+    z-index: 1;
+  }
+  .rk-sismo-nm { position: absolute; inset: 8px 0; }
+  .rk-sismo-onde {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    display: flex;
+    height: 30px;
+    align-items: center;
+    gap: 3px;
+    transform: translateY(-50%);
+  }
+  .rk-sismo-onde i {
+    width: 4px;
+    height: 28px;
+    background: var(--rk-rule);
+    transform: scaleY(.43);
+    animation: rk-sismo-eq-a .8s steps(2, jump-none) infinite;
+  }
+  .rk-sismo-onde i:nth-child(2) { animation-name: rk-sismo-eq-b; animation-delay: .15s; }
+  .rk-sismo-onde i:nth-child(3) { animation-delay: .3s; }
+  .rk-sismo-onde i:nth-child(4) { animation-name: rk-sismo-eq-b; animation-delay: .45s; }
+  .rk-sismo-onde i:nth-child(5) { background: var(--rk-accent); animation-name: rk-sismo-eq-c; animation-delay: .6s; }
+  @keyframes rk-sismo-eq-a { 0%, 100% { transform: scaleY(.21); } 50% { transform: scaleY(.86); } }
+  @keyframes rk-sismo-eq-b { 0%, 100% { transform: scaleY(.57); } 50% { transform: scaleY(.29); } }
+  @keyframes rk-sismo-eq-c { 0%, 100% { transform: scaleY(.36); } 50% { transform: scaleY(1); } }
+  .rk-sismo-pouls { position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1px; overflow: hidden; }
+  .rk-sismo-pouls::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 34%;
+    background: linear-gradient(90deg, transparent, var(--rk-accent) 50%, transparent);
+    transform: translateX(300%);
+    animation: rk-sismo-pouls 2.6s ease-in-out infinite;
+  }
+  @keyframes rk-sismo-pouls {
+    0% { transform: translateX(300%); opacity: 0; }
+    15% { opacity: .9; }
+    80% { opacity: .9; }
+    100% { transform: translateX(-120%); opacity: 0; }
+  }
+  .rk-flotte[data-cache] .rk-sismo-onde i,
+  .rk-flotte[data-cache] .rk-sismo-pouls::after { animation-play-state: paused; }
+  @media (prefers-reduced-motion: reduce) {
+    .rk-sismo-onde i,
+    .rk-sismo-pouls::after { animation: none; }
+    .rk-sismo-pouls::after { transform: translateX(160%); opacity: .9; }
+  }
+  /* ---------- Le graphe ---------- */
+  .rk-graphe-fil { fill: none; stroke: var(--rk-rule); stroke-width: 2; shape-rendering: crispEdges; }
+  .rk-graphe-fil--silencieux { stroke: rgba(var(--rk-ink-rgb), .45); stroke-dasharray: 5 6; }
+  .rk-graphe-port { fill: var(--rk-rule); shape-rendering: crispEdges; }
+  .rk-graphe-port--silencieux { fill: rgba(var(--rk-ink-rgb), .45); }
+
+  .rk-graphe-carte {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    overflow: hidden;
+    text-align: left;
+    background: var(--rk-canvas);
+    border: 1px solid var(--rk-rule);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    transition: background-color .1s linear;
+  }
+  .rk-graphe-carte:hover { background: var(--rk-panel); }
+  .rk-graphe-carte[data-glisse] {
+    cursor: grabbing;
+    box-shadow: 3px 3px 0 var(--rk-ombre);
+    translate: 3px 3px;
+  }
+  .rk-graphe-nom,
+  .rk-graphe-role {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    line-height: 1.4;
+  }
+  .rk-graphe-nom,
+  .rk-graphe-role { text-overflow: ellipsis; }
+  .rk-graphe-nom {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--rk-bright);
+  }
+  .rk-graphe-role {
+    margin-top: 1px;
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  /* ---------- Les fiches ouvertes (largeurs : lib/dock-agents.ts) ---------- */
+  .rk-dock {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    background: var(--rk-bg);
+    transform: translateX(calc(100% + 16px));
+    transition: transform .3s, width .38s cubic-bezier(.2, .7, .2, 1);
+  }
+  .rk-dock[data-ouvert] { transform: none; }
+  .rk-dock.rk-ombre-dure { box-shadow: -12px 0 0 color-mix(in srgb, var(--rk-ombre) 22%, transparent); }
+  .rk-fiche {
+    position: relative;
+    flex: none;
+    height: 100%;
+    overflow: hidden;
+    border-left: 1px solid var(--rk-rule);
+    background: var(--rk-bg);
+    transition: width .38s cubic-bezier(.2, .7, .2, 1), opacity .22s;
+  }
+  .rk-fiche:focus { outline: none; }
+  .rk-fiche[data-sortie] { opacity: 0; pointer-events: none; }
+  .rk-fiche-contenu { position: absolute; top: 0; bottom: 0; left: 0; display: flex; flex-direction: column; }
+  .rk-fiche[data-lue="non"] > .rk-fiche-contenu { visibility: hidden; }
+  .rk-fiche[data-flash]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    border: 2px solid var(--rk-accent);
+    animation: rk-fiche-flash .9s steps(1) forwards;
+  }
+  @keyframes rk-fiche-flash { 0%, 40%, 70% { opacity: 1; } 20%, 55%, 100% { opacity: 0; } }
+  .rk-bande {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px 12px;
+    border: 0;
+    background: var(--rk-header);
+    color: var(--rk-text);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color .12s linear;
+  }
+  .rk-bande:hover { background: var(--rk-bg); }
+  .rk-bande-nom {
+    max-width: 100%;
+    overflow: hidden;
+    font-family: var(--rk-display);
+    font-size: 14px;
+    line-height: 1;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .rk-bande--compacte { align-items: center; padding: 16px 0; }
+  .rk-bande--compacte .rk-chip-etat { padding: 5px; }
+  .rk-bande--compacte .rk-chip-etat > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .rk-dock-poignee {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -6px;
+    z-index: 6;
+    width: 12px;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  .rk-dock-poignee::after { content: ""; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px; background: transparent; }
+  .rk-dock-poignee:focus-visible { outline: none; }
+  .rk-dock-poignee:hover::after,
+  .rk-dock-poignee:focus-visible::after,
+  .rk-dock[data-glisse] .rk-dock-poignee::after { background: var(--rk-accent); }
+  .rk-dock[data-glisse] { user-select: none; }
+  .rk-dock[data-glisse],
+  .rk-dock[data-glisse] .rk-fiche,
+  .rk-dock[data-immobile],
+  .rk-dock[data-immobile] .rk-fiche { transition: none; }
+  .rk-fiche-tete { flex: none; border-bottom: 1px solid var(--rk-rule); background: var(--rk-header); }
+  .rk-fiche-nom {
+    overflow: hidden;
+    font-family: var(--rk-display);
+    font-size: 19px;
+    line-height: 1;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .rk-fiche-desc {
+    margin-top: 4px;
+    overflow: hidden;
+    color: var(--rk-dim);
+    font-size: 9px;
+    letter-spacing: .12em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rk-dock { transition: none; }
+    .rk-fiche { transition: opacity .22s; }
+    .rk-fiche[data-flash]::after { animation: none; }
+  }
+  .rk-dock[data-cache] [data-fil] .rk-blink { animation-play-state: paused; }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-fil] .rk-blink,
+    [data-fil] .rk-fade { animation: none; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-surface="projets"] .rk-fade { animation: none; }
+}

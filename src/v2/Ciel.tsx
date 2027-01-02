@@ -2,10 +2,10 @@
 // Chaque liste montre trois lignes et défile.
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useFenetreVisible } from "@/hooks/useFenetreVisible";
-import { etatCiel } from "@/lib/ciel.mjs";
-import { ouvrirDehors } from "@/lib/ouvrir-dehors";
-import { libelleFuseau, statutCreneau } from "@/lib/tableau-de-bord.mjs";
+import { useFenetreVisible } from "./lib/useFenetreVisible";
+import { etatCiel } from "./lib/ciel";
+import { ouvrirDehors } from "./lib/ouvrir-dehors";
+import { libelleFuseau, statutCreneau } from "./lib/jour";
 import { direSource, pasRelu } from "./avis";
 import { Regler, RefusPrincipal, Reparer, useRefusPrincipal } from "./Bandeau";
 import { focusPerdu, useRetour } from "./clavier";
