@@ -8,6 +8,8 @@
 // RECETTE_COQUE_TEMOIN : la meme coque construite avec des droits, pour montrer que l'essai sait reussir :
 //   TAURI_CONFIG='{"app":{"security":{"capabilities":[{"identifier":"temoin","windows":["*"],"remote":{"urls":
 //   ["http://127.0.0.1:*"]},"permissions":["core:default"]}]}}}' cargo build --release --target-dir <ailleurs>
+// RECETTE_COQUE_GARDE : la meme coque, construite sur une copie ou `ouvrir_dehors` ne fait rien, pour montrer que le
+//   controle du lien sait rougir.
 // Les captures vont dans <RECETTE_DOSSIER>/recette-fenetre/captures : elles se regardent.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -15,12 +17,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PORT, attendre, banc, dors, lieu, nommer, poserLanceur, preparerDossier } from "./outils.mjs";
 import { SONDE, coller } from "./coller.mjs";
-import { branchees, capturer as capture, cliquer, envX, fermer as fermerFenetres, lancer, lances, ouvrirEcran, toutArreter, vues, xdo } from "./ecran.mjs";
+import { ici, ouvrirAgent, poserReperes, repere, toucher } from "./reperes.mjs";
+import { branchees, capturer as capture, envX, fermer as fermerFenetres, lancer, lances, ouvrirEcran, toutArreter, vues, xdo } from "./ecran.mjs";
 
 const RACINE = lieu("recette-fenetre");
 const DOSSIER = path.join(RACINE, "berlioz");
 const CAPTURES = path.join(RACINE, "captures");
 const COQUE = fileURLToPath(new URL("../../coque/target/release/berlioz", import.meta.url));
+const PAGE = path.join(RACINE, "page"); // FENETRE, et ses reperes
 const FENETRE = process.env.BERLIOZ_FENETRE || fileURLToPath(new URL("../../dist-v2", import.meta.url));
 
 const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
@@ -32,7 +36,7 @@ const capturer = (nom) => capture(CAPTURES, nom);
 const envCoque = (plus = {}) => ({
   ...envX, PATH: `${path.join(RACINE, "bin")}:${process.env.PATH}`, BERLIOZ_DOSSIER: DOSSIER,
   BERLIOZ_COMMANDE: poserLanceur(path.join(RACINE, "pose"), {
-    BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_PORT: PORT, BERLIOZ_FENETRE: FENETRE,
+    BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_PORT: PORT, BERLIOZ_FENETRE: PAGE,
     BERLIOZ_CLAUDE_ARGS: JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", "auto"]), ...plus,
   }),
   XDG_DATA_HOME: path.join(RACINE, "xdg", "data"), XDG_CACHE_HOME: path.join(RACINE, "xdg", "cache"),
@@ -50,17 +54,27 @@ async function fermer() {
 async function jouer() {
   fs.rmSync(RACINE, { recursive: true, force: true });
   for (const d of [CAPTURES, DOSSIER, path.join(RACINE, "bin"), path.join(RACINE, "sonde")]) fs.mkdirSync(d, { recursive: true });
+  fs.cpSync(fs.realpathSync(FENETRE), PAGE, { recursive: true });
+  poserReperes(PAGE);
   preparerDossier(path.join(RACINE, "projets", nommer("fenetre")));
   fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
   // Le navigateur de l'utilisateur : un faux, qui note l'adresse.
   const dehors = path.join(RACINE, "dehors.txt");
   fs.writeFileSync(path.join(RACINE, "bin", "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${dehors}'\n`, { mode: 0o755 });
+  // Le lien, et ce que le navigateur de l'utilisateur a recu.
+  const suivreLien = async (f, depuis) => {
+    fs.rmSync(dehors, { force: true });
+    const place = await toucher(f, "lien", depuis);
+    await attendre(() => fs.existsSync(dehors), 5000);
+    return { place, recu: fs.existsSync(dehors) ? fs.readFileSync(dehors, "utf8") : "" };
+  };
 
   console.log("\n1. L'écran virtuel voit une fenêtre témoin, et son absence");
   await ouvrirEcran(verifier);
 
   console.log("\n2. Service absent : la coque le lance");
   verifier(!service(), "aucun service");
+  let ouverte = Date.now();
   let c = ouvrirCoque();
   verifier(await attendre(() => vues("Berlioz").length === 1, 10_000), "fenêtre ouverte");
   verifier(await attendre(() => branchees() >= 1, 25_000), "page branchée au service", `${branchees()} liaison(s) de WebKit`);
@@ -73,16 +87,15 @@ async function jouer() {
   verifier(mot, "il a répondu", mot);
   await dors(1500);
   capturer("1-accueil");
-  // La carte de l'agent, dans la colonne de gauche.
-  let [id] = vues("Berlioz");
-  cliquer(id, 120, Number(process.env.RECETTE_Y_AGENT || 545));
+  let place = await ouvrirAgent(f, ouverte);
+  verifier(place, "un clic sur la ligne de l'agent ouvre sa fiche", String(place));
   await dors(2500);
   capturer("2-agent-et-terminal");
 
   console.log("\n3. Un lien s'ouvre dans le navigateur, pas dans la fenêtre");
-  cliquer(id, 60, Number(process.env.RECETTE_Y_LIEN || 391));
-  await attendre(() => fs.existsSync(dehors), 5000);
-  verifier(fs.existsSync(dehors) && fs.readFileSync(dehors, "utf8") === "https://github.com/\n", "GitHub confié au navigateur", fs.existsSync(dehors) ? fs.readFileSync(dehors, "utf8").trim() : "rien");
+  const lien = await suivreLien(f, ouverte);
+  verifier(lien.place, "le clic est tombé sur le lien GitHub", String(lien.place));
+  verifier(lien.recu === "https://github.com/\n", "GitHub confié au navigateur", lien.recu.trim() || "rien");
   verifier(vues("Berlioz").length === 1 && branchees() >= 1, "la fenêtre est restée sur Berlioz");
 
   console.log("\n4. Fermer n'arrête que la fenêtre");
@@ -93,18 +106,27 @@ async function jouer() {
   verifier(vit(pid) && vit(programme) && pidAgent(nom) === programme, "service et agent toujours là, mêmes programmes", `${pid} et ${programme}`);
 
   console.log("\n5. Rouvrir, puis deux fenêtres à la fois");
-  const t = Date.now();
+  ouverte = Date.now();
   c = ouvrirCoque();
-  verifier(await attendre(() => branchees() >= 1, 15_000), "rouverte et branchée", `${Date.now() - t} ms`);
+  verifier(await attendre(() => branchees() >= 1, 15_000), "rouverte et branchée", `${Date.now() - ouverte} ms`);
   verifier(service().pid === pid, "même service, aucun autre lancé");
-  await dors(1500);
-  [id] = vues("Berlioz");
-  cliquer(id, 120, Number(process.env.RECETTE_Y_AGENT || 545));
+  verifier(await repere(f, "fiche", ouverte), "elle rouvre sur la fiche de l'agent");
+  place = await toucher(f, "fermer", ouverte);
+  verifier(place && await attendre(() => !ici(f, "fiche", ouverte), 3000), "la fiche se ferme", String(place));
+  place = await ouvrirAgent(f, ouverte);
+  verifier(place, "et l'agent s'ouvre comme avant", String(place));
   await dors(2500);
   capturer("3-rouverte");
   ouvrirCoque();
   verifier(await attendre(() => vues("Berlioz").length === 2 && branchees() >= 2, 15_000), "deux fenêtres, deux liaisons", String(branchees()));
   verifier(await fermer(), "les deux se ferment");
+  if (process.env.RECETTE_COQUE_GARDE) {
+    ouverte = Date.now();
+    ouvrirCoque({}, process.env.RECETTE_COQUE_GARDE);
+    const garde = await suivreLien(f, ouverte);
+    verifier(garde.place && !garde.recu, "témoin : une coque qui garde le lien pour elle est vue, le navigateur ne reçoit rien", `clic en ${garde.place}, reçu : ${garde.recu.trim() || "rien"}`);
+    await fermer();
+  } else console.log("     (pas de coque qui garde les liens : RECETTE_COQUE_GARDE)");
 
   console.log("\n6. La page ne peut rien demander à la machine");
   const sonde = path.join(RACINE, "sonde");
@@ -136,7 +158,7 @@ async function jouer() {
   ouvrirCoque({ BERLIOZ_FENETRE: sonde });
   verifier(await attendre(() => branchees() >= 1, 15_000), "la page est ouverte");
   await coller({ f: f2, nom, racine: RACINE, verifier, vit: () => vues("Berlioz").length === 1 && branchees() >= 1 });
-  await fermer();
+  verifier(await fermer(), "fenêtre fermée");
   f2.ws.close();
   geste("stop");
 
@@ -147,8 +169,10 @@ async function jouer() {
     ["claude-introuvable", { BERLIOZ_CLAUDE: "/usr/bin/false" }],
     ["fenetre-pas-construite", { BERLIOZ_FENETRE: path.join(RACINE, "plus-tard") }],
   ]) {
+    // Jamais celle d'avant : une fenetre qui n'etait pas la avant d'ouvrir.
+    const avant = vues("Berlioz");
     ouvrirCoque(plus);
-    await attendre(() => vues("Berlioz").length === 1, 10_000);
+    await attendre(() => vues("Berlioz").some((x) => !avant.includes(x)), 10_000);
     await dors(cas === "fenetre-pas-construite" ? 6000 : 3500);
     capturer(`panne-${cas}`);
     verifier(vues("Berlioz").length === 1 && branchees() === 0, cas, "à regarder dans la capture");
