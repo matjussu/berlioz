@@ -45,7 +45,9 @@ function useOrdreTenu(lignes: LigneAccueil[]) {
   const avant = useRef(lignes);
   const minuterie = useRef(0);
   const vise = useRef<HTMLElement | null>(null);
-  const rendues = tenu ? tenirOrdre(avant.current, lignes) : lignes;
+  // Une ligne qui s'allume ne bouge pas : l'œil la suit. Celle d'un interrompu garde ainsi son groupe.
+  const sAllume = lignes.some(({ agent: a }) => a.etat === "demarre" && avant.current.some((l) => l.agent.nom === a.nom));
+  const rendues = tenu || sAllume ? tenirOrdre(avant.current, lignes) : lignes;
   useEffect(() => {
     avant.current = rendues;
   });

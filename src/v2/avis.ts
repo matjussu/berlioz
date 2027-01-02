@@ -1,7 +1,7 @@
 // Ce que la fenêtre dit quand quelque chose cloche : une phrase, ce qui s'est passé, et le geste qui
 // le règle. Fonctions pures ; les boutons sont dans Bandeau.tsx.
 
-import { libelleEtat, nomDe, nomParmi, phraseInterruption } from "./agents.ts";
+import { estAllume, estPersistant, libelleEtat, nomDe, nomParmi, phraseInterruption } from "./agents.ts";
 import type { Abime, FicheAgent, Harnais, SourceDuJour } from "./types";
 
 /** Ce que le service a signalé, par identifiants : un agent renommé entre-temps se lit sous son nom neuf. */
@@ -15,10 +15,11 @@ export type Alerte =
 export type Geste = { libelle: string; vers: string; onglet?: "terminal" | "mission" | "courrier"; avec?: string };
 export type Avis = { phrase: string; detail?: string; geste?: Geste };
 
-/** L'autre agent du même dossier. Le service suit les liens, pas la fenêtre : elle peut ne pas le trouver. */
+/** L'autre agent du même dossier, choisi comme le fait le service : un permanent avec un agent de travail
+ *  allumé. Lui suit les liens, pas la fenêtre : elle peut ne pas le trouver. */
 const voisin = (agents: FicheAgent[], nom: string): FicheAgent | undefined => {
-  const dossier = agents.find((a) => a.nom === nom)?.dossier;
-  return agents.find((a) => a.nom !== nom && a.type !== "equipier" && a.dossier === dossier);
+  const neuf = agents.find((a) => a.nom === nom);
+  return neuf && agents.find((a) => a !== neuf && a.type !== "equipier" && a.dossier === neuf.dossier && estPersistant(a) !== estPersistant(neuf) && (estPersistant(a) || estAllume(a)));
 };
 
 export function direAlerte(a: Alerte, agents: FicheAgent[], maintenant: number): Avis | null {
