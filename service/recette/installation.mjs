@@ -3,12 +3,13 @@
 //
 //   node paquet/construire.mjs ; node paquet/construire.mjs --avec-node
 //   RECETTE_X=<dossier> node service/recette/installation.mjs       (RECETTE_X : voir ecran.mjs)
+// Falsification, la recette doit echouer : BERLIOZ_SABOTAGE=sans-rechargement (la page ouverte ne prend plus la nouvelle version).
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier } from "./outils.mjs";
-import { ouvrirAgent, poserReperes, toucher } from "./reperes.mjs";
+import { ouvrirAgent, poserReperes, repere, toucher } from "./reperes.mjs";
 import { AFFICHAGE, branchees, capturer, fermer, lancer, ouvrirEcran, toutArreter, vues } from "./ecran.mjs";
 
 const RACINE = lieu("recette-installation");
@@ -56,6 +57,15 @@ const installer = (a, plus, ...options) => { const r = spawnSync("sh", [path.joi
 const berlioz = (...a) => { const r = spawnSync(COMMANDE, a, { env: { HOME: BUREAU, PATH: "/usr/bin:/bin", XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR }, encoding: "utf8", timeout: 60_000 }); return { code: r.status, dit: (r.stdout + r.stderr).trim() }; };
 const indenter = (t) => console.log(t.split("\n").map((l) => `     | ${l}`).join("\n"));
 const faux = (nom, script) => { const d = path.join(RACINE, "faux", nom); fs.mkdirSync(d, { recursive: true }); for (const [f, t] of Object.entries(script)) fs.writeFileSync(path.join(d, f), `#!/bin/sh\n${t}\n`, { mode: 0o755 }); return d; };
+// L'archive sans Node, changee : `changer` recoit son dossier `app`.
+function refaire(nom, changer) {
+  const d = path.join(RACINE, nom);
+  fs.mkdirSync(d);
+  execFileSync("tar", ["-xf", archive(), "-C", d]);
+  changer(path.join(d, "app"));
+  execFileSync("tar", ["-cJf", `${d}.tar.xz`, "-C", d, "app"]);
+  return `${d}.tar.xz`;
+}
 
 async function jouer() {
   fs.rmSync(RACINE, { recursive: true, force: true });
@@ -129,6 +139,12 @@ async function jouer() {
   const envBureau = { HOME: BUREAU, PATH: `${navigateur}:/usr/local/bin:/usr/bin:/bin`, LANG: "C.UTF-8", XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, ...AFFICHAGE };
   const ouvrir = () => lancer("/usr/bin/dbus-run-session", ["--dbus-daemon=/usr/bin/dbus-daemon", "--", "sh", "-c", 'gio launch "$1"; exec sleep 600', "sh", ENTREE], envBureau, "bureau");
   poserReperes(path.join(BASE, "app", "fenetre")); // la mise a jour, plus bas, remet la page de l'archive
+  if (process.env.BERLIOZ_SABOTAGE === "sans-rechargement") {
+    const scripts = path.join(BASE, "app", "fenetre", "assets");
+    const touches = fs.readdirSync(scripts).filter((x) => x.endsWith(".js")).map((x) => path.join(scripts, x)).filter((x) => lire(x).includes("window.location.reload()"));
+    if (!touches.length) throw new Error("sabotage : aucun rechargement dans la page");
+    for (const x of touches) fs.writeFileSync(x, lire(x).replaceAll("window.location.reload()", "void 0"));
+  }
   const ouverte = Date.now();
   const bureau = ouvrir();
   verifier(await attendre(() => vues("Berlioz").length === 1, 10_000), "la fenêtre s'ouvre par son entrée", bureau.dit.trim().slice(0, 200));
@@ -160,7 +176,13 @@ async function jouer() {
   const reglages = lire(path.join(DOSSIER, "berlioz.json"));
   const ancien = programme(nom);
   f.ws.close();
-  const r2 = installer(sansNode);
+  // Un autre commit, et des reperes : eux seuls disent quelle page la fenetre montre.
+  const neuve = refaire("neuve", (app) => {
+    fs.writeFileSync(path.join(app, "version"), lire(path.join(app, "version")).replace(/^commit=.*$/m, "commit=essai"));
+    poserReperes(path.join(app, "fenetre"));
+  });
+  const maj = Date.now();
+  const r2 = installer(neuve);
   indenter(r2.dit);
   const deux = service();
   verifier(r2.code === 0 && deux.pid !== un.pid && !vit(un.pid) && !vit(ancien) && vit(deux.pid), "service arrêté puis relancé", `${un.pid} puis ${deux.pid}`);
@@ -169,20 +191,17 @@ async function jouer() {
   verifier(lire(path.join(DOSSIER, "berlioz.json")) === reglages, "réglages intacts");
   verifier(await attendre(() => branchees() >= 1, 15_000), "la fenêtre ouverte se rebranche seule");
   f = await b.ouvrirFenetre();
+  verifier(await repere(f, "fiche", maj, 15_000), "sa page est la nouvelle, et la fiche s'y est rouverte");
   await f.attacher(nom);
   verifier(await b.attendrePret(f, nom), "l'agent est revenu");
   const mot = await b.dire(f, nom, "Quel mot devais-tu retenir ? Réponds par ce mot seul.");
   verifier(mot.includes(MOT), "avec sa mémoire", mot);
 
   console.log("\n5. Une mise à jour qui ne démarre pas laisse l'ancienne");
-  const casse = path.join(RACINE, "casse");
-  fs.mkdirSync(casse);
-  execFileSync("tar", ["-xf", sansNode, "-C", casse]);
-  fs.writeFileSync(path.join(casse, "app", "service", "src", "service.mjs"), "throw new Error('cassé exprès');\n");
-  execFileSync("tar", ["-cJf", path.join(RACINE, "casse.tar.xz"), "-C", casse, "app"]);
+  const casse = refaire("casse", (app) => fs.writeFileSync(path.join(app, "service", "src", "service.mjs"), "throw new Error('cassé exprès');\n"));
   const confAvant = lire(CONF);
   f.ws.close();
-  const r3 = installer(path.join(RACINE, "casse.tar.xz"));
+  const r3 = installer(casse);
   indenter(r3.dit);
   verifier(r3.code === 1 && /previous one is back in place/.test(r3.dit) && vit(service().pid) && lire(CONF) === confAvant && !fs.existsSync(path.join(BASE, "depot")), "l'ancienne tourne de nouveau", `programme ${service().pid}`);
 
