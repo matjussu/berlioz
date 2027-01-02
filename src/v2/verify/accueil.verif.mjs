@@ -81,10 +81,11 @@ try {
   const ciel = async () => ({ lignes: await page.locator("[data-agent]").count(), haut: await page.locator(".rk-ciel").evaluate((e) => Math.round(e.getBoundingClientRect().height)) });
   const vus = [await ciel()];
   await eteindre("shop-5.designer-1", "shop-5.reviewer-1", "shop-5", "work-3");
-  await page.waitForTimeout(150);
+  // Le temps que leur ligne se vide.
+  await page.waitForTimeout(800);
   vus.push(await ciel());
   await eteindre("app-1");
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(800);
   vus.push(await ciel());
   check(vus.map((v) => v.lignes).join() === "8,4,3" && vus[0].haut === vus[1].haut && vus[0].haut < 215 && vus[2].haut > 300, `ciel : ${vus.map((v) => `${v.lignes} lignes, ${v.haut} px`).join(" ; ")}`);
   await page.reload();
@@ -101,7 +102,7 @@ try {
   const chevauchent = () =>
     page.locator("[data-agent]").evaluateAll((l) => ({
       lignes: l.length,
-      fautives: l.filter((e) => [...e.querySelectorAll("*")].some((x) => x.getBoundingClientRect().height > 0 && x.getBoundingClientRect().bottom > e.getBoundingClientRect().bottom + 1)).map((e) => e.dataset.agent),
+      fautives: l.filter((e) => [...e.querySelectorAll("*")].some((x) => !x.matches(".v2-pli") && x.getBoundingClientRect().height > 0 && x.getBoundingClientRect().bottom > e.getBoundingClientRect().bottom + 1)).map((e) => e.dataset.agent),
     }));
   for (const ouverte of [true, false]) {
     if (!ouverte) await page.locator("[data-fermer]").first().click();

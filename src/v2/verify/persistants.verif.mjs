@@ -121,7 +121,7 @@ try {
 
   // Les alertes.
   await page.evaluate(() => window.berliozExemple.boucler("communication", "production", 12));
-  await page.locator('[data-action="lire-echange"]').click();
+  await page.locator('[data-action="suivre-alerte"]').click();
   await page.locator('[data-fiche="communication"] .v2-courrier').waitFor();
   check(/Production/.test(await texte('[data-fiche="communication"] .v2-courrier')) && !/shop-5/.test(await texte('[data-fiche="communication"] .v2-courrier')), "l'alerte de boucle mène aux messages de ces deux agents");
 

@@ -35,6 +35,7 @@
 .v2-vide { padding: 28px 30px; font-size: 14px; color: var(--rk-dim); }
 /* Ce qui n'a pas pu se lire : un signe, l'encre de l'alerte et un trait dessous. Jamais l'air d'une page vide. */
 .v2-vide[role="alert"] { position: relative; padding: 15px 30px 15px 62px; border-bottom: 1px solid var(--rk-accent); background: var(--rk-header); font-weight: 600; color: var(--rk-accent-txt); }
+.v2-illisible { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .v2-vide[role="alert"]::before { content: "!" / ""; position: absolute; top: 15px; left: 30px; width: 20px; height: 20px; background: var(--rk-accent); font: 700 13px/20px var(--font-mono); text-align: center; color: var(--rk-accent-fg); }
 
 /* --- le ciel : des bandes tramées, l'heure, deux cartes --- */
@@ -80,7 +81,41 @@
 /* Trois lignes pile ne défilent pas d'un pixel. */
 .v2-accueil :is(.rk-creneau, .rk-mail, .rk-note):nth-child(3):last-child { height: 35px; border-bottom: 0; }
 .v2-accueil .rk-ciel-vide { min-height: 107px; padding: 10px 14px; font-size: 13.5px; }
-.v2-accueil .rk-ciel-vide.v2-jour-erreur { min-height: 0; padding-block: 8px; border-bottom: 1px solid var(--filet); color: var(--rk-accent-txt); }
+.v2-accueil .rk-ciel-vide.v2-jour-erreur { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 4px 12px; padding-block: 4px; border-bottom: 1px solid var(--filet); color: var(--rk-accent-txt); }
+/* Une colonne étroite : la phrase et son bouton tiennent sur une ligne. */
+.v2-jour-erreur .v2-regler { padding-inline: 7px; font-size: 10px; letter-spacing: .06em; }
+.v2-accueil .rk-ciel-vide.v2-notes-absentes { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+/* La lecture : trois lignes hachurées, qu'un curseur lit une à une, la hachure fonçant derrière lui. */
+.v2-en-lecture { height: 107px; }
+.v2-en-lecture > span:not(.sr-only) { position: relative; display: block; height: 36px; margin-inline: 14px; }
+.v2-en-lecture > span:not(.sr-only)::after { content: ""; position: absolute; inset: auto -14px 0; border-bottom: 1px solid var(--filet); }
+.v2-en-lecture > span:last-child::after { border: 0; }
+.v2-en-lecture i { position: absolute; top: 13px; left: 0; width: var(--a); height: 9px; background: repeating-linear-gradient(45deg, transparent 0 3px, rgba(var(--rk-ink-rgb), .28) 3px 4px); }
+.v2-en-lecture i + i { left: calc(var(--a) + 22px); width: var(--b); }
+.v2-en-lecture span > span { position: absolute; inset: 0; clip-path: inset(0 100% 0 0); animation: v2-lu-1 1.8s infinite; }
+.v2-en-lecture span > span i { background-image: repeating-linear-gradient(45deg, transparent 0 3px, rgba(var(--rk-ink-rgb), .8) 3px 4px); }
+.v2-en-lecture em { position: absolute; top: 10px; left: 0; width: 7px; height: 15px; background: var(--rk-accent); opacity: 0; animation: v2-curseur-1 1.8s infinite; }
+[data-en-lecture="agenda"] > span { --a: 88px; --b: 41%; }
+[data-en-lecture="agenda"] > span:nth-child(2) { --a: 52px; --b: 34%; }
+[data-en-lecture="agenda"] > span:nth-child(3) { --b: 52%; }
+[data-en-lecture="emails"] > span { --a: 9px; --b: 70%; }
+[data-en-lecture="emails"] > span:nth-child(2) { --b: 78%; }
+[data-en-lecture="emails"] > span:nth-child(3) { --b: 64%; }
+.v2-en-lecture > span:nth-child(3) > span { animation-name: v2-lu-2; }
+.v2-en-lecture > span:nth-child(3) em { animation-name: v2-curseur-2; }
+.v2-en-lecture > span:nth-child(4) > span { animation-name: v2-lu-3; }
+.v2-en-lecture > span:nth-child(4) em { animation-name: v2-curseur-3; }
+/* Chaque ligne est lue pendant un tiers du cycle, en huit pas. */
+@keyframes v2-lu-1 { 0% { clip-path: inset(0 100% 0 0); animation-timing-function: steps(8); } 32%, 100% { clip-path: inset(0); } }
+@keyframes v2-lu-2 { 0% { clip-path: inset(0 100% 0 0); } 33% { clip-path: inset(0 100% 0 0); animation-timing-function: steps(8); } 65%, 100% { clip-path: inset(0); } }
+@keyframes v2-lu-3 { 0% { clip-path: inset(0 100% 0 0); } 66% { clip-path: inset(0 100% 0 0); animation-timing-function: steps(8); } 98%, 100% { clip-path: inset(0); } }
+@keyframes v2-curseur-1 { 0% { left: 0; opacity: 1; animation-timing-function: steps(8); } 32% { left: 100%; opacity: 1; animation-timing-function: step-start; } 33%, 100% { left: 100%; opacity: 0; } }
+@keyframes v2-curseur-2 { 0% { left: 0; opacity: 0; animation-timing-function: step-end; } 33% { left: 0; opacity: 1; animation-timing-function: steps(8); } 65% { left: 100%; opacity: 1; animation-timing-function: step-start; } 66%, 100% { left: 100%; opacity: 0; } }
+@keyframes v2-curseur-3 { 0% { left: 0; opacity: 0; animation-timing-function: step-end; } 66% { left: 0; opacity: 1; animation-timing-function: steps(8); } 98% { left: 100%; opacity: 1; animation-timing-function: step-start; } 99%, 100% { left: 100%; opacity: 0; } }
+/* Le contenu arrive : ligne après ligne, de gauche à droite. */
+[data-devoile] > li { animation: v2-remplit .32s steps(6, end) .28s both; }
+[data-devoile] > li:nth-child(1) { animation-delay: 0s; }
+[data-devoile] > li:nth-child(2) { animation-delay: .14s; }
 /* Une erreur ne change pas la hauteur de la carte : elle défile avec la liste, sous l'en-tête. */
 .v2-accueil .v2-jour > section { height: 141px; overflow: hidden; }
 .v2-accueil .v2-jour > section:has(.v2-jour-erreur) { overflow-y: auto; background: inherit; }
@@ -175,6 +210,56 @@
 .v2-ligne-trace:has(.v2-ligne-geste) { display: flex; align-items: center; gap: 20px; }
 /* Au-dessus de la zone de clic de la ligne, qui la couvre entière. */
 .v2-ligne-geste { position: relative; z-index: 1; flex: none; padding: 7px 13px; }
+/* --- le courant : la ligne du sismographe est celle de l'agent (courant.ts) --- */
+.v2-ligne-trace:has(.v2-ligne-geste) > .v2-sismo { min-width: 0; flex: 1; }
+.v2-ligne[data-courant] .v2-sismo > .rk-sismo-axe { background: repeating-linear-gradient(90deg, rgba(var(--rk-ink-rgb), .42) 0 3px, transparent 3px 9px); }
+.v2-ligne:is([data-courant="eteint"], [data-courant="demarre"]) [data-avatar] { filter: grayscale(1); opacity: .45; }
+.v2-ligne[data-courant="eteint"] .v2-sismo > .rk-sismo-axe::before { outline: 1px solid rgba(var(--rk-ink-rgb), .55); outline-offset: -1px; background: none; }
+.v2-ligne[data-courant="eteint"] .v2-ligne-permanent { color: var(--rk-dim); }
+/* Il démarre : un segment plein, à tête orange, avance d'une graduation à l'autre. */
+.v2-segment { position: absolute; top: 50%; left: 0; width: 10%; height: 4px; margin-top: -2px; background: var(--v7-encre); animation: v2-parcourt 1.2s steps(10, jump-none) infinite; }
+.v2-segment::after { content: ""; position: absolute; top: -3px; right: 0; width: 6px; height: 10px; background: var(--rk-accent); }
+@keyframes v2-parcourt { from { left: 0; } to { left: 90%; } }
+.v2-ligne:is([data-courant="demarre"], [data-courant="extinction"]) .rk-chip-sq { animation: rk-blink .8s steps(1) infinite; }
+/* Prêt, la ligne se remplit ; éteint, elle se vide vers son origine. Opaque : les tirets sont dessous. */
+.v2-plein { position: absolute; inset: 0; animation: v2-remplit .45s steps(10, end) both; }
+.v2-plein > .rk-sismo-axe { right: 0; background: color-mix(in srgb, rgb(var(--rk-ink-rgb)) 55%, var(--rk-bg)); }
+[data-courant="extinction"] .v2-plein { animation: v2-vide .6s steps(10, end) both; }
+[data-courant="arrive"] [data-avatar] { animation: v2-colore .45s steps(4, end) both; }
+[data-courant="extinction"] [data-avatar] { animation: v2-grise .6s steps(4, end) both; }
+@keyframes v2-remplit { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes v2-vide { from { clip-path: inset(0); } to { clip-path: inset(0 100% 0 0); } }
+@keyframes v2-colore { from { filter: grayscale(1); opacity: .45; } }
+@keyframes v2-grise { to { filter: grayscale(1); opacity: .45; } }
+/* Les cinq barres de l'onde font un essai, une fois. */
+.v2-essai { position: absolute; top: 50%; right: -40px; display: flex; height: 30px; align-items: center; gap: 3px; transform: translateY(-50%); }
+.v2-essai i { width: 4px; height: 28px; background: var(--v7-encre); transform: scaleY(0); animation: v2-essai .7s steps(6, end) .35s both; }
+.v2-essai i:nth-child(2) { animation-delay: .43s; }
+.v2-essai i:nth-child(3) { animation-delay: .51s; }
+.v2-essai i:nth-child(4) { animation-delay: .59s; }
+.v2-essai i:nth-child(5) { background: var(--rk-accent); animation-delay: .67s; }
+@keyframes v2-essai { 0%, 100% { transform: scaleY(0); } 35% { transform: scaleY(1); } 70% { transform: scaleY(.3); } }
+
+/* --- les équipiers : un arbre fin les rattache à leur agent, une case les replie --- */
+.v2-lignes { --arbre: 49px; --niveau: 23px; }
+.v2-ligne[data-equipe]::before, .v2-ligne--sous::before, .v2-ligne--sous::after { content: ""; position: absolute; left: var(--arbre); background: rgba(var(--rk-ink-rgb), .45); pointer-events: none; }
+.v2-ligne[data-equipe]::before { bottom: 0; width: 1px; height: 13px; }
+.v2-ligne--sous::before { top: -1px; width: 1px; height: calc(100% + 1px); }
+.v2-ligne--sous:not(:has(+ .v2-ligne--sous))::before { height: calc(var(--niveau) + 1px); }
+.v2-ligne--sous::after { top: var(--niveau); width: 24px; height: 1px; }
+.v2-pli { position: absolute; z-index: 2; top: calc(100% + var(--niveau) - 7px); left: calc(var(--arbre) - 7px); display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid rgba(var(--rk-ink-rgb), .6); background: var(--rk-bg); font: 700 12px/1 var(--font-mono); color: var(--rk-text); cursor: pointer; }
+/* Personne ne regarde : rien ne tourne. */
+.rk-flotte[data-cache] :is(.v2-segment, .rk-chip-sq), .rk-ciel[data-cache] .v2-en-lecture :is(span, em) { animation-play-state: paused; }
+/* Quinze pixels se visent mal : la zone de clic déborde. */
+.v2-pli::after { content: ""; position: absolute; inset: -9px; }
+.v2-pli:hover { background: var(--rk-act); color: var(--rk-act-fg); }
+.v2-resume > span:not([data-avatar]) { flex: none; font-size: 11.5px; font-weight: 500; letter-spacing: .06em; white-space: nowrap; text-transform: uppercase; color: var(--rk-dim); }
+.v2-ligne--sous .v2-resume { gap: 6px; }
+.v2-resume > span:last-child { margin-left: 6px; }
+.v2-ligne[data-pli] { overflow: hidden; min-height: 0; animation: v2-range .28s steps(4, end) both; }
+.v2-ligne[data-pli="ouvre"] { animation-name: v2-deplie; }
+@keyframes v2-range { from { max-height: 47px; } to { max-height: 0; padding-block: 0; border-bottom-width: 0; } }
+@keyframes v2-deplie { from { max-height: 0; padding-block: 0; border-bottom-width: 0; } to { max-height: 47px; } }
 .v2-ligne-question { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 15px; font-weight: 500; line-height: 1.35; }
 .v2-ligne-raison { font-size: 13.5px; font-weight: 400; color: var(--rk-dim); }
 .v2-ligne-reprise { display: none; font-size: 12.5px; white-space: nowrap; }
@@ -230,6 +315,7 @@
   .v2-accueil :is(.rk-creneau, .rk-mail, .rk-note) { gap: 8px; padding-inline: 10px; }
   .v2-accueil .rk-creneau { grid-template-columns: 78px minmax(0, 1fr) auto; }
   .v2-accueil .rk-creneau-plage { letter-spacing: 0; }
+  .v2-resume [data-avatar] + [data-avatar] { margin-left: -16px; }
   .v2-composeur { gap: 4px; padding-right: 6px; }
   .v2-composeur .rk-champ { padding-inline: 7px; }
   .v2-composeur .rk-btn { padding-inline: 8px; }
@@ -241,13 +327,16 @@
   .v2-accueil .rk-ciel .rk-ciel-heure { font-size: min(104px, 24cqw); }
   .v2-lignes { grid-template-columns: minmax(0, 1.5fr) 150px minmax(0, 1fr); column-gap: 14px; }
   .v2-ligne, .v2-sans-principal, .v2-lancer > :is(p, form, .v2-regard), .v2-deux-choix > button { padding-inline: 18px; }
-  .v2-ligne--sous .rk-flotte-id { padding-left: 26px; }
+  .v2-lignes { --arbre: 37px; }
+  .v2-ligne--sous .rk-flotte-id { padding-left: 36px; }
+  .v2-ligne--sous::after { width: 14px; }
   .v2-ligne-question, .v2-ligne-duree { display: none; }
   .v2-ligne-trace:has(.v2-ligne-reprise) { flex-wrap: wrap; gap: 4px 14px; }
   .v2-ligne-reprise { display: block; }
 }
 @container (max-width: 520px) {
   .v2-lignes { grid-template-columns: minmax(0, 1fr) auto; }
+  .v2-lignes { --arbre: 33px; --niveau: 17px; }
   .v2-ligne { row-gap: 2px; padding-inline: 14px; }
   .v2-ligne-trace { grid-column: 1 / -1; }
   .v2-sismo { height: 30px; }
@@ -821,19 +910,26 @@ div.v2-avis { display: block; }
 .v2-bandeau {
   display: flex;
   flex: none;
-  gap: 16px;
-  padding: 10px 24px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 24px;
   border-bottom: 1px solid var(--rk-rule);
   background: var(--rk-accent);
   color: var(--rk-accent-fg);
   font-size: 13px;
 }
 /* Reste longtemps, ou redit une ligne de l'accueil : pas d'orange en plus. */
-.v2-bandeau--calme { justify-content: space-between; background: var(--rk-panel); color: var(--rk-text); }
-.v2-abime { overflow-wrap: anywhere; user-select: text; }
-div.v2-abime { display: block; }
-.v2-abime ul { overflow: auto; max-height: 22vh; margin-top: 8px; }
-.v2-abime li + li { margin-top: 6px; }
+.v2-bandeau--calme { background: var(--rk-panel); color: var(--rk-text); }
+.v2-bandeau > p { overflow-wrap: anywhere; user-select: text; }
+.v2-bandeau-fermer { margin: -2px -6px -2px auto; padding: 2px 6px; font: 400 18px/1 var(--font-mono); cursor: pointer; }
+.v2-bandeau ul { overflow: auto; flex: 1 1 100%; max-height: 22vh; }
+.v2-bandeau li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 5px 0; border-top: 1px solid var(--filet); }
+/* Le bouton qui règle une erreur, à la couleur de sa phrase. */
+.v2-regler { flex: none; padding: 5px 10px; border: 1px solid currentColor; background: none; font: 700 10.5px/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: inherit; cursor: pointer; }
+.v2-regler:hover { background: var(--rk-text); color: var(--rk-bg); }
+.v2-regler[aria-disabled] { border-style: dashed; cursor: progress; }
 /* Le branchement prend d'ordinaire quelques millisecondes : le dire tout de suite clignoterait. */
 .v2-tardif { animation: v2-tardif 0s .8s both; }
 @keyframes v2-tardif { from { visibility: hidden; } to { visibility: visible; } }
@@ -844,6 +940,7 @@ div.v2-abime { display: block; }
 .v2-reglage input { min-width: 0; width: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
+  .v2-segment, .v2-plein, .v2-plein ~ .v2-essai i, .v2-ligne .rk-chip-sq, .v2-ligne [data-avatar], [data-devoile] > li, .v2-en-lecture :is(span, em) { animation: none !important; }
   .v2-jauge > i { transition: none; }
 }
 

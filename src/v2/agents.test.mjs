@@ -136,10 +136,10 @@ test("la raison d'un arrêt ne dit que ce que le service sait", () => {
   const dit = (plus) => phraseInterruption({ ...rien, ...plus }, t);
   assert.equal(phraseInterruption(null, t), null);
   assert.equal(dit({ cause: "pas-repris" }), null);
-  assert.equal(dit({ cause: "programme-arrete", quand: hier, en_tour: true, ordinateur_redemarre: true }), "Stopped yesterday at 23:10, halfway through. The computer has restarted since.");
+  assert.equal(dit({ cause: "programme-arrete", quand: hier, en_tour: true, ordinateur_redemarre: true }), "Stopped yesterday at 23:10, halfway through; the computer has restarted since.");
   assert.equal(dit({ cause: "programme-arrete", quand: hier, en_tour: false, ordinateur_redemarre: false }), "Stopped yesterday at 23:10.");
   assert.equal(dit({ cause: "jamais-pret" }), "Stopped before it was ready.");
-  assert.equal(dit({ cause: "pas-repris", ordinateur_redemarre: true, erreur: "The folder is gone." }), "The folder is gone. The computer has restarted.");
+  assert.equal(dit({ cause: "pas-repris", ordinateur_redemarre: true, erreur: "The folder is gone." }), "The folder is gone.");
 });
 
 const LIMITE = { cause: "limite-usage", quand: "2026-12-29T13:00:00.000Z", erreur: "Usage limit reached.", detail: "You've hit your session limit", retour: null, reprise_prevue: null };
@@ -148,9 +148,11 @@ const coupe = (plus) => ({ nom: "x", type: "travail", etat: "interrompu", depuis
 test("un agent coupé par Claude dit sa raison et l'heure de reprise donnée par le service", () => {
   const t = new Date(2026, 11, 29, 14, 50).getTime();
   const dit = (plus) => phraseInterruption({ ...LIMITE, en_tour: true, ...plus }, t);
-  assert.equal(dit({ reprise_prevue: new Date(2026, 11, 29, 21, 42).toISOString() }), "Usage limit reached. Resumes at 21:42.");
-  assert.equal(dit({ reprise_prevue: new Date(2026, 11, 30, 9, 0).toISOString() }), "Usage limit reached. Resumes tomorrow at 09:00.");
-  assert.equal(dit({ retour: new Date(2026, 11, 29, 21, 41).toISOString() }), "Usage limit reached.", "le retour de la limite n'est pas une reprise");
+  assert.equal(dit({ reprise_prevue: new Date(2026, 11, 29, 21, 42).toISOString() }), "Resumes at 21:42.");
+  assert.equal(dit({ reprise_prevue: new Date(2026, 11, 30, 9, 0).toISOString() }), "Resumes tomorrow at 09:00.");
+  assert.equal(dit({ retour: new Date(2026, 11, 29, 21, 41).toISOString() }), "The limit resets at 21:41.", "le retour de la limite n'est pas une reprise");
+  assert.equal(dit({}), "No restart time known.");
+  assert.equal(dit({ expliquee: false }), null, "l'heure vient avec la seconde fiche");
   assert.equal(dit({ cause: "memoire", erreur: "The computer ran out of memory." }), "The computer ran out of memory.");
   assert.deepEqual([libelleEtat(coupe({})), libelleEtat(coupe({ cause: "fournisseur" })), libelleEtat(coupe({ cause: "memoire" })), libelleEtat({ etat: "libre", interruption: null })], ["Usage limit", "Claude error", "Interrupted", "Ready"]);
 });
@@ -181,13 +183,14 @@ test("tant que le service n'a pas tout dit, la ligne ne monte pas pour redescend
   assert.equal(attendReprise(coupe({})), false);
 });
 
-test("une panne dit son prochain essai, puis le renoncement tel quel", () => {
+test("une panne dit son prochain essai, puis le renoncement", () => {
   const t = new Date(2026, 11, 29, 14, 32).getTime();
   const panne = { cause: "fournisseur", erreur: "Claude can't be reached, or is having problems.", reprise_prevue: new Date(2026, 11, 29, 14, 35).toISOString(), essai: 2, essais: 3, expliquee: true };
-  assert.equal(phraseInterruption({ ...LIMITE, ...panne }, t), "Claude can't be reached, or is having problems. Try 2 of 3 at 14:35.");
+  assert.equal(phraseInterruption({ ...LIMITE, ...panne }, t), "Claude unreachable. Try 2 of 3 at 14:35.");
   assert.equal(lignesAccueil([coupe(panne)])[0].groupe, 1);
-  const fini = { cause: "fournisseur", erreur: "Claude still can't be reached after 3 tries, so Berlioz stopped trying.", essai: null, essais: null, expliquee: true };
-  assert.equal(phraseInterruption({ ...LIMITE, ...fini }, t), fini.erreur);
+  const fini = { cause: "fournisseur", erreur: "Claude still can't be reached after 3 tries, so Berlioz stopped trying.", essai: null, essais: 3, expliquee: true };
+  assert.equal(phraseInterruption({ ...LIMITE, ...fini }, t), "Claude unreachable after 3 tries.");
+  assert.equal(phraseInterruption({ ...LIMITE, ...fini, essais: null }, t), fini.erreur, "sans le nombre, la phrase du service");
   assert.equal(lignesAccueil([coupe(fini)])[0].groupe, 0);
 });
 

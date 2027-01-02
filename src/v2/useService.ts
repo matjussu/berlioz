@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService, motifCoupure, type Motif } from "./connexion";
 import { cleArete, type Pulse } from "@/lib/pulse-graphe.mjs";
-import { conclure, nomDe, poserFiche, poserGeste, poserJauge } from "./agents";
+import { conclure, poserFiche, poserGeste, poserJauge } from "./agents";
+import type { Alerte } from "./avis";
 import type { Pos } from "./graphe-calcul";
 import { libelleTitre, type Missions } from "./mission";
 import type { Abime, EtatService, FicheAgent, Geste, Harnais, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
@@ -17,27 +18,11 @@ const DELAI_HARNAIS = 10_000;
 /** Au-delà, la seconde fiche d'un arrêt ne viendra plus. */
 const DELAI_EXPLICATION = 5000;
 
-/** Une alerte, et l'échange qu'elle propose de lire. `arret` : l'agent qui s'est arrêté ; sa phrase se
- *  lit dans sa fiche, où l'heure de reprise peut encore changer. */
-export type Alerte = { phrase: string; echange?: { nom: string; avec: string }; arret?: undefined } | { arret: string; phrase?: undefined; echange?: undefined };
 /** La fiche rendue par `agent.ouvrir`, avec ce qu'il faut savoir d'un dossier partagé. */
 type Ouvert = FicheAgent & { avertissement?: string | null };
 /** Un message remis, pour relier au graphe deux agents qui se parlent. */
 export type Echange = { de: string; vers: string; at: number };
 export const JOUR_MS = 86_400_000;
-
-/** Ce que dit une alerte du service, ou null si l'écran le montre déjà. */
-function phraseAlerte(type: string, agent: Pick<FicheAgent, "nom" | "nom_affiche" | "question">, manque: string[]): string | null {
-  const { question } = agent;
-  const nom = nomDe(agent);
-  if (type === "compte-rendu-incomplet") {
-    const quoi = manque.length ? ` Still missing: ${manque.map(libelleTitre).join(", ")}.` : "";
-    return `${nom} didn't finish its report, so its mission stays open.${quoi}`;
-  }
-  if (type === "message-non-remis") return `A message from Berlioz could not be delivered to ${nom}.`;
-  if (type === "bloque-au-depart") return `${nom} is stuck at startup. ${(question ?? "Answer in its terminal").replace(/[.]$/, "")}.`;
-  return null;
-}
 
 export function useService(creer?: (adresse: string) => Prise) {
   const [liaison, setLiaison] = useState<Liaison>("connexion");
@@ -63,6 +48,8 @@ export function useService(creer?: (adresse: string) => Prise) {
   const refPassage = useRef(0);
   /** Les fichiers de Berlioz qu'il n'arrive plus à lire. */
   const [abimes, setAbimes] = useState<Abime[]>([]);
+  /** Les fichiers abîmés dont on a demandé la réparation, et à qui. Demandée, pas faite. */
+  const [reparations, setReparations] = useState<Record<string, string>>({});
   const [erreur, setErreur] = useState<string | null>(null);
   const [alerte, setAlerte] = useState<Alerte | null>(null);
   const [echanges, setEchanges] = useState<Echange[]>([]);
@@ -84,10 +71,22 @@ export function useService(creer?: (adresse: string) => Prise) {
   /** Pose la fiche d'un agent qui vient de s'ouvrir, et dit s'il partage son dossier. */
   const accueillir = useCallback(({ avertissement, ...fiche }: Ouvert): FicheAgent => {
     setAgents((l) => poserFiche(l ?? [], fiche));
-    if (avertissement) setAlerte({ phrase: `${nomDe(fiche)}: ${avertissement} If you don't want that, turn one of them off.` });
+    if (avertissement) setAlerte({ type: "partage", agent: fiche.nom, texte: avertissement });
     return fiche;
   }, []);
 
+  /** Lues, elles ne sont plus abîmées. */
+  const lireNotes = useCallback(
+    () =>
+      void client.demander<Note[]>("notes.lister").then(
+        (l) => {
+          setNotes(l);
+          setAbimes((a) => (a.some((x) => x.quoi === "notes") ? a.filter((x) => x.quoi !== "notes") : a));
+        },
+        () => setNotes(null),
+      ),
+    [client],
+  );
   useEffect(() => {
     const finCloture = (nom: string) => setClotures((l) => l.filter((n) => n !== nom));
     const suivies = new Set<string>();
@@ -130,7 +129,7 @@ export function useService(creer?: (adresse: string) => Prise) {
       // Un service redémarré abandonne les clôtures en route : les fiches de mission diront où elles en sont.
       setClotures([]);
       void lister();
-      client.demander<Note[]>("notes.lister").then(setNotes, () => setNotes(null));
+      lireNotes();
       client.demander<Record<string, Pos>>("graphe.lire").then((p) => setPosees(p ?? {}), () => {});
       client.demander<LigneCourrier[]>("courrier.lister", { depuis: new Date(Date.now() - JOUR_MS).toISOString() }).then(
         (l) => noterEchange([...new Map((l ?? []).filter((x) => x.remis).map((x) => [cleArete(x.de, x.vers), { de: x.de, vers: x.vers, at: Date.parse(x.heure) }])).values()]),
@@ -145,11 +144,13 @@ export function useService(creer?: (adresse: string) => Prise) {
         attendreSuite(fiche);
         if (fiche.mission && !suivies.has(fiche.nom)) lireMission(fiche.nom);
         if (fiche.etat === "interrompu") finCloture(fiche.nom);
-        else setAlerte((a) => (a?.arret === fiche.nom ? null : a));
+        // L'alerte d'un agent reparti, ou qui a eu sa réponse, n'a plus d'objet.
+        const regle = (a: Alerte) => a.agent === fiche.nom && ((a.type === "interrompu" && fiche.etat !== "interrompu") || (a.type === "bloque-au-depart" && !["demarre", "t-attend"].includes(fiche.etat)));
+        setAlerte((a) => (a && regle(a) ? null : a));
       } else if (event === "agent.retire") {
         const nom = params.nom as string;
         setAgents((l) => l && l.filter((a) => a.nom !== nom));
-        setAlerte((a) => (a?.echange && [a.echange.nom, a.echange.avec].includes(nom) || a?.arret === nom ? null : a));
+        setAlerte((a) => (a?.agent === nom || (a?.type === "boucle" && a.avec === nom) ? null : a));
       } else if (event === "mission.change") {
         lireMission(params.agent as string);
       } else if (event === "courrier.nouveau") {
@@ -163,16 +164,12 @@ export function useService(creer?: (adresse: string) => Prise) {
       } else if (event === "alerte") {
         const agent = params.agent as FicheAgent;
         if (params.type === "compte-rendu-incomplet") finCloture(agent.nom);
-        if (params.type === "boucle") {
-          const avec = params.avec as FicheAgent;
-          const phrase = `${nomDe(agent)} and ${nomDe(avec)} have answered each other ${params.reponses} times in a row without you. If they are going in circles, write to one of them or turn it off.`;
-          setAlerte({ phrase, echange: { nom: agent.nom, avec: avec.nom } });
-          return;
-        }
+        const type = params.type as Alerte["type"];
+        if (type === "boucle") setAlerte({ type, agent: agent.nom, avec: (params.avec as FicheAgent).nom, reponses: Number(params.reponses) });
+        else if (type === "compte-rendu-incomplet") setAlerte({ type, agent: agent.nom, manque: ((params.manque as string[] | undefined) ?? []).map(libelleTitre) });
+        else if (type === "message-non-remis" || type === "bloque-au-depart") setAlerte({ type, agent: agent.nom });
         // Un arrêt se lit aussi sur la ligne de l'agent : il ne chasse pas une alerte qui n'est écrite qu'ici.
-        if (params.type === "interrompu") return setAlerte((a) => (a?.phrase ? a : { arret: agent.nom }));
-        const phrase = phraseAlerte(String(params.type), agent, (params.manque as string[] | undefined) ?? []);
-        if (phrase) setAlerte({ phrase });
+        else if (type === "interrompu") setAlerte((a) => (a && a.type !== "interrompu" ? a : { type, agent: agent.nom }));
       } else if (event === "agent.jauge") {
         const { nom, ...jauge } = params as unknown as Jauge & { nom: string };
         setAgents((l) => (l ? poserJauge(l, nom, jauge) : l));
@@ -200,21 +197,26 @@ export function useService(creer?: (adresse: string) => Prise) {
     };
   }, [client]);
 
-  const refuse = !!harnaisRefuse;
-  useEffect(() => {
-    if (liaison !== "branche") return;
-    const lire = () => void client.demander<EtatService>("service.etat").then(
+  /** Claude Code convient-il, et quels fichiers sont abîmés. */
+  const lireEtat = useCallback(
+    () =>
+      client.demander<EtatService>("service.etat").then(
         (e) => {
           setHarnaisRefuse(e?.harnais.find((h) => !h.convient) ?? null);
           setAbimes(e?.abimes ?? []);
         },
         () => {},
-      );
-    lire();
+      ),
+    [client],
+  );
+  const refuse = !!harnaisRefuse;
+  useEffect(() => {
+    if (liaison !== "branche") return;
+    void lireEtat();
     if (!refuse) return;
-    const id = window.setInterval(lire, DELAI_HARNAIS);
+    const id = window.setInterval(lireEtat, DELAI_HARNAIS);
     return () => window.clearInterval(id);
-  }, [client, liaison, refuse]);
+  }, [lireEtat, liaison, refuse]);
 
   /** Demande un geste sur un agent et pose la fiche que le service rend. */
   const geste = useCallback(
@@ -320,6 +322,26 @@ export function useService(creer?: (adresse: string) => Prise) {
       ),
     [client],
   );
+  /** Fait demander la réparation d'un fichier abîmé à l'agent principal ; rend la raison d'un refus, ou null. */
+  const reparer = useCallback(
+    (fichier: string) =>
+      client.demander<{ agent: string }>("fichier.reparer", { fichier }).then(
+        ({ agent }) => {
+          setReparations((l) => ({ ...l, [fichier]: agent }));
+          return null;
+        },
+        (e: Error) => e.message,
+      ),
+    [client],
+  );
+  /** Relit l'agenda ou les emails tout de suite. Raté ou refusé, la partie relue le dit. */
+  const relireJour = useCallback((quoi: "agenda" | "emails") => client.demander("aujourdhui.relire", { quoi }).then(() => {}, () => {}), [client]);
+  // Réparées, les notes ne s'annoncent pas : on les redemande quand l'agent principal a fini son tour.
+  const principalAuTravail = agents?.some((a) => a.type === "principal" && a.etat === "travaille");
+  const notesDemandees = abimes.some((a) => a.quoi === "notes" && a.fichier in reparations);
+  useEffect(() => {
+    if (notesDemandees && !principalAuTravail) lireNotes();
+  }, [notesDemandees, principalAuTravail, lireNotes]);
   const gestesNotes = useMemo(
     () => ({
       ajouter: (texte: string) => gesteNote("notes.ajouter", { texte }),
@@ -347,6 +369,10 @@ export function useService(creer?: (adresse: string) => Prise) {
     echanges,
     gestesNotes,
     demanderEvenement,
+    relireJour,
+    reparer,
+    reparations,
+    relireEtat: lireEtat,
     posees,
     poserCarte,
     passages,

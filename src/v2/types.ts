@@ -38,8 +38,9 @@ export type Interruption = {
   retour?: string | null;
   /** Quand Berlioz relancera l'agent ; null : il ne repartira pas seul. */
   reprise_prevue?: string | null;
-  /** Essai après une panne : « try 2 of 3 ». Remplis seulement quand il est prévu. */
+  /** Essai après une panne : « try 2 of 3 ». Rempli seulement quand il est prévu. */
   essai?: number | null;
+  /** Seul, sans `essai` : Berlioz a renoncé après autant d'essais. */
   essais?: number | null;
   /** Faux sur la première des deux fiches d'un arrêt : la raison et la reprise suivent. Absent : complète. */
   expliquee?: boolean;
@@ -85,7 +86,7 @@ export type FicheAgent = {
 /** `version` null : le programme est absent. `convient` faux avec une version : trop ancien. */
 export type Harnais = { nom: string; version: string | null; minimum: string; convient: boolean };
 /** Un fichier de Berlioz qu'il n'arrive plus à lire. `message` : la phrase à montrer. */
-export type Abime = { quoi: "agent" | "mission" | "automatisation"; nom: string; fichier: string; message: string };
+export type Abime = { quoi: "agent" | "mission" | "automatisation" | "notes"; nom: string; fichier: string; message: string };
 export type EtatService = { version: string; dossier: string; harnais: Harnais[]; abimes?: Abime[] };
 
 export type EtatTache = "a-faire" | "en-cours" | "t-attend" | "fait";
@@ -165,7 +166,7 @@ export type Automatisation = {
 export type Compris = { nom: string; phrase: string; horaire: Horaire | null; cible: Cible | null; texte: string; en_clair: string | null; problemes: string[] };
 
 /** Une source de l'accueil. `erreur` vient avec la dernière lecture, elle ne l'efface pas. */
-type Branchee = { connecte: true; lu: string | null; erreur: string | null };
+type Branchee = { connecte: true; lu: string | null; erreur: string | null; /** Absent : un service qui ne le dit pas encore. */ erreur_code?: "refuse" | "injoignable" | "autre" | null };
 export type EvenementDuJour = { debut: string; fin: string; titre: string; lieu: string | null; journee: boolean };
 export type Email = { de: string; objet: string; heure: string | null; lu: boolean };
 export type Agenda = { connecte: false } | (Branchee & { evenements: EvenementDuJour[] });

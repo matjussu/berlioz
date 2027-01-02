@@ -38,17 +38,17 @@ try {
   const heure = await heureLocale(90);
   await couper("limite-usage", {}, sabotage === "heure" ? null : 90);
   await page.waitForTimeout(200);
-  check((await ligne.locator(".v2-ligne-raison").innerText()) === `Usage limit reached. Resumes at ${heure}.`, `la ligne dit la raison et l'heure donnée par le service : ${await ligne.locator(".v2-ligne-raison").innerText()}`);
+  check((await ligne.locator(".v2-ligne-raison").innerText()) === `Resumes at ${heure}.`, `la ligne dit la raison et l'heure donnée par le service : ${await ligne.locator(".v2-ligne-raison").innerText()}`);
   check((await ordre()) === parmiCeuxQuiTravaillent && (await orange(".v2-puce")) === orangeAvant, "relancé tout seul, il reste avec ceux qui travaillent, sans orange en plus");
   check(await ligne.locator('[data-action="rallumer"]').isEnabled(), "« Turn on » reste là pour qui ne veut pas attendre");
   check((await page.locator("[data-annonce]").innerText()).includes("Resumes at"), "l'heure de reprise est dite aux lecteurs d'écran");
 
   await page.evaluate(() => window.berliozExemple.alerter("app-1", "interrompu"));
   await page.waitForTimeout(100);
-  check((await page.locator("[data-arret]").count()) === 0, "à l'accueil, l'alerte ne redit pas la ligne");
+  check((await page.locator("[data-alerte]").count()) === 0, "à l'accueil, l'alerte ne redit pas la ligne");
   await page.locator('[data-page="planning"]').click();
-  const alerte = page.locator('[data-arret="app-1"]');
-  check((await alerte.innerText()).includes(`Usage limit reached. Resumes at ${heure}.`), "sur une autre page, l'alerte donne la raison et l'heure");
+  const alerte = page.locator('[data-alerte="interrompu"][data-agent-vise="app-1"]');
+  check((await alerte.innerText()).includes(`app-1: usage limit. Resumes at ${heure}.`), "sur une autre page, l'alerte donne la raison et l'heure");
 
   // Le réglage coupé : le service renvoie les fiches sans heure.
   await page.locator('[data-page="reglages"]').click();
@@ -91,7 +91,7 @@ try {
   // Les essais après une panne, puis le renoncement.
   await couper("fournisseur", { essai: 2, essais: 3 }, 3);
   await avis.waitFor();
-  const essai = `Claude can't be reached, or is having problems. Try 2 of 3 at ${await heureLocale(3)}.`;
+  const essai = `Claude unreachable. Try 2 of 3 at ${await heureLocale(3)}.`;
   check((await avis.innerText()).startsWith(essai) && (await orange('[data-fiche="app-1"] .v2-avis')) === 0 && (await ordre()) === parmiCeuxQuiTravaillent && (await ligne.locator(".v2-ligne-reprise").innerText()).startsWith("Try 2 of 3 at"), `panne avec un essai prévu : le numéro et l'heure, sans orange, avec ceux qui travaillent : ${await ordre()}`);
   // Éteint depuis la fiche : c'est ce qui annule sa relance.
   const gestes = () => page.locator('[data-fiche="app-1"] .v2-gestes button').allInnerTexts().then((l) => l.slice(0, 2).join().toLowerCase());
@@ -103,11 +103,11 @@ try {
   await page.waitForTimeout(300);
   check((await avis.count()) === 0 && (await gestes()).startsWith("turn on,teammates") && (await page.locator('[data-fiche="app-1"] [data-etat="eteint"]').count()) === 1, `éteint, plus rien n'est prévu : ${await gestes()}`);
   check((await page.evaluate(() => document.activeElement.dataset.action)) === "basculer", "le focus passe à « Turn on »");
-  const renonce = "Claude still can't be reached after 3 tries, so Berlioz stopped trying. Turn this agent on again once Claude is back.";
+  const renonce = "Claude still can't be reached after 3 tries, so Berlioz stopped trying.";
   await reprend();
-  await couper("fournisseur", { erreur: renonce });
+  await couper("fournisseur", { erreur: renonce, essais: 3 });
   await avis.waitFor();
-  check((await avis.innerText()).startsWith(renonce) && (await orange('[data-fiche="app-1"] .v2-avis')) === 1 && (await ordre()).startsWith("website-2,report-1,app-1"), "après le renoncement, sa phrase, et il attend un geste");
+  check((await avis.innerText()).startsWith("Claude unreachable after 3 tries.") && (await orange('[data-fiche="app-1"] .v2-avis')) === 1 && (await ordre()).startsWith("website-2,report-1,app-1"), "après le renoncement, sa phrase, et il attend un geste");
   check((await eteindre.count()) === 1 && (await orange('[data-fiche="app-1"] .v2-gestes button')) === 1, "il s'éteint aussi, et seul « Turn on » appelle");
   // L'en-tête le plus chargé : un état long et quatre boutons.
   const avantTaille = page.viewportSize();
@@ -136,20 +136,20 @@ try {
   check(true, "l'agent reparti, l'alerte s'en va");
 
   // Les fichiers abîmés : en direct, puis à l'ouverture.
-  const abime = (nom) => ({ quoi: "agent", nom, fichier: `/home/example/Berlioz/agents/${nom}/agent.json`, message: `The agent ${nom} is missing from the list because its file is damaged. Nothing else is lost. Ask an agent to repair /home/example/Berlioz/agents/${nom}/agent.json, then restart Berlioz.` });
+  const abime = (nom) => ({ quoi: "agent", nom, fichier: `/home/example/Berlioz/agents/${nom}/agent.json`, message: `${nom} is missing: its file is damaged.` });
   const annoncer = (nom) => (sabotage === "abime" ? null : page.evaluate((a) => window.berliozExemple.annoncer("fichier.abime", a), abime(nom)));
   const bandeau = page.locator("[data-abimes]");
   await page.locator('[data-page="accueil"]').click();
   await annoncer("shop-6");
   await annoncer("shop-6");
   await page.waitForTimeout(200);
-  check((await bandeau.count()) === 1 && (await bandeau.innerText()) === abime("shop-6").message, "un fichier abîmé s'affiche avec la phrase du service, une seule fois");
+  check((await bandeau.count()) === 1 && (await bandeau.locator("p").innerText()) === abime("shop-6").message, "un fichier abîmé s'affiche en une phrase, une seule fois");
   await annoncer("shop-7");
   await page.waitForTimeout(200);
   const hauteur = (await bandeau.count()) ? (await bandeau.boundingBox()).height : 0;
-  check(hauteur > 0 && hauteur < 60 && /2 files of Berlioz are damaged: shop-6, shop-7/.test(await bandeau.innerText()), `deux tiennent sur une ligne (${hauteur} px)`);
+  check(hauteur > 0 && hauteur < 60 && /^2 files of Berlioz are damaged\./.test(await bandeau.innerText()), `deux tiennent sur une ligne (${hauteur} px)`);
   if (hauteur) await bandeau.getByRole("button").click();
-  check((await bandeau.locator("li").allInnerTexts()).join("|") === [abime("shop-6"), abime("shop-7")].map((a) => a.message).join("|"), "et chacun se lit");
+  check((await bandeau.locator("li > p").allInnerTexts()).join("|") === [abime("shop-6"), abime("shop-7")].map((a) => a.message).join("|"), "et chacun se lit");
   check((await orange("[data-abimes]")) === 0, "sans orange");
   await page.addInitScript((l) => (window.berliozDepart = { abimes: l }), sabotage === "abime" ? [] : [abime("shop-6")]);
   await page.reload();

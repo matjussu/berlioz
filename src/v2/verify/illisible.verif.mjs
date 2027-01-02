@@ -47,11 +47,11 @@ try {
   await trois.goto(`${BASE}/v2.html?exemple`);
   await trois.locator("[data-agent]").first().waitFor();
   await trois.waitForTimeout(300);
-  check(/The service is busy/.test(await trois.getByLabel("Today", { exact: true }).innerText()), "la journée illisible se dit");
+  check(/Not read yet\./.test(await trois.getByLabel("Today", { exact: true }).innerText()), "la journée illisible se dit");
   check(/Links aren't available/.test(await trois.locator('nav[aria-label="Links"]').innerText()), "les liens illisibles se disent");
 
   // Déjà lu, puis la relecture échoue : la dernière lecture reste, avec son heure.
-  const DATE = /No longer updating, read at \d\d:\d\d/;
+  const DATE = /(No longer updating, read at|Not updated since) \d\d:\d\d/;
   const relire = async (ancre, pret, methode, event, params, zone, garde) => {
     const p = await page.context().newPage();
     await p.setViewportSize({ width: 1440, height: 900 });

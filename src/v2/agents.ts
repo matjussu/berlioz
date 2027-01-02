@@ -15,6 +15,9 @@ export const coupeParClaude = (a: Pick<FicheAgent, "etat" | "interruption">): bo
 export const conclure = (agents: FicheAgent[], nom: string, i: Interruption): FicheAgent[] =>
   agents.map((a) => (a.nom === nom && a.interruption === i ? { ...a, interruption: { ...i, expliquee: true } } : a));
 
+/** Il attend un geste de l'utilisateur : une réponse, ou d'être rallumé. */
+export const attendGeste = (a: FicheAgent): boolean => groupeDe(a) === 0;
+
 /** Les trois groupes de l'accueil : ce qui attend un geste de l'utilisateur, ce qui
  *  travaille, ce qui est prêt. */
 const GROUPE: Record<EtatAgent, number> = {
@@ -79,22 +82,27 @@ export function phraseReprise(i: Interruption | null | undefined, maintenant: nu
   return moment ? `${i.essai && i.essais ? `Try ${i.essai} of ${i.essais}` : "Resumes"} ${moment}` : null;
 }
 
-/** Ces arrêts ont leur phrase entière dans `erreur` : l'heure et le tour coupé n'y ajoutent rien. */
-const DITS = ["limite-usage", "fournisseur", "memoire"];
-
-/** Ce que Berlioz sait de l'arrêt d'un agent, en phrases ; null quand il ne sait rien. */
+/** Ce que Berlioz sait de l'arrêt d'un agent, en une phrase courte, à côté de son état ; null quand il
+ *  n'y a rien à ajouter. Ce que Claude Code a écrit lui-même se lit dans la fiche. */
 export function phraseInterruption(i: Interruption | null | undefined, maintenant: number): string | null {
   if (!i) return null;
   const reprise = phraseReprise(i, maintenant);
-  if (i.erreur && DITS.includes(i.cause ?? "")) return reprise ? `${i.erreur} ${reprise}.` : i.erreur;
+  if (i.cause === "limite-usage") {
+    if (reprise) return `${reprise}.`;
+    if (i.expliquee === false) return null;
+    // Elle revient, et Berlioz ne relancera pas l'agent : ce n'est pas une reprise.
+    return i.retour ? `The limit resets ${rendezVous(i.retour, maintenant).replace(/^today /, "")}.` : "No restart time known.";
+  }
+  if (i.cause === "fournisseur") {
+    if (reprise) return `Claude unreachable. ${reprise}.`;
+    if (i.expliquee === false) return null;
+    return i.essais ? `Claude unreachable after ${i.essais} tries.` : i.erreur;
+  }
+  if (i.cause === "memoire") return "The computer ran out of memory.";
+  if (i.erreur) return i.erreur;
   const moment = [i.quand && rendezVous(i.quand, maintenant), i.cause === "jamais-pret" ? "before it was ready" : i.en_tour && "halfway through"].filter(Boolean).join(", ");
-  // L'erreur d'abord : elle dit quoi faire, et la ligne de l'accueil peut couper la fin.
-  const phrases = [
-    i.erreur,
-    moment && `Stopped ${moment}.`,
-    i.ordinateur_redemarre && (i.quand ? "The computer has restarted since." : "The computer has restarted."),
-  ].filter(Boolean);
-  return phrases.join(" ") || null;
+  if (!moment) return i.ordinateur_redemarre ? "The computer has restarted." : null;
+  return `Stopped ${moment}${i.ordinateur_redemarre ? "; the computer has restarted since" : ""}.`;
 }
 
 /** Un agent que l'utilisateur garde : éteint, il reste dans la liste. */

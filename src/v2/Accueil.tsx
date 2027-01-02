@@ -1,133 +1,21 @@
 // L'accueil : le ciel, les liens, et les agents allumés en trois groupes : ceux qui
 // attendent un geste, ceux qui travaillent, ceux qui sont prêts.
 
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
-import { depuisQuand, dernierGeste, estAllume, estPersistant, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, phraseReprise, tenirOrdre, type LigneAccueil } from "./agents";
-import { Avatar } from "./Avatar";
+import { dernierGeste, lignesAccueil, nomParmi, phraseAgent, tenirOrdre, type LigneAccueil } from "./agents";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
+import { useExtinctions } from "./courant";
 import { CreerAgent, type Neuf } from "./CreerAgent";
 import { Lancer } from "./Lancer";
 import type { Service } from "./useService";
 import { Ciel, type GestesNotes } from "./Ciel";
-import { duree } from "./duree";
 import { Liens } from "./Liens";
+import { Equipe, useReplies, type Commun } from "./Ligne";
 import { seTermine } from "./mission";
-import { Nom } from "./Nom";
-import { PuceEtat } from "./PuceEtat";
-import { Sismographe } from "./Sismographe";
 import type { Aujourdhui, FicheAgent, Note, Reglages } from "./types";
 import { useLecture } from "./useLecture";
-
-function Rallumer({ nom, onRallumer }: { nom: string; onRallumer: (nom: string) => Promise<unknown> }) {
-  const [enCours, setEnCours] = useState(false);
-  return (
-    <button
-      type="button"
-      data-action="rallumer"
-      disabled={enCours}
-      onClick={(e) => {
-        const ligne = e.currentTarget.closest("li");
-        setEnCours(true);
-        void onRallumer(nom).finally(() => {
-          setEnCours(false);
-          // Rallumé, l'agent n'a plus ce bouton : le focus passe à son nom.
-          if (focusPerdu()) ligne?.querySelector("button")?.focus();
-        });
-      }}
-      className="rk-btn-2 v2-ligne-geste"
-    >
-      {enCours ? "Turning on…" : "Turn on"}
-    </button>
-  );
-}
-
-function Ligne({ agent, lue, enCloture, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRallumer, children }: {
-  agent: FicheAgent;
-  /** Vrai si sa fiche est ouverte. */
-  lue: boolean;
-  enCloture: boolean;
-  /** Vrai pour un équipier rangé sous son agent. */
-  sous?: boolean;
-  /** Vrai pour la première ligne d'un groupe, sauf le premier. */
-  tete?: boolean;
-  phrase?: string | null;
-  fin: number;
-  t: number;
-  onOuvrir: (nom: string) => void;
-  onRepondre: (nom: string) => void;
-  onRallumer: (nom: string) => Promise<unknown>;
-  children?: ReactNode;
-}) {
-  const depuis = depuisQuand(agent);
-  const arret = phraseInterruption(agent.interruption, t);
-  const reprise = phraseReprise(agent.interruption, t);
-  return (
-    <>
-      <li
-        data-agent={agent.nom}
-        data-etat={agent.etat}
-        data-lue={lue ? "" : undefined}
-        data-sous={sous ? "" : undefined}
-        data-tete={tete ? "" : undefined}
-        className={`rk-flotte-ligne v2-ligne${sous ? " v2-ligne--sous" : ""}`}
-      >
-        <button type="button" aria-current={lue || undefined} aria-describedby={`etat-${agent.nom}`} onClick={() => onOuvrir(agent.nom)} className="rk-flotte-id rk-flotte-ouvrir">
-          <Avatar nu nom={agent.nom} taille={sous ? 24 : 40} agent={agent} />
-          <span className="min-w-0">
-            <span className="v2-ligne-tete">
-              <span className="rk-flotte-nom block uppercase" title={nomDe(agent)}>
-                {sous ? nomCourt(agent) : <Nom>{nomDe(agent)}</Nom>}
-              </span>
-              {/* Un équipier sous son agent travaille au même projet : il ne le répète pas. */}
-              {estPersistant(agent) ? (
-                <span data-permanent="" title="Stays on this page, even when it is off" className="v2-ligne-projet v2-ligne-permanent">
-                  permanent
-                </span>
-              ) : agent.projet && !sous && (
-                <span data-projet="" title={`Project: ${agent.projet}`} className="v2-ligne-projet">
-                  {agent.projet}
-                </span>
-              )}
-            </span>
-            {phrase && (
-              <span className="v2-ligne-phrase" title={phrase}>
-                {phrase}
-              </span>
-            )}
-          </span>
-        </button>
-        <span id={`etat-${agent.nom}`} className="v2-ligne-etat">
-          <PuceEtat agent={agent} enCloture={enCloture} />
-        </span>
-        <span className="v2-ligne-trace">
-          {agent.etat === "t-attend" ? (
-            <>
-              <button type="button" data-action="repondre" aria-label={`Reply to ${nomDe(agent)}`} onClick={() => onRepondre(agent.nom)} className="rk-btn-2 v2-ligne-geste">
-                Reply
-              </button>
-              <span className="v2-ligne-question" title={agent.question ?? undefined}>
-                {agent.question}
-              </span>
-            </>
-          ) : agent.etat === "interrompu" ? (
-            <>
-              <Rallumer nom={agent.nom} onRallumer={onRallumer} />
-              {arret && <span className="v2-ligne-question v2-ligne-raison" title={arret}>{arret}</span>}
-              {/* À l'étroit, la phrase s'efface : l'heure reste. */}
-              {reprise && <span className="v2-ligne-reprise">{reprise}</span>}
-            </>
-          ) : (
-            estAllume(agent) ? <Sismographe activite={agent.activite} etat={agent.etat} fin={fin} /> : <Rallumer nom={agent.nom} onRallumer={onRallumer} />
-          )}
-        </span>
-        <span className="v2-ligne-duree">{depuis && duree(depuis, t)}</span>
-      </li>
-      {children}
-    </>
-  );
-}
 
 /** À la place de sa ligne, tant que l'agent principal n'existe pas. */
 function SansPrincipal({ service, principal, onCreer }: { service: Service; principal: Reglages["principal"]; onCreer: (p: Neuf) => Promise<string | null> }) {
@@ -226,18 +114,22 @@ export function Accueil({ service, lue, agents, notes, reglages, gestesNotes, ou
   const bouton = useRetour<HTMLButtonElement>(lancer);
   const { hh, mm, t } = useHeureMinute();
   const visible = useFenetreVisible();
-  const { valeur: aujourdhui, avis } = useLecture<Aujourdhui>(service, "aujourdhui.lire", "{}", "aujourdhui.change");
-  const { rendues: lignes, gestes: gestesListe } = useOrdreTenu(lignesAccueil(agents));
+  const { valeur: aujourdhui, erreur, lu, relire } = useLecture<Aujourdhui>(service, "aujourdhui.lire", "{}", "aujourdhui.change");
+  const { vus, partants } = useExtinctions(agents);
+  const { rendues: lignes, gestes: gestesListe } = useOrdreTenu(lignesAccueil(vus));
+  const [replies, plier] = useReplies();
+  // Repliés ou non, le ciel garde sa taille : plier ne fait pas bouger ce qui est au-dessus.
   const grand = useGrandCiel(lignes.reduce((n, l) => n + 1 + l.equipiers.length, 0));
   // Service coupé : l'horloge continue, ce qu'on sait des agents s'arrête là.
   const tAgents = service.coupure?.depuis ?? t;
   // L'horloge avance toutes les 20 s : un geste plus récent qu'elle la devance, sinon
   // il n'apparaîtrait qu'au tour suivant. Une seule fin pour toutes les lignes.
   const fin = Math.max(tAgents, dernierGeste(agents));
+  const commun: Commun = { lue, partants, enCloture: (nom) => seTermine(nom, service), fin, t: tAgents, onOuvrir, onRepondre, onRallumer };
   return (
     <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
       <h1 className="sr-only">Home</h1>
-      <Ciel grand={grand} hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} avis={avis} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} onDemander={service.demanderEvenement} nomme={(nom) => nomParmi(agents, nom)} onOuvrir={onOuvrir} />
+      <Ciel service={service} grand={grand} hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} lecture={{ erreur, lu, relire }} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} nomme={(nom) => nomParmi(agents, nom)} onOuvrir={onOuvrir} />
       <Liens liens={reglages && (reglages.liens ?? [])} onAjouter={onLien}>
         <button ref={bouton} type="button" data-action="ouvrir-agent" aria-expanded={lancer} disabled={ouverture} onClick={() => setLancer((v) => !v)} className="v2-ouvrir">
           {ouverture ? "Launching…" : "+ Launch an agent"}
@@ -264,17 +156,17 @@ export function Accueil({ service, lue, agents, notes, reglages, gestesNotes, ou
           <p className="v2-vide">No agent is on. “Launch an agent” starts one, ready for work.</p>
         ) : (
           <ul className="rk-flotte-lignes v2-lignes" {...gestesListe}>
-            {lignes.map(({ agent, equipiers, groupe }, i) => {
-              const communs = { fin, t: tAgents, onOuvrir, onRepondre, onRallumer };
-              const etat = (a: FicheAgent) => ({ agent: a, lue: a.nom === lue, enCloture: seTermine(a.nom, service) });
-              return (
-                <Ligne key={agent.nom} {...communs} {...etat(agent)} tete={i > 0 && groupe !== lignes[i - 1].groupe} phrase={phraseAgent(agent, service.missions[agent.nom], agents)}>
-                  {equipiers.map((e) => (
-                    <Ligne key={e.nom} {...communs} {...etat(e)} sous />
-                  ))}
-                </Ligne>
-              );
-            })}
+            {lignes.map((l, i) => (
+              <Equipe
+                key={l.agent.nom}
+                {...commun}
+                ligne={l}
+                plie={replies.includes(l.agent.nom)}
+                onPlier={() => plier(l.agent.nom)}
+                tete={i > 0 && l.groupe !== lignes[i - 1].groupe}
+                phrase={phraseAgent(l.agent, service.missions[l.agent.nom], agents)}
+              />
+            ))}
           </ul>
         )}
       </div>
