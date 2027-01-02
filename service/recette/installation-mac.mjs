@@ -6,7 +6,7 @@
 //   sh service/recette/mac.sh node service/recette/installation-mac.mjs
 //
 // Aucune capture ni clic : macOS les soumet a une autorisation. La page est la vraie, plus un script qui agit et
-// rapporte par les notes du service (RECETTE_SABOTAGE=politique : elle ne peut plus lui demander s'il est la) ; la fenetre elle-meme se constate par le systeme (fenetres.swift).
+// rapporte par les notes du service (RECETTE_SABOTAGE=meme-jeton : le service revient avec l'ancien) ; la fenetre elle-meme se constate par le systeme (fenetres.swift).
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -83,7 +83,13 @@ const noter = (o) => new Promise((ok) => {
   const borne = (p) => Promise.race([p, dors(3000).then(() => { throw "sans reponse"; })]);
   const essais = await Promise.all(["plugin:app|version", "plugin:path|resolve_directory", "plugin:shell|execute", "plugin:window|get_all_windows"]
     .map((c) => borne(window.__TAURI_INTERNALS__.invoke(c, {})).then(() => "REUSSI " + c, () => null)));
-  await noter({ agent: carte?.getAttribute("aria-describedby"), accueil, police: document.fonts.check('12px "Space Mono"'), lu: /figue-41/.test(lignes ?? ""), terminal: (lignes ?? "").trim().slice(-120), essais: essais.filter(Boolean), interne: !!window.__TAURI_INTERNALS__ });
+  // Terminal vide : la page dessine-t-elle ? Un ecran eteint ou une fenetre couverte suspend le dessin.
+  let images = 0;
+  const compter = () => { images++; requestAnimationFrame(compter); };
+  requestAnimationFrame(compter);
+  await dors(1000);
+  const dessin = { visible: document.visibilityState, images, lignes: document.querySelectorAll(".xterm-rows").length, apres: (document.querySelector(".xterm-rows")?.textContent ?? "").trim().length };
+  await noter({ dessin, agent: carte?.getAttribute("aria-describedby"), accueil, police: document.fonts.check('12px "Space Mono"'), lu: /figue-41/.test(lignes ?? ""), terminal: (lignes ?? "").trim().slice(-120), essais: essais.filter(Boolean), interne: !!window.__TAURI_INTERNALS__ });
   document.querySelector('button[title^="https://github.com"]')?.click();
   await dors(1500);
   location.href = "https://exemple.invalid/navigation";
@@ -220,17 +226,17 @@ async function jouer() {
 
   console.log("\n6 bis. Le service s'arrête, puis revient avec un autre jeton");
   fs.writeFileSync(path.join(page, "coupure.js"), COUPURE);
-  const politique = process.env.RECETTE_SABOTAGE === "politique" ? `<head><meta http-equiv="Content-Security-Policy" content="connect-src ws://127.0.0.1:${PORT}">` : "<head>";
-  fs.writeFileSync(path.join(page, "v2.html"), html.replace("<head>", politique).replace("</body>", '<script src="/coupure.js"></script></body>'));
+  fs.writeFileSync(path.join(page, "v2.html"), html.replace("</body>", '<script src="/coupure.js"></script></body>'));
   c = ouvrir();
   verifier(await attendre(() => branchees() >= 1, 15_000), "fenêtre branchée");
   await dors(2000);
-  const ancienJeton = service().jeton;
+  const avantArret = lire(path.join(DOSSIER, "service.json"));
   f.ws.close();
   berlioz("stop");
   await dors(5000);
-  fs.rmSync(path.join(DOSSIER, "service.json"), { force: true });
-  verifier(berlioz("start").code === 0 && service().jeton !== ancienJeton, "service revenu, avec un autre jeton");
+  if (process.env.RECETTE_SABOTAGE === "meme-jeton") fs.writeFileSync(path.join(DOSSIER, "service.json"), avantArret, { mode: 0o600 });
+  else fs.rmSync(path.join(DOSSIER, "service.json"), { force: true });
+  verifier(berlioz("start").code === 0 && service().jeton !== JSON.parse(avantArret).jeton, "service revenu, avec un autre jeton");
   fs.writeFileSync(path.join(page, "suite.js"), `export const jeton = ${JSON.stringify(service().jeton)};\n`);
   f = await b.ouvrirFenetre();
   let dit = null;
