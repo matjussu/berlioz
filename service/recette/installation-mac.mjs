@@ -6,7 +6,7 @@
 //   sh service/recette/mac.sh node service/recette/installation-mac.mjs
 //
 // Aucune capture ni clic : macOS les soumet a une autorisation. La page est la vraie, plus un script qui agit et
-// rapporte par les notes du service ; la fenetre elle-meme se constate par le systeme (fenetres.swift).
+// rapporte par les notes du service (RECETTE_SABOTAGE=politique : elle ne peut plus lui demander s'il est la) ; la fenetre elle-meme se constate par le systeme (fenetres.swift).
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -90,6 +90,28 @@ const noter = (o) => new Promise((ok) => {
 })();
 `;
 
+// Ce que la page dit du service qui s'arrete, puis revient avec un autre jeton. Elle le rapporte avec le nouveau jeton, que
+// la recette pose a cote d'elle : lu comme un script, il ne depend pas de ce que la page a le droit de demander.
+const COUPURE = `
+const q = new URLSearchParams(location.search);
+const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const vus = [];
+  let fini = 0;
+  for (let n = 0; n < 240; n++, await dors(250)) {
+    const b = document.querySelector("[data-coupure]");
+    const dit = b ? b.dataset.coupure + " : " + b.innerText.trim() : document.querySelector('[data-surface="accueil"]') ? "branchee" : "rien";
+    if (dit !== vus.at(-1)) vus.push(dit);
+    const jeton = await import("/suite.js?" + n).then((m) => m.jeton, () => null);
+    if (jeton && !fini) fini = n + 40;
+    if (!jeton || n < fini) continue;
+    const ws = new WebSocket("ws://127.0.0.1:" + q.get("port") + "/?jeton=" + jeton);
+    ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "notes.ajouter", params: { texte: "coupure " + JSON.stringify(vus) } }));
+    return;
+  }
+})();
+`;
+
 async function jouer() {
   for (const d of [RACINE, ESSAI]) fs.rmSync(d, { recursive: true, force: true });
   for (const d of [DOSSIER, MAISON, FAUX]) fs.mkdirSync(d, { recursive: true });
@@ -111,6 +133,9 @@ async function jouer() {
   indenter(lire(CONF));
   verifier(berlioz("status").code === 3, "aucun service lancé d'office");
   verifier(spawnSync("plutil", ["-lint", path.join(APPLICATION, "Contents", "Info.plist")]).status === 0, "description de l'application valide");
+
+  const plist = (cle) => spawnSync("plutil", ["-extract", cle, "raw", path.join(APPLICATION, "Contents", "Info.plist")], { encoding: "utf8" }).stdout.trim();
+  verifier(plist("CFBundleIdentifier") === "eu.berlioz.window" && fs.existsSync(path.join(APPLICATION, "Contents", "MacOS", plist("CFBundleExecutable"))), "son identifiant et son programme", `${plist("CFBundleIdentifier")}, ${plist("CFBundleExecutable")}`);
 
   console.log("\n3. Démarrer avec la session");
   verifier(berlioz("session").dit === "Berlioz doesn't start when you log in.", "rien n'est réglé d'office");
@@ -163,12 +188,13 @@ async function jouer() {
   const page = path.join(RACINE, "page");
   fs.cpSync(path.join(BASE, "app", "fenetre"), page, { recursive: true });
   fs.writeFileSync(path.join(page, "pilote.js"), PILOTE);
-  fs.writeFileSync(path.join(page, "v2.html"), lire(path.join(page, "v2.html")).replace("</body>", '<script src="/pilote.js"></script></body>'));
+  const html = lire(path.join(page, "v2.html"));
+  fs.writeFileSync(path.join(page, "v2.html"), html.replace("</body>", '<script src="/pilote.js"></script></body>'));
   fs.writeFileSync(CONF, lire(CONF).replace(/^BERLIOZ_WINDOW=.*$/m, `BERLIOZ_WINDOW=${page}`));
   preparerDossier(path.join(RACINE, "projets", nommer("fenetre")));
   fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
   verifier(berlioz("start").code === 0, "service démarré par sa commande");
-  const f = await b.ouvrirFenetre();
+  let f = await b.ouvrirFenetre();
   const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: nommer("fenetre") });
   await f.attacher(nom);
   verifier(await b.attendrePret(f, nom), "un vrai agent allumé", nom);
@@ -190,6 +216,30 @@ async function jouer() {
   await dors(1500);
   verifier(vit(avant) && programme(nom) === avant, "l'agent continue", String(avant));
 
+  console.log("\n6 bis. Le service s'arrête, puis revient avec un autre jeton");
+  fs.writeFileSync(path.join(page, "coupure.js"), COUPURE);
+  const politique = process.env.RECETTE_SABOTAGE === "politique" ? `<head><meta http-equiv="Content-Security-Policy" content="connect-src ws://127.0.0.1:${PORT}">` : "<head>";
+  fs.writeFileSync(path.join(page, "v2.html"), html.replace("<head>", politique).replace("</body>", '<script src="/coupure.js"></script></body>'));
+  c = ouvrir();
+  verifier(await attendre(() => branchees() >= 1, 15_000), "fenêtre branchée");
+  await dors(2000);
+  const ancienJeton = service().jeton;
+  f.ws.close();
+  berlioz("stop");
+  await dors(5000);
+  fs.rmSync(path.join(DOSSIER, "service.json"), { force: true });
+  verifier(berlioz("start").code === 0 && service().jeton !== ancienJeton, "service revenu, avec un autre jeton");
+  fs.writeFileSync(path.join(page, "suite.js"), `export const jeton = ${JSON.stringify(service().jeton)};\n`);
+  f = await b.ouvrirFenetre();
+  let dit = null;
+  for (const fin = Date.now() + 40_000; !dit && Date.now() < fin; await dors(400)) dit = (await f.demander("notes.lister")).find((n) => n.texte.startsWith("coupure "));
+  const vus = dit ? JSON.parse(dit.texte.slice(8)) : [];
+  for (const v of vus) console.log(`     | ${v}`);
+  verifier(vus.includes("branchee") && vus.some((v) => v.startsWith("absent : ")), "arrêté : la fenêtre attend son retour");
+  verifier(/^refuse : .*open Berlioz again/.test(vus.at(-1) ?? ""), "revenu avec un autre jeton : elle dit de rouvrir Berlioz", vus.at(-1));
+  verifier(await quitter(c.pid), "quittée");
+  fs.writeFileSync(path.join(page, "v2.html"), html);
+
   console.log("\n7. Par le système : « open », comme un double-clic");
   const o = lancer("/usr/bin/open", ["--env", `CFFIXED_USER_HOME=${MAISON}`, "--env", `PATH=${envFinder.PATH}`, APPLICATION], { HOME: os.homedir(), PATH: "/usr/bin:/bin" });
   const pid = await attendre(() => coques()[0], 10_000);
@@ -202,11 +252,11 @@ async function jouer() {
 
   console.log("\n8. Retirer, service en marche");
   f.ws.close();
-  const dernier = service().pid;
+  const [dernier, agent] = [service().pid, programme(nom)];
   const r5 = berlioz("uninstall");
   indenter(r5.dit);
   await dors(500);
-  verifier(r5.code === 0 && !vit(dernier) && !vit(avant), "retiré, service et agent arrêtés");
+  verifier(r5.code === 0 && !vit(dernier) && !vit(agent), "retiré, service et agent arrêtés");
   console.log(`     reste dans le dossier personnel d'essai : ${contenu(MAISON).filter((x) => x.split("/").length < 5).join(" ; ")}`);
   verifier(!fs.existsSync(APPLICATION) && !fs.existsSync(COMMANDE) && !fs.existsSync(BASE), "plus d'application, plus de commande");
   verifier(vraieLibrary().join() === libraryAvant.join(), "rien de Berlioz dans le vrai dossier Library", vraieLibrary().join(" ; ") || "rien");
@@ -220,4 +270,4 @@ await b.jouer(async () => {
     spawnSync("launchctl", ["bootout", `${domaine}/${TACHE}`]);
     if (fs.existsSync(COMMANDE)) console.log(berlioz("stop").dit);
   }
-}, 420_000);
+}, 480_000);
