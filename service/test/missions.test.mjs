@@ -444,7 +444,10 @@ test("courrier : refus, registre, et l'utilisateur qui ecrit a un equipier", asy
   assert.equal(e.dire("outil", { outil: "SendMessage", vers: "main", debut: "x", sous_agent: true }), null);
   assert.equal(envoyer(a, e.nom), null);
   const envoi = { outil: "SendMessage", vers: e.nom, debut: "x" };
-  assert.match(a.dire("outil", { ...envoi, reference: true, adresse_vers: "uds:/a/1.sock" }), /to = "uds:\/a\/1\.sock"/);
+  // Avec ou sans homonyme, le service n'en sait rien : il donne l'adresse et n'affirme pas qu'il y en a un.
+  const reference = a.dire("outil", { ...envoi, reference: true, adresse_vers: "uds:/a/1.sock" });
+  assert.match(reference, /to = "uds:\/a\/1\.sock"/);
+  assert.doesNotMatch(reference, /plusieurs|s'appellent/);
   assert.match(a.dire("outil", { ...envoi, adresse_vers: null }), /pas encore joignable/);
   const lignes = () => m.regles.courrier.lister().map((l) => [l.refuse, l.remis]);
   const avant = lignes().length;
