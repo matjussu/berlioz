@@ -16,7 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ecrireJson, heure, lireJson } from "../fichiers.mjs";
 import { lireConversation } from "./conversation.mjs";
-import { contenuDe, reglesDe, sessionsDans } from "./dossier.mjs";
+import { approuveDesServeurs, contenuDe, reglesDe, serveursDuDossier, sessionsDans } from "./dossier.mjs";
 import { ErreurRequete } from "../protocole.mjs";
 import { sensOutil } from "./sens-outil.mjs";
 
@@ -29,7 +29,7 @@ const debut = (t, n = 200) => String(t ?? "").slice(0, n);
 
 const cite = (t) => `'${String(t).replaceAll("'", `'\\''`)}'`;
 
-export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGNAL, ligneEtat = null, lus = [], tenus = [], commandes = [] } = {}) {
+export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGNAL, ligneEtat = null, lus = [], tenus = [], commandes = [], refuses = [] } = {}) {
   const permis = [...lus.map((f) => `Read(/${f})`), ...tenus.flatMap((f) => [`Read(/${f})`, `Edit(/${f})`]), ...commandes.map((c) => `Bash(${c})`)];
   const appel = (plus = {}, matcher) => [
     { ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: node, args: [signal], timeout: 5, ...plus }] },
@@ -53,6 +53,8 @@ export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGN
     // C'est Berlioz qui relance, un agent apres l'autre et selon son reglage : seul, Claude Code (2.1.234 et suivantes)
     // les ferait tous repartir. Mesure du 29/12/2026 : il ouvre alors un menu a la place de la saisie (`fermerLimite`).
     autoContinueAtUsageLimit: false,
+    // Un refus l'emporte sur tout accord, deja donne ou porte par le projet, et Claude Code ne pose plus la question.
+    ...(refuses.length ? { disabledMcpjsonServers: refuses } : {}),
     // Memes marges et meme cadence que la ligne d'etat de l'utilisateur.
     statusLine: { ...(ligneEtat ?? {}), type: "command", command: `${cite(node)} ${cite(signal)} ligne-etat` },
   };
@@ -393,7 +395,8 @@ export class ClaudeCode {
 
   // `options` : la taille du terminal, et ce que l'agent fait sans demander, lire des fichiers (`lus`), en
   // tenir (`tenus`) et lancer des commandes de Berlioz (`commandes`). `accepte` : le dossier reel que l'utilisateur
-  // a deja accepte pour cet agent, si c'est encore le sien.
+  // a deja accepte pour cet agent, si c'est encore le sien. `refuses` : les serveurs MCP refuses, null pour tous ceux
+  // que le dossier declare.
   lancer(agent, consigne = null, options = {}) {
     return this.#demarrer(agent, consigne, [], options);
   }
@@ -415,6 +418,8 @@ export class ClaudeCode {
       const q = questionConfiance(terminal.ecran(), accepte);
       if (!q) continue;
       if (!q.exacte) return;
+      // Cette reponse lancerait les serveurs que le projet approuve : elle revient a l'utilisateur.
+      if (approuveDesServeurs(accepte) && !this.env.BERLIOZ_SABOTAGE?.includes("accord-aveugle")) return;
       if (q.oui) {
         terminal.frapper("\r");
         this.#dire(agent.nom, { signal: "confiance-rendue" });
@@ -617,12 +622,12 @@ export class ClaudeCode {
 
   // ---- interne ----
 
-  #demarrer(agent, consigne, args, { colonnes, lignes, lus = [], tenus = [], commandes = [], pleinEcran = true } = {}) {
+  #demarrer(agent, consigne, args, { colonnes, lignes, lus = [], tenus = [], commandes = [], pleinEcran = true, refuses = [] } = {}) {
     const programme = this.#programme();
     const l = this.#lieux.agent(agent.nom);
     const reglages = this.#reglagesUtilisateur(agent.dossier);
     const ligneEtat = reglages.map((r) => r.statusLine).find((s) => s?.command) ?? null;
-    ecrireJson(l.reglages, reglagesAgent({ ligneEtat, lus, tenus, commandes }));
+    ecrireJson(l.reglages, reglagesAgent({ ligneEtat, lus, tenus, commandes, refuses: refuses ?? serveursDuDossier(dossierReel(agent.dossier)) }));
     const env = this.#envPropre();
     // Le plein ecran donne la souris a Claude Code : un clic place le curseur dans la saisie. Par une variable,
     // rien n'est ecrit chez l'utilisateur, et ses autres sessions ne changent pas. S'il a choisi, on n'y touche pas.

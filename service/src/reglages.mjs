@@ -6,7 +6,7 @@ import { identifiant, lireNomAffiche, memeNom } from "./noms.mjs";
 import { ErreurRequete, PERDU } from "./protocole.mjs";
 
 const DEFAUTS = {
-  dossier_projets: null, principal: null, projets: [], plein_ecran: true, reprise_limite: true,
+  dossier_projets: null, principal: null, projets: [], plein_ecran: true, reprise_limite: true, serveurs_refuses: [],
   liens: [{ nom: "GitHub", url: "https://github.com" }, { nom: "Vercel", url: "https://vercel.com" }, { nom: "Claude", url: "https://claude.ai" }],
 };
 const objet = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -32,6 +32,7 @@ const CONTROLES = {
   },
   plein_ecran: (v) => { if (typeof v !== "boolean") refuser("In berlioz.json, plein_ecran must be true or false."); },
   reprise_limite: (v) => { if (typeof v !== "boolean") refuser("In berlioz.json, reprise_limite must be true or false."); },
+  serveurs_refuses: (v) => { if (!Array.isArray(v) || !v.every((n) => typeof n === "string" && n.trim())) refuser('In berlioz.json, serveurs_refuses must be a list of server names, like ["my-server"].'); },
   liens: (v) => {
     if (!Array.isArray(v)) refuser("Berlioz can't read your list of links. Check them in the settings.");
     for (const l of v) {
@@ -48,6 +49,13 @@ export function lireReglages(lieux) {
   const r = lireJson(lieux.reglages, {});
   for (const [cle, controler] of Object.entries(CONTROLES)) if (cle in r) controler(r[cle]);
   return { ...DEFAUTS, ...r };
+}
+
+// Les serveurs MCP refuses pour tous les agents. Seule cette cle est controlee : un dossier de projets disparu n'y change rien.
+export function serveursRefuses(lieux) {
+  const { serveurs_refuses: noms = [] } = lireJson(lieux.reglages, {});
+  CONTROLES.serveurs_refuses(noms);
+  return noms;
 }
 
 // `principal` : rend la fiche de l'agent principal s'il existe deja.
