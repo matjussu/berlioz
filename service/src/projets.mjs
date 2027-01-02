@@ -7,7 +7,7 @@ import path from "node:path";
 import { ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import { lireMission, resteAFaire } from "./mission.mjs";
 import { ErreurRequete, texte } from "./protocole.mjs";
-import { lireReglages } from "./reglages.mjs";
+import { ecrireReglages, lireReglages } from "./reglages.mjs";
 
 const estDossier = (d) => !!fs.statSync(d, { throwIfNoEntry: false })?.isDirectory();
 const berliozDe = (dossier) => path.join(dossier, ".berlioz");
@@ -26,10 +26,10 @@ export function dossierProjet(lieux, nom) {
 
 // Ce que les agents tiennent pour le projet, d'une mission a l'autre.
 export const fichiersProjet = (dossier) => ({
-  ouEnEstOn: path.join(berliozDe(dossier), "ou-en-est-on.md"),
+  ouEnEstOn: path.join(berliozDe(dossier), "status.md"),
   decisions: path.join(berliozDe(dossier), "decisions.md"),
-  reste: path.join(berliozDe(dossier), "reste-a-faire.md"),
-  artefacts: path.join(berliozDe(dossier), "artefacts"),
+  reste: path.join(berliozDe(dossier), "todo.md"),
+  artefacts: path.join(berliozDe(dossier), "artifacts"),
 });
 
 const lireTexte = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
@@ -59,7 +59,7 @@ export function lireDecisions(contenu, maintenant = new Date()) {
 const TYPES = { image: "png jpg jpeg gif webp svg avif", page: "html htm", texte: "md txt csv json", document: "pdf docx pptx xlsx", video: "mp4 webm mov" };
 const typeDe = (nom) => Object.entries(TYPES).find(([, e]) => e.split(" ").includes(path.extname(nom).slice(1).toLowerCase()))?.[0] ?? "autre";
 
-// Ce qui est pose dans `artefacts/`, le plus recent d'abord. Un sous-dossier compte pour un artefact.
+// Ce qui est pose dans `artifacts/`, le plus recent d'abord. Un sous-dossier compte pour un artefact.
 function artefacts(dossier) {
   const racine = fichiersProjet(dossier).artefacts;
   let entrees = [];
@@ -70,12 +70,15 @@ function artefacts(dossier) {
   }).sort((a, b) => b.vu - a.vu).map(({ vu, ...x }) => x);
 }
 
+// `project.json` se complete a la main : ses cles sont en anglais. La fenetre recoit les champs du protocole.
+const ACTIF = "active";
+
 // Le seul endroit qui cree `.berlioz/`. Sans effet s'il existe deja.
 export function preparerProjet(dossier) {
   if (fs.existsSync(berliozDe(dossier))) return;
   fs.mkdirSync(path.join(berliozDe(dossier), "missions"), { recursive: true });
-  ecrireJson(path.join(berliozDe(dossier), "projet.json"), {
-    nom: path.basename(dossier), description: null, etat: "actif", liens: [], documents: [],
+  ecrireJson(path.join(berliozDe(dossier), "project.json"), {
+    name: path.basename(dossier), description: null, status: ACTIF, links: [], documents: [],
   });
   exclureDeGit(dossier);
 }
@@ -103,7 +106,7 @@ function missions(dossier) {
   try { noms = fs.readdirSync(racine); } catch { return []; }
   return noms.flatMap((n) => {
     const fiche = path.join(racine, n, "mission.md");
-    const faits = path.join(racine, n, "faits.json");
+    const faits = path.join(racine, n, "facts.json");
     let f = null;
     try { f = lireJson(faits); } catch { /* illisible : absente de la page */ }
     if (!f) return [];
@@ -177,14 +180,17 @@ function documents(dossier, designes) {
 }
 
 const lireProjet = (dossier) => {
-  const { description = null, etat = "actif", liens = [], documents: d = [] } = lireJson(path.join(berliozDe(dossier), "projet.json"), {}) ?? {};
-  return { description, etat, liens, documents: documents(dossier, Array.isArray(d) ? d : []) };
+  const { description = null, status = ACTIF, links = [], documents: d = [] } = lireJson(path.join(berliozDe(dossier), "project.json"), {}) ?? {};
+  return {
+    description, etat: status === ACTIF ? "actif" : status, liens: (Array.isArray(links) ? links : []).map((l) => ({ nom: l?.name, url: l?.url })),
+    documents: documents(dossier, Array.isArray(d) ? d : []),
+  };
 };
 
 // Les fichiers que la page d'un projet montre, chacun avec le dossier dont il ne sort pas.
 export const fichiersDesProjets = (lieux) => connus(lieux).flatMap((dossier) => {
   let cles = [];
-  try { cles = lireProjet(dossier).documents; } catch { /* projet.json illisible */ }
+  try { cles = lireProjet(dossier).documents; } catch { /* project.json illisible */ }
   return [
     ...cles.map((d) => ({ fichier: d.chemin, dossier })),
     ...missions(dossier).map((m) => ({ fichier: m.fiche, dossier: path.dirname(m.fiche) })),
@@ -230,7 +236,7 @@ export function gestesProjets(lieux, emettre) {
       dossier = deja ?? dossier;
       preparerProjet(dossier);
       if (path.dirname(dossier) !== dossier_projets && !projets.includes(dossier)) {
-        ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), projets: [...projets, dossier] });
+        ecrireReglages(lieux, { projets: [...projets, dossier] });
         emettre("reglages.change", { reglages: lireReglages(lieux) });
       }
       emettre("projets.change", { projets: listerProjets(lieux) });

@@ -30,5 +30,5 @@ dist-v2
 # Playwright MCP output dir (lot 3 navigateur) - artefact de run, jamais versionné
 .playwright-mcp/
 
-# archives fabriquees par paquet/construire.mjs
-paquet/sortie/
+# archives fabriquees par packaging/build.mjs
+packaging/out/

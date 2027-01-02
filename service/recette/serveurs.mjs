@@ -1,5 +1,5 @@
 // Les serveurs MCP qu'un `.mcp.json` declare au-dessus d'un agent : Claude Code demande a l'utilisateur, et rien de ce
-// que Berlioz tape n'y repond. Puis `serveurs_refuses` dans berlioz.json : ni question, ni lancement, pour aucun agent.
+// que Berlioz tape n'y repond. Puis `disabled_mcp_servers` dans berlioz.json : ni question, ni lancement, pour aucun agent.
 //
 //   node service/recette/serveurs.mjs     (RECETTE_PORT, RECETTE_DOSSIER, RECETTE_NOM : voir outils.mjs)
 //
@@ -34,7 +34,7 @@ const { verifier } = b;
 const config = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
 const greffons = (() => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(config, "settings.json"), "utf8")).enabledPlugins ?? {}); } catch { return []; } })();
 const poser = (dossier, plus = {}) => preparerDossier(dossier, { enabledPlugins: Object.fromEntries(greffons.map((g) => [g, false])), ...plus });
-const regler = (plus) => fs.writeFileSync(REGLAGES, JSON.stringify({ dossier_projets: PROJETS, principal: { nom: nommer("principal"), dossier: PRINCIPAL }, ...plus }));
+const regler = (plus) => fs.writeFileSync(REGLAGES, JSON.stringify({ projects_folder: PROJETS, main_agent: { name: nommer("principal"), folder: PRINCIPAL }, ...plus }));
 const lances = () => (fs.existsSync(TEMOIN) ? fs.readFileSync(TEMOIN, "utf8").trim().split("\n") : []);
 const reponse = (dossier) => fs.existsSync(path.join(dossier, ".claude", "settings.local.json"));
 
@@ -119,7 +119,7 @@ require("readline").createInterface({ input: process.stdin }).on("line", (l) => 
     const nom = await ouvrir({ type: "travail", projet });
     await voit(nom, CONFIANCE);
     await f.demander("agent.eteindre", { nom });
-    fs.writeFileSync(path.join(DOSSIER, "agents", nom, "accord.json"), JSON.stringify({ dossier: fs.realpathSync(path.join(PROJETS, projet)), depuis: new Date().toISOString() }));
+    fs.writeFileSync(path.join(DOSSIER, "agents", nom, "trust.json"), JSON.stringify({ dossier: fs.realpathSync(path.join(PROJETS, projet)), depuis: new Date().toISOString() }));
     await f.demander("agent.rallumer", { nom });
     return nom;
   };
@@ -141,7 +141,7 @@ require("readline").createInterface({ input: process.stdin }).on("line", (l) => 
   verifier(await attendre(() => lances().length === avant + 2, 10_000), "un deuxième agent du projet lance ses deux exemplaires, sans question", `${lances().length - avant} lancé(s)`);
 
   console.log("\n4. Les deux serveurs refusés dans berlioz.json, le service n'est pas relancé");
-  regler({ serveurs_refuses: SERVEURS });
+  regler({ disabled_mcp_servers: SERVEURS });
   const relancer = async (nom) => { await f.demander("agent.eteindre", { nom }); const n = lances().length; await f.demander("agent.rallumer", { nom }); return n; };
   await sansServeur(principal, "l'agent principal", await relancer(principal));
   await sansServeur(a, "l'agent qui avait tout accepté, repris", await relancer(a));
@@ -154,10 +154,10 @@ require("readline").createInterface({ input: process.stdin }).on("line", (l) => 
 
   console.log("\n5. La liste change, puis devient illisible");
   await f.demander("agent.eteindre", { nom: perdu });
-  regler({ serveurs_refuses: [SERVEURS[0]] });
+  regler({ disabled_mcp_servers: [SERVEURS[0]] });
   avant = await relancer(perdu);
   const seul = await voit(perdu, QUESTION) && await ecran(perdu);
   verifier(seul && seul.includes(SERVEURS[1]) && !seul.includes(SERVEURS[0]) && lances().length === avant, "un seul refusé : la question ne porte que sur l'autre");
-  fs.writeFileSync(REGLAGES, '{ "serveurs_refuses": ["faux-a"');
+  fs.writeFileSync(REGLAGES, '{ "disabled_mcp_servers": ["faux-a"');
   await sansServeur(a, "fichier abîmé, l'agent qui avait tout accepté", await relancer(a));
 }, 230_000);

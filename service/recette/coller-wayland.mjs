@@ -44,7 +44,7 @@ async function jouer() {
   for (const d of [sonde, DOSSIER]) fs.mkdirSync(d, { recursive: true });
   fs.mkdirSync(COURT, { mode: 0o700 });
   preparerDossier(path.join(RACINE, "projets", nommer("wayland")));
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
   fs.writeFileSync(path.join(sonde, "v2.html"), '<!doctype html><title>x</title><script src="/sonde.js"></script>');
   fs.writeFileSync(path.join(sonde, "sonde.js"), SONDE);
 
@@ -56,7 +56,7 @@ async function jouer() {
 
   console.log("\n2. Un agent et la fenêtre");
   const commande = poserLanceur(path.join(RACINE, "pose"), {
-    BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_PORT: PORT, BERLIOZ_FENETRE: sonde,
+    BERLIOZ_HOME: DOSSIER, BERLIOZ_PORT: PORT, BERLIOZ_WINDOW: sonde,
     BERLIOZ_CLAUDE_ARGS: JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", "auto"]),
   });
   const geste = (nom) => spawnSync(commande, [nom], { encoding: "utf8" });
@@ -66,7 +66,7 @@ async function jouer() {
     const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: nommer("wayland") });
     await f.attacher(nom);
     verifier(await b.attendrePret(f, nom), "un vrai agent allumé", nom);
-    lancer("/usr/bin/dbus-run-session", ["--dbus-daemon=/usr/bin/dbus-daemon", "--", COQUE], { ...envWl, BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_COMMANDE: commande }, "coque");
+    lancer("/usr/bin/dbus-run-session", ["--dbus-daemon=/usr/bin/dbus-daemon", "--", COQUE], { ...envWl, BERLIOZ_HOME: DOSSIER, BERLIOZ_COMMANDE: commande }, "coque");
     verifier(await attendre(() => branchees() >= 1, 20_000), "la page est ouverte");
     verifier(!vues("Berlioz").length, "sous Wayland : X11 ne voit pas cette fenêtre");
     const sondes = async () => (await f.demander("notes.lister")).filter((n) => n.texte.startsWith("active ")).at(-1)?.texte;

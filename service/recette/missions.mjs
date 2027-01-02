@@ -33,7 +33,7 @@ await b.jouer(async () => {
   fs.writeFileSync(path.join(PROJET, "a.txt"), "un\ndeux\ntrois\n");
   fs.writeFileSync(path.join(PROJET, "b.txt"), "quatre\ncinq\n");
   fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({
-    dossier_projets: path.join(RACINE, "projets"), principal: { nom: PRINCIPAL, dossier: path.join(RACINE, "principal") },
+    projects_folder: path.join(RACINE, "projets"), main_agent: { name: PRINCIPAL, folder: path.join(RACINE, "principal") },
   }));
 
   fs.writeFileSync(PEERS, JSON.stringify({ mcpServers: { "claude-peers": {
@@ -78,7 +78,7 @@ await b.jouer(async () => {
   verifier(m.sections.taches.length, "tâches écrites", m.sections.taches.map((t) => `${t.texte} [${t.etat}]`).join(" ; "));
   const attend = f.fiches(A).at(-1);
   verifier(attend.etat === "t-attend" && /b\.txt/.test(attend.question), "t-attend, avec la question", attend.question);
-  verifier(await attendre(() => f.ecran(PRINCIPAL).includes(`[Berlioz]Missionouverte:${A}sur${nommer("missions")}.`), 10_000), "annonce lue dans le terminal du principal", aLui(PRINCIPAL).find((t) => t.includes(A)));
+  verifier(await attendre(() => f.ecran(PRINCIPAL).includes(`[Berlioz]Missionopened:${A}on${nommer("missions")}.`), 10_000), "annonce lue dans le terminal du principal", aLui(PRINCIPAL).find((t) => t.includes(A)));
 
   console.log("\n3. La réponse");
   const r = await b.dire(f, A, "Non, seulement a.txt. Donne-moi le total, puis attends un ordre.");
@@ -96,19 +96,19 @@ await b.jouer(async () => {
   verifier(envois[PRINCIPAL]?.refuse && !envois[PRINCIPAL].remis, "au principal : refusé");
   verifier(envois[INCONNUE]?.refuse && !envois[INCONNUE].remis, "à une session inconnue : refusé");
   verifier(await attendre(() => b.signaux(A).some((s) => s.signal === "message" && s.auteur === E), 10_000), "l'agent de travail a reçu l'envoi");
-  verifier(await attendre(() => aLui(A).some((t) => t.includes(`L'utilisateur a écrit à ${E}`)), 30_000), "l'agent de travail sait que l'utilisateur a écrit à son équipier", aLui(A).at(-1));
+  verifier(await attendre(() => aLui(A).some((t) => t.includes(`The user wrote to ${E}`)), 30_000), "l'agent de travail sait que l'utilisateur a écrit à son équipier", aLui(A).at(-1));
   verifier(f.evenements.filter((e) => e.event === "courrier.nouveau" && e.params.ligne.refuse && e.params.ligne.de === E).length === 2, "deux refus poussés à la fenêtre");
   await dors(500);
   await repos(A);
 
   console.log("\n5. Le contrôle de fin de tour");
   // La recette efface la ligne elle-meme : le demander a l'agent le mettrait entre deux ordres.
-  fs.writeFileSync(md, fs.readFileSync(md, "utf8").replace(/^.*Attente :.*\n?/gm, (l) => (/^\s*(?:<!--|ou)/.test(l) ? l : "")));
-  verifier(!(await lire()).sections.attente, "ligne Attente effacée par la recette");
+  fs.writeFileSync(md, fs.readFileSync(md, "utf8").replace(/^.*Waiting for:.*\n?/gm, (l) => (/^\s*(?:<!--|or)/.test(l) ? l : "")));
+  verifier(!(await lire()).sections.attente, "ligne « Waiting for » effacée par la recette");
   await b.dire(f, A, "Combien font 6 fois 7 ? Réponds en un mot.");
   verifier(b.signaux(A).some((s) => s.signal === "fin-refusee"), "arrêt refusé une fois");
   m = await lire();
-  verifier(m.sections.attente, "ligne Attente réécrite", JSON.stringify(m.sections.attente));
+  verifier(m.sections.attente, "ligne « Waiting for » réécrite", JSON.stringify(m.sections.attente));
 
   console.log("\n6. Après un résumé de contexte");
   await repos(A);
@@ -134,17 +134,17 @@ await b.jouer(async () => {
   verifier(await f.attendreEtat(E, "eteint", 10_000), "équipier éteint");
   m = await lire();
   verifier(TITRES_COMPTE_RENDU.every((t) => m.sections.compte_rendu[t]), "compte rendu, cinq titres remplis", JSON.stringify(m.sections.compte_rendu));
-  verifier(m.faits.etat === "close" && m.faits.close && m.faits.equipiers[0].etat === "rendu", "faits.json clos", JSON.stringify(m.faits));
+  verifier(m.faits.etat === "close" && m.faits.close && m.faits.equipiers[0].etat === "rendu", "facts.json clos", JSON.stringify(m.faits));
   const reste = resteAFaire(m.sections);
-  const fichier = path.join(PROJET, ".berlioz", "reste-a-faire.md");
+  const fichier = path.join(PROJET, ".berlioz", "todo.md");
   const recopie = fs.existsSync(fichier) ? fs.readFileSync(fichier, "utf8") : "";
-  verifier(reste.every((l) => recopie.includes(`- ${l}`)) && reste.length > 0, "« Ce qui reste » recopié", reste.join(" ; "));
+  verifier(reste.every((l) => recopie.includes(`- ${l}`)) && reste.length > 0, "« What is left » recopié", reste.join(" ; "));
   const annonces = () => b.signaux(PRINCIPAL).filter((s) => s.signal === "message");
   const deja = annonces().length;
   await dors(1500);
   verifier(annonces().length === deja && !annonces().some((s) => s.debut.includes("mon brouillon")), "brouillon du principal intact, rien n'est tapé dessus");
   await f.demander("terminal.frappe", { nom: PRINCIPAL, donnees: "\x7f".repeat(13) });
-  verifier(await attendre(() => aLui(PRINCIPAL).some((t) => t.includes(`Mission close : ${A}`)), 30_000), "principal prévenu", aLui(PRINCIPAL).at(-1));
+  verifier(await attendre(() => aLui(PRINCIPAL).some((t) => t.includes(`Mission closed: ${A}`)), 30_000), "principal prévenu", aLui(PRINCIPAL).at(-1));
   const alertes = f.evenements.filter((e) => e.event === "alerte").map((e) => e.params);
   verifier(alertes.every((x) => x.agent.nom === B), "aucune alerte pour cette mission", JSON.stringify(alertes.map((x) => [x.type, x.agent.nom])));
   verifier(fs.existsSync(md), "la fiche reste dans missions/", md);
@@ -198,12 +198,12 @@ async function secondeMission(f, B) {
   await b.dire(f, B, "Merci. Tu n'as plus besoin de ton équipier : éteins-le.");
   voir(await f.attendreEtat(relecteur?.nom, "eteint", 10_000), "a éteint lui-même son équipier", relecteur?.nom);
 
-  // La recette vide « Ce qui reste » des que l'agent l'ecrit : son compte rendu reste incomplet.
+  // La recette vide « What is left » des que l'agent l'ecrit : son compte rendu reste incomplet.
   const fiche = (await f.demander("agents.lister")).find((x) => x.nom === B);
   const md = path.join(fiche.mission, "mission.md");
   const gomme = setInterval(() => {
     const t = fs.readFileSync(md, "utf8");
-    const sans = t.replace(/(#+ Ce qui reste[^\n]*\n)(?!\s*(?:#|$))[\s\S]*?(?=\n#|$)/, "$1");
+    const sans = t.replace(/(#+ What is left[^\n]*\n)(?!\s*(?:#|$))[\s\S]*?(?=\n#|$)/, "$1");
     if (sans !== t) fs.writeFileSync(md, sans);
   }, 30);
   try {

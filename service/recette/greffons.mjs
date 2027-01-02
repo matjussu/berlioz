@@ -1,4 +1,4 @@
-// `greffons_refuses` dans berlioz.json : un greffon refuse ne charge rien chez aucun agent, ni son serveur MCP, ni ses
+// `disabled_plugins` dans berlioz.json : un greffon refuse ne charge rien chez aucun agent, ni son serveur MCP, ni ses
 // crochets, qu'il soit allume par le projet ou par les reglages generaux de l'utilisateur. Les autres ne changent pas.
 //
 //   node service/recette/greffons.mjs     (RECETTE_PORT, RECETTE_DOSSIER, RECETTE_NOM : voir outils.mjs)
@@ -63,7 +63,7 @@ function surveillerBun() {
   if (neufs.length) { b.service?.kill("SIGTERM"); throw new Error(`un programme bun de plus (${neufs}) : arret`); }
 }
 
-const regler = (plus) => ecrire(REGLAGES, { dossier_projets: PROJETS, principal: { nom: nommer("principal"), dossier: CHEZ[1] }, ...plus });
+const regler = (plus) => ecrire(REGLAGES, { projects_folder: PROJETS, main_agent: { name: nommer("principal"), folder: CHEZ[1] }, ...plus });
 const lances = () => (fs.existsSync(TEMOIN) ? fs.readFileSync(TEMOIN, "utf8").trim().split("\n") : []);
 const TOUT = (...g) => g.flatMap((n) => [`crochet ${n}`, `serveur ${n}`]).sort().join(", ");
 let f;
@@ -131,13 +131,13 @@ require("readline").createInterface({ input: process.stdin }).on("line", (l) => 
     const les = (qui, demande) => (agents[qui] ? rallumer(agents[qui]) : async () => { const r = await ouvrir(demande)(); agents[qui] = r.nom; return r; });
     await voir("témoin, sans refus : les deux se chargent", les("travail", { type: "travail", projet: nommer("un") }), TOUT("faux-a", "faux-b"));
 
-    regler({ greffons_refuses: [A] });
+    regler({ disabled_plugins: [A] });
     await voir("le premier refusé, service non relancé, agent de travail repris", rallumer(agents.travail), TOUT("faux-b"));
     await voir("l'agent principal", les("principal", { type: "principal" }), TOUT("faux-b"));
     await voir("un agent persistant", les("persistant", { type: "persistant", nom_affiche: nommer("persistant"), dossier: CHEZ[2] }), TOUT("faux-b"));
     await voir("un équipier", les("equipier", { type: "equipier", parent: agents.travail, role: "relecteur" }), TOUT("faux-b"));
 
-    for (const [quoi, ecrit] of [["un nom sans sa place de marché", '{ "greffons_refuses": ["faux-a"] }'], ["un fichier abîmé", '{ "greffons_refuses": [']]) {
+    for (const [quoi, ecrit] of [["un nom sans sa place de marché", '{ "disabled_plugins": ["faux-a"] }'], ["un fichier abîmé", '{ "disabled_plugins": [']]) {
       fs.writeFileSync(REGLAGES, ecrit);
       await voir(`${quoi} : aucun greffon ne se charge`, rallumer(agents.travail), "");
     }

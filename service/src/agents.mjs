@@ -10,7 +10,7 @@ import { ecrireFichier, ecrireJson, heure, jour, lireJson } from "./fichiers.mjs
 import { PRINCIPAL, RESERVES, enNom, identifiant, lireNomAffiche, memeNom } from "./noms.mjs";
 import { dossierProjet } from "./projets.mjs";
 import { ErreurRequete, PERDU } from "./protocole.mjs";
-import { lireReglages, lireRefus } from "./reglages.mjs";
+import { clesInconnues, direInconnue, lireFichier, lireReglages, lireRefus } from "./reglages.mjs";
 
 const TYPES = ["principal", "persistant", "travail", "equipier"];
 const DERIVES = ["reponse", "interruption"]; // devines, notes seulement s'ils changent quelque chose
@@ -49,6 +49,7 @@ export class Agents {
   #agents = new Map(); // nom -> { fiche, vie, terminal, lancement, dernier, ... }
   #gele = false;
   #derniereReprise = 0;
+  #clesDites = new Set();
   #memoire = { avant: null, vu: tuesFauteDeMemoire() };
   // Posees par le service (regles.mjs) ; sans elles, un agent n'a ni mission ni courrier controle.
   regles = null;
@@ -386,7 +387,7 @@ export class Agents {
   }
 
   // Une seule fois par coupure, quand on sait si l'agent a ete relance. Si le service meurt avant, le tour est
-  // toujours du dans `programme.json` : c'est le retour suivant qui la note.
+  // toujours du dans `process.json` : c'est le retour suivant qui la note.
   #noterCoupure(a, reprise = null) {
     if (a.arret.en_tour) this.regles?.noterCoupure(a.fiche, { heure: a.arret.quand, reprise, cause: "service" });
   }
@@ -466,7 +467,7 @@ export class Agents {
     if (["fin-de-tour", "interruption"].includes(s.signal) || (s.signal === "message" && s.auteur === "utilisateur")) a.panne = null;
   }
 
-  // `reprise_limite` de `berlioz.json`. Fichier abime : on ne sait plus si l'utilisateur l'a coupee, on ne relance pas.
+  // `auto_resume` de `berlioz.json`. Fichier abime : on ne sait plus si l'utilisateur l'a coupee, on ne relance pas.
   #repriseVoulue() {
     try { return lireReglages(this.lieux).reprise_limite; } catch (e) { this.noter(e.message); return false; }
   }
@@ -687,19 +688,27 @@ export class Agents {
 
   // ---- le programme ----
 
-  // `plein_ecran` de `berlioz.json`. Un fichier abime ne doit pas empecher un agent de revenir.
+  // `full_screen` de `berlioz.json`. Un fichier abime ne doit pas empecher un agent de revenir.
   #pleinEcran() {
-    try { return lireJson(this.lieux.reglages, {}).plein_ecran !== false; } catch (e) { this.noter(e.message); return true; }
+    try { return lireFichier(this.lieux).plein_ecran !== false; } catch (e) { this.noter(e.message); return true; }
   }
 
-  // `serveurs_refuses` et `greffons_refuses` de `berlioz.json`, relus a chaque lancement. Illisible : null, et le harnais
+  // `disabled_mcp_servers` et `disabled_plugins` de `berlioz.json`, relus a chaque lancement. Illisible : null, et le harnais
   // refuse tout ce que la liste pourrait viser. Une faute de frappe ne doit pas relancer ce que l'utilisateur a refuse.
   #refuses(cle) {
     if (this.sabotage.includes("refus-oublies")) return [];
     try { return lireRefus(this.lieux, cle); } catch (e) { this.noter(e.message); return null; }
   }
 
+  // Au demarrage du service, puis a chaque lancement d'agent : le fichier a pu changer entre-temps. Une ligne par cle.
+  signalerCles() {
+    let cles = [];
+    try { cles = clesInconnues(this.lieux); } catch { /* illisible : dit par ceux qui s'en servent */ }
+    for (const c of cles.filter((x) => !this.#clesDites.has(x))) { this.#clesDites.add(c); this.noter(direInconnue(c)); }
+  }
+
   #demarrer(a, reprise) {
+    this.signalerCles();
     const l = this.lieux.agent(a.fiche.nom);
     if (!fs.existsSync(a.fiche.dossier)) throw new ErreurRequete(`The folder ${a.fiche.dossier} is gone. Put it back, then try again.`);
     a.lancement = randomUUID();

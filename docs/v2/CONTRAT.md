@@ -26,28 +26,45 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
 
 ```
 ~/Berlioz/
-  berlioz.json            réglages : `dossier_projets`, liens, apparence, connexions, `plein_ecran`, `reprise_limite`, `serveurs_refuses`, `greffons_refuses`
+  berlioz.json            réglages de l'utilisateur, clés en anglais (ci-dessous)
   agents/<nom>/
     agent.json            fiche d'agent, écrite par Berlioz
-    reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
+    settings.json         réglages passés au harnais (signaux, ligne d'état), générés
     terminal.log          dernières lignes du terminal, ou sa dernière page en plein écran, pour le réafficher
-    programme.json        numéro du programme en cours : jamais deux programmes sur une même conversation ;
-                          `tour` : un tour est commencé et pas fini ; `relance` : heure du dernier « Reprends »
-    accord.json           le dossier réel où l'utilisateur a accepté cet agent (section 12)
+    process.json          numéro du programme en cours : jamais deux programmes sur une même conversation ;
+                          `tour` : un tour est commencé et pas fini ; `relance` : heure de la dernière relance
+    trust.json            le dossier réel où l'utilisateur a accepté cet agent (section 12)
     images/               images collées par l'utilisateur, effacées après sept jours (section 12)
   missions/               missions sans projet
-  persistants/<nom>/      le dossier neuf d'un persistant (le principal compris) ouvert sans en choisir un ; vide au départ, il est à l'agent
-  courrier.jsonl          une ligne par message vu
-  signaux/AAAA-MM-JJ.jsonl
-  automatisations/<slug>.json
-  graphe.json             positions des cartes, posées à la main
+  permanent/<nom>/        le dossier neuf d'un persistant (le principal compris) ouvert sans en choisir un ; vide au départ, il est à l'agent
+  messages.jsonl          une ligne par message vu
+  signals/AAAA-MM-JJ.jsonl
+  automations/<slug>.json
+  graph.json              positions des cartes, posées à la main
   service.sock            porte d'entrée locale du service
 ```
 
-**Écrire et relire.** Un fichier JSON de Berlioz est écrit à côté, forcé sur le disque, puis mis à la place de l'ancien, et le dossier est forcé à son tour : un arrêt brutal laisse l'ancien ou le nouveau, jamais un morceau. Une fiche d'agent, un `faits.json` ou une automatisation illisible n'arrête ni le service ni les autres : Berlioz n'écrit pas par-dessus, et l'annonce (`fichier.abime`, section 12). **Prouvé** par les tests ; une vraie coupure de courant : pas essayée.
+**Les noms.** Tout nom de fichier ou de dossier sous `~/Berlioz/` et sous `.berlioz/` est en anglais, comme ce que l'utilisateur tape ou complète à la main et ce qu'un agent lit : `berlioz.json`, `project.json`, `mission.md`, `messages.jsonl`. Le contenu des fichiers que Berlioz est seul à lire, et les champs échangés avec la fenêtre (section 12), restent en français. Le service traduit en lisant et en écrivant, nulle part ailleurs.
 
-**Le ménage.** Au démarrage du service, puis une fois par jour : `signaux/` au-delà de 30 jours, `courrier.jsonl` au-delà de 90 jours, `service.log` au-delà de 5 Mo (le précédent reste dans `service.log.1`), les images collées au-delà de 7 jours.
-- Gardé quel que soit son âge : tout signal et tout message d'un agent dont la mission est ouverte, même éteint, et de ses équipiers ; ceux d'un agent dont la fiche ou les faits sont illisibles ; une ligne de courrier sans date lisible ; `signaux/attente.jsonl`.
+**`berlioz.json`**, et le champ que la fenêtre reçoit par `reglages.lire` :
+
+| Clé | Champ | Sens |
+|---|---|---|
+| `projects_folder` | `dossier_projets` | le dossier qui contient les projets |
+| `projects` | `projets` | ceux qui sont ailleurs, par leur chemin |
+| `main_agent: { name, folder }` | `principal: { nom, dossier }` | le nom et le dossier de l'agent principal |
+| `links: [{ name, url }]` | `liens: [{ nom, url }]` | les liens de l'accueil |
+| `full_screen` | `plein_ecran` | section 12 |
+| `auto_resume` | `reprise_limite` | les relances après une limite d'usage ou une panne (section 5) |
+| `disabled_mcp_servers`, `disabled_plugins` | `serveurs_refuses`, `greffons_refuses` | section 12 |
+| `connections: { calendar, emails }` | `connexions: { agenda, emails }` | ce qui est branché ; écrit par Berlioz |
+
+Une clé que Berlioz ne connaît pas, à la racine ou dans une de ces clés, ne compte pas, reste dans le fichier et se dit : `Unknown key "x" in berlioz.json, ignored`, dans `berlioz diagnostic` et au journal du service (au démarrage, puis à chaque lancement d'agent, une fois par clé). Sans cela, une faute de frappe dans `disabled_plugins` relancerait un greffon sans un mot. **Pas couvert** : un serveur ou un greffon mal nommé dans une liste bien nommée ; Berlioz ne sait pas lesquels existent.
+
+**Écrire et relire.** Un fichier JSON de Berlioz est écrit à côté, forcé sur le disque, puis mis à la place de l'ancien, et le dossier est forcé à son tour : un arrêt brutal laisse l'ancien ou le nouveau, jamais un morceau. Une fiche d'agent, un `facts.json` ou une automatisation illisible n'arrête ni le service ni les autres : Berlioz n'écrit pas par-dessus, et l'annonce (`fichier.abime`, section 12). **Prouvé** par les tests ; une vraie coupure de courant : pas essayée.
+
+**Le ménage.** Au démarrage du service, puis une fois par jour : `signals/` au-delà de 30 jours, `messages.jsonl` au-delà de 90 jours, `service.log` au-delà de 5 Mo (le précédent reste dans `service.log.1`), les images collées au-delà de 7 jours.
+- Gardé quel que soit son âge : tout signal et tout message d'un agent dont la mission est ouverte, même éteint, et de ses équipiers ; ceux d'un agent dont la fiche ou les faits sont illisibles ; une ligne de courrier sans date lisible ; `signals/queue.jsonl`.
 - La fenêtre ne relit que les signaux des dix dernières minutes (sismographe) et le courrier. Le courrier d'un agent permanent s'arrête donc à 90 jours.
 - Un fichier qui résiste est dit au journal du service, et le reste est fait. Rien n'est touché hors du dossier de Berlioz, ni dans les missions, ni dans les conversations de Claude Code.
 
@@ -59,15 +76,15 @@ Berlioz n'écrit jamais dans `~/.claude/`. Seule exception, sur demande dans les
 <projet>/
   ... le code, les documents du projet ...
   .berlioz/
-    projet.json           nom, description, état, liens, documents clés    (Berlioz)
-    ou-en-est-on.md       trois lignes au plus, datées et signées          (agents)
-    reste-a-faire.md      une ligne lisible par chose à faire              (agents)
+    project.json          name, description, status, links: [{ name, url }], documents ; créé par Berlioz, complété à la main
+    status.md             trois lignes au plus, datées et signées          (agents)
+    todo.md               une ligne lisible par chose à faire              (agents)
     decisions.md          une ligne datée par décision de l'utilisateur    (agents)
     missions/
       AAAA-MM-JJ-<slug>/
         mission.md        le sens                                          (l'agent)
-        faits.json        les faits                                        (Berlioz)
-    artefacts/            maquettes, captures, prototypes
+        facts.json        les faits                                        (Berlioz)
+    artifacts/            maquettes, captures, prototypes
 ```
 
 - `.berlioz/` est ajouté à `.git/info/exclude` à la création : rien ne part en ligne par accident. L'utilisateur peut lever l'exclusion.
@@ -83,31 +100,33 @@ Deux fichiers, un seul auteur chacun, pour que personne n'écrase l'autre.
 ```markdown
 # Mission
 
-## Objectif
+## Goal
 Une phrase, d'après le premier message de l'utilisateur.
 
-## Tâches
+## Tasks
 - [x] faite
 - [~] en cours
 - [?] attend l'utilisateur
 - [ ] à faire
 
-## Attente
-Attente : un ordre
-(ou) Attente : une réponse de l'utilisateur : « la question »
-(ou) Attente : un agent : <son nom>
+## Waiting for
+Waiting for: instructions
+(ou) Waiting for: an answer from the user: "la question"
+(ou) Waiting for: an agent: <son nom>
 
-## Journal
-- 29/12 20h00 : décision, fait marquant ou difficulté, une ligne.
+## Log
+- 2026-12-29 20:00: décision, fait marquant ou difficulté, une ligne.
 
-## Compte rendu
+## Final report
 Vide tant que la mission est ouverte. À la clôture, cinq titres :
-Ce que tu voulais / Ce qui est fait / Ce qui reste / Les difficultés / Les règles à revoir
+What you wanted / What is done / What is left / Difficulties / Rules to review
 ```
+
+Les titres et la ligne « Waiting for » sont en anglais, et lus en anglais seulement. L'agent écrit le reste dans la langue de l'utilisateur, et lui répond de même : sa consigne le lui dit.
 
 Les quatre marques de tâche donnent les quatre colonnes du planning : À faire, En cours, T'attend, Fait.
 
-### `faits.json`, écrit par Berlioz
+### `facts.json`, écrit par Berlioz
 
 ```json
 {
@@ -134,9 +153,9 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 
 ### Le contrôle de fin de tour
 
-- Au démarrage, Berlioz glisse à l'agent quatre phrases de consigne (son rôle, où est sa fiche, les marques, la ligne Attente). **Prouvé** : avec la consigne, la fiche est remplie dès le premier tour.
-- À chaque fin de tour, Berlioz relit `mission.md`. Objectif vide ou ligne Attente absente : l'arrêt est refusé une fois, avec un rappel. **Prouvé**, sur un agent sans consigne.
-- Une réponse qui finit par une question que la ligne Attente ne dit pas (l'agent a laissé « un ordre ») : l'arrêt est refusé une fois. Sans cela l'agent s'affiche `libre` et une automatisation écrit par-dessus sa question. **Prouvé** (vu le 29/12 pendant la recette des automatisations).
+- Au démarrage, Berlioz glisse à l'agent une consigne en anglais (son rôle, où est sa fiche, les marques, la ligne « Waiting for »). **Prouvé** : avec la consigne, la fiche est remplie dès le premier tour.
+- À chaque fin de tour, Berlioz relit `mission.md`. `Goal` vide ou ligne « Waiting for » absente : l'arrêt est refusé une fois, avec un rappel. **Prouvé**, sur un agent sans consigne.
+- Une réponse qui finit par une question que la ligne « Waiting for » ne dit pas (l'agent a laissé « instructions ») : l'arrêt est refusé une fois. Sans cela l'agent s'affiche `libre` et une automatisation écrit par-dessus sa question. **Prouvé** (vu le 29/12 pendant la recette des automatisations).
 - À la clôture, même contrôle sur les cinq titres du compte rendu. **À essayer** (chantier 2).
 - La tenue de la fiche après un résumé de contexte : **prouvé** le 29/12 (`recette/endurance.mjs`), `/compact` en pleine mission. Après plusieurs heures : **à essayer**, à la bascule.
 
@@ -163,11 +182,11 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 }
 ```
 
-- `question` : ce que l'agent attend de l'utilisateur quand l'état est `t-attend` (la question de la ligne Attente, ou la permission demandée), sinon `null`.
-- `attend` : le nom de l'agent qu'il attend, seulement quand son tour est fini (il reste `travaille`) et que cet agent est connu et allumé ; sinon `null`. Pendant un tour, la ligne Attente ne compte pas. `null` aussi quand il attend un de ses sous-agents.
+- `question` : ce que l'agent attend de l'utilisateur quand l'état est `t-attend` (la question de la ligne « Waiting for », ou la permission demandée), sinon `null`.
+- `attend` : le nom de l'agent qu'il attend, seulement quand son tour est fini (il reste `travaille`) et que cet agent est connu et allumé ; sinon `null`. Pendant un tour, la ligne « Waiting for » ne compte pas. `null` aussi quand il attend un de ses sous-agents.
 
 - `type` : `principal`, `persistant`, `travail`, `equipier`. « Les persistants » désigne partout les deux premiers. `mission` est `null` pour eux. `parent` : le nom de celui qui l'a allumé (l'agent de travail pour un équipier).
-- `nom` : l'identifiant, unique, fabriqué par Berlioz, jamais changé ensuite. Il sert aux dossiers, aux verbes, au harnais (`--name`) et aux messages entre agents ; la règle du courrier repose sur lui. Travail : tiré du nom affiché s'il y en a un, sinon `<projet>-<n>`, ou `work-<n>` sans projet (dossier : `missions/` du dossier de Berlioz). Équipier : `<parent>.<role>-<n>`. Principal : tiré du nom de `berlioz.json` (`principal: { nom, dossier }`), sinon `main-agent`, affiché `main` ; par défaut dans le dossier de Berlioz.
+- `nom` : l'identifiant, unique, fabriqué par Berlioz, jamais changé ensuite. Il sert aux dossiers, aux verbes, au harnais (`--name`) et aux messages entre agents ; la règle du courrier repose sur lui. Travail : tiré du nom affiché s'il y en a un, sinon `<projet>-<n>`, ou `work-<n>` sans projet (dossier : `missions/` du dossier de Berlioz). Équipier : `<parent>.<role>-<n>`. Principal : tiré du nom de `berlioz.json` (`main_agent: { name, folder }`), sinon `main-agent`, affiché `main` ; par défaut dans le dossier de Berlioz.
 - `nom_affiche` : le nom à montrer, écrit librement par l'utilisateur (majuscules, espaces, accents, 40 caractères au plus) ; égal à `nom` quand il n'en a pas donné. Se donne à l'ouverture (`agent.ouvrir`) ou après (`agent.nommer`). Les phrases d'erreur citent ce nom-là.
 - Un persistant garde son nom et sa place dans la liste même éteint. Un agent de travail ou un équipier éteint reste dans `agents.lister` (la page d'un projet s'en sert) : c'est la fenêtre qui ne le montre plus à l'accueil. Un `interrompu` se montre toujours.
 - De l'un à l'autre : accents retirés, minuscules, tout le reste devient un tiret, 40 caractères au plus (« Community Manager » donne `community-manager`). Identifiant déjà pris, même par un agent éteint : `community-manager-2`. `main` n'est jamais un identifiant : pour Claude Code, c'est l'adresse de la conversation qui parle, et un message envoyé là ne part pas (mesuré le 29/12, 2.1.358). Un principal nommé « Main » a donc l'identifiant `main-agent` ; un agent de travail nommé « Main », `main-2`. Rien à en tirer (« 日本 ») : le nom fabriqué habituel.
@@ -192,8 +211,8 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 |---|---|---|
 | `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session. Au bout de 5 secondes sans signal, l'agent passe en `t-attend` avec la question « Answer in the terminal » : une question du harnais y est sans doute ouverte. Si c'est celle de la confiance dans le dossier, la question le dit. À une reprise, où personne ne regarde ce terminal, l'alerte `bloque-au-depart` part aussi |
 | `travaille` | Travaille | message reçu, outil utilisé |
-| `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse de l'utilisateur », ou demande de permission. « T'attend » veut dire que l'utilisateur doit agir : un agent qui attend un autre agent (« Attente : un agent : <nom> ») reste `travaille`, sans question, et passe à `libre` si l'agent attendu s'éteint |
-| `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre ». Jamais pour un agent coupé en plein tour tant que sa relance est due : il se montre `demarre`, puis `travaille` ; si la relance n'est pas remise, son état vrai se montre à ce moment (section 12) |
+| `t-attend` | T'attend, avec la question | fin de tour + ligne « Waiting for: an answer from the user », ou demande de permission. « T'attend » veut dire que l'utilisateur doit agir : un agent qui attend un autre agent (« Waiting for: an agent: <nom> ») reste `travaille`, sans question, et passe à `libre` si l'agent attendu s'éteint |
+| `libre` | Attend un ordre | fin de tour + ligne « Waiting for: instructions ». Jamais pour un agent coupé en plein tour tant que sa relance est due : il se montre `demarre`, puis `travaille` ; si la relance n'est pas remise, son état vrai se montre à ce moment (section 12) |
 | `eteint` | Éteint | session fermée proprement |
 | `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture, ou Claude a coupé le tour (limite d'usage, panne) : le programme vit alors encore |
 
@@ -201,10 +220,10 @@ Une permission donnée, refusée ou un tour interrompu ne produisent pas toujour
 
 Un arrêt du service ou de l'ordinateur n'interrompt pas un agent : il est repris au retour du service. Il ne devient `interrompu` que si cette reprise échoue. `interruption` (section 4) dit ce que le service en sait.
 
-**Un tour coupé par Claude** n'est pas une fin de tour : l'agent passe `interrompu`, jamais `libre`, avec sa raison, l'alerte `interrompu`, et la coupure aux faits de sa mission. L'agent principal n'est pas prévenu par un message : la même limite l'arrêterait. Tant qu'il est coupé, les messages de Berlioz attendent et les automatisations passent leur tour (section 10) ; l'utilisateur, lui, peut lui écrire, et l'agent repart. `agent.rallumer` le relance avec « [Berlioz] … avait coupé ton tour. Reprends où tu en étais, et vérifie ce qui est déjà fait avant de le refaire. »
-- **Limite d'usage** : Berlioz le relance seul, de la même façon, une minute après l'heure de retour. Seulement si Claude Code donne cette heure sous une forme exacte (`resetsAt`, dans la conversation) ; l'heure écrite dans sa phrase ne se lit pas. Un agent toutes les vingt secondes, une seule relance par coupure, et jamais deux du même agent en dix minutes. Un agent éteint entre-temps n'est pas relancé. Ordinateur éteint à l'heure dite : au retour du service. `"reprise_limite": false` dans `berlioz.json` coupe ces relances, tout de suite. `berlioz.json` illisible : pas de relance, Berlioz ne sait plus ce que l'utilisateur a choisi.
+**Un tour coupé par Claude** n'est pas une fin de tour : l'agent passe `interrompu`, jamais `libre`, avec sa raison, l'alerte `interrompu`, et la coupure aux faits de sa mission. L'agent principal n'est pas prévenu par un message : la même limite l'arrêterait. Tant qu'il est coupé, les messages de Berlioz attendent et les automatisations passent leur tour (section 10) ; l'utilisateur, lui, peut lui écrire, et l'agent repart. `agent.rallumer` le relance avec « [Berlioz] … had cut your turn short. Pick up where you left off, and check what is already done before you do it again. »
+- **Limite d'usage** : Berlioz le relance seul, de la même façon, une minute après l'heure de retour. Seulement si Claude Code donne cette heure sous une forme exacte (`resetsAt`, dans la conversation) ; l'heure écrite dans sa phrase ne se lit pas. Un agent toutes les vingt secondes, une seule relance par coupure, et jamais deux du même agent en dix minutes. Un agent éteint entre-temps n'est pas relancé. Ordinateur éteint à l'heure dite : au retour du service. `"auto_resume": false` dans `berlioz.json` coupe ces relances, tout de suite. `berlioz.json` illisible : pas de relance, Berlioz ne sait plus ce que l'utilisateur a choisi.
 - Claude Code (2.1.234 et suivantes) sait reprendre seul, chaque session de son côté. Berlioz le lui retire pour ses agents (`autoContinueAtUsageLimit: false`, dans leurs réglages seulement) : sinon le réglage ci-dessus ne couperait rien.
-- **Panne de Claude** (`server_error` : injoignable, surchargé) : Claude Code a déjà réessayé dix fois, environ trois minutes, avant de rendre la main. Berlioz relance alors l'agent 5, 15 et 45 minutes après la coupure, puis renonce : `erreur` le dit, et l'agent attend l'utilisateur. Même réglage `reprise_limite` (il couvre les deux, malgré son nom), même écart entre agents, jamais deux relances en dix minutes, ni moins de cinq minutes après un essai coupé, jamais un agent éteint entre-temps.
+- **Panne de Claude** (`server_error` : injoignable, surchargé) : Claude Code a déjà réessayé dix fois, environ trois minutes, avant de rendre la main. Berlioz relance alors l'agent 5, 15 et 45 minutes après la coupure, puis renonce : `erreur` le dit, et l'agent attend l'utilisateur. Même réglage `auto_resume`, même écart entre agents, jamais deux relances en dix minutes, ni moins de cinq minutes après un essai coupé, jamais un agent éteint entre-temps.
   - Une alerte à la coupure, une au renoncement, aucune pour un essai raté. Un essai où Claude a répondu avant d'être coupé de nouveau est une autre coupure, avec son alerte, mais le compte continue.
   - Le compte repart de zéro quand un tour finit normalement, quand l'utilisateur écrit à l'agent ou l'interrompt, et à `agent.rallumer`. Il survit à un redémarrage du service.
 - **Toute autre erreur** (compte à reconnecter, facturation, modèle introuvable, réponse trop longue, refus passager qui n'est pas la limite du compte...) : pas de relance seule, l'utilisateur doit agir.
@@ -248,10 +267,10 @@ Le courrier passe par l'outil natif du harnais (SendMessage entre sessions Claud
 | L'utilisateur | tout le monde, dans le terminal de chacun |
 | Berlioz | écrit dans le terminal du destinataire, préfixe `[Berlioz]` |
 
-- Quand l'utilisateur écrit à un équipier, Berlioz en informe son agent de travail : `[Berlioz] L'utilisateur a écrit à <équipier> : « début »`. **À essayer** (chantier 2).
+- Quand l'utilisateur écrit à un équipier, Berlioz en informe son agent de travail : `[Berlioz] The user wrote to <équipier>: "début"`. **À essayer** (chantier 2).
 - La consigne donnée à l'allumage nomme les persistants du moment. Un agent arrivé depuis n'y est pas : le refus de Berlioz donne la liste à jour, et l'adresse exacte quand l'agent a employé un nom affiché (« Community Manager » n'est pas une adresse, `community-manager` en est une). **Prouvé** le 29/12 (`recette/persistants.mjs`).
-- **Deux agents qui se répondent sans fin** : l'alerte `boucle` part après 12 réponses de suite entre les deux mêmes agents, puis à 24, 48... Rien n'est bloqué. Une réponse est un message remis dans l'autre sens que le précédent : plusieurs nouvelles de suite dans le même sens comptent pour une. La suite repart de zéro quand l'utilisateur écrit à l'un des deux, après dix minutes de silence, ou au redémarrage du service. Seuil réglé sur peu de mesures, le 29/12 : 2 réponses au plus dans les recettes de mission ; deux agents haiku mis en boucle exprès arrivent à 12 en 46 à 51 secondes, ou s'arrêtent d'eux-mêmes (vu une fois, à 8). À revoir à l'usage, dans `courrier.jsonl`.
-- `courrier.jsonl`, une ligne par message, écrite une fois le résultat de l'envoi connu : `{ "heure", "de", "vers", "debut", "texte", "coupe"?, "refuse", "remis" }`. `texte` : le message entier, retours à la ligne gardés, qu'il soit remis, refusé ou pas parti. Au-delà de 16 000 caractères il s'arrête là, et la ligne porte `coupe: true` ; sinon `coupe` est absent. `debut` : son début sur une ligne, 200 caractères au plus. Une ligne écrite avant l'arrivée de ce champ n'a pas de `texte` : on montre `debut`. Le texte entier ne va pas dans le journal des signaux ; seul `signaux/attente.jsonl` peut le porter, le temps que le service revienne. **Prouvé** le 01/01/2027 avec de vrais agents (`recette/courrier.mjs`) : 5 049 caractères gardés en entier ; 18 029 envoyés, 16 000 gardés avec `coupe: true`, et le destinataire a reçu les 18 029 ; un message d'une session que Berlioz n'a pas lancée, gardé en entier. `remis: true` : arrivé dans la boîte du destinataire, pas forcément lu. Refusé par la règle : `refuse: true, remis: false`. Accepté mais pas parti : `refuse: false, remis: false`. Le graphe y lit ses carrés (messages remis seulement), l'onglet Courrier sa liste.
+- **Deux agents qui se répondent sans fin** : l'alerte `boucle` part après 12 réponses de suite entre les deux mêmes agents, puis à 24, 48... Rien n'est bloqué. Une réponse est un message remis dans l'autre sens que le précédent : plusieurs nouvelles de suite dans le même sens comptent pour une. La suite repart de zéro quand l'utilisateur écrit à l'un des deux, après dix minutes de silence, ou au redémarrage du service. Seuil réglé sur peu de mesures, le 29/12 : 2 réponses au plus dans les recettes de mission ; deux agents haiku mis en boucle exprès arrivent à 12 en 46 à 51 secondes, ou s'arrêtent d'eux-mêmes (vu une fois, à 8). À revoir à l'usage, dans `messages.jsonl`.
+- `messages.jsonl`, une ligne par message, écrite une fois le résultat de l'envoi connu : `{ "time", "from", "to", "start", "text", "truncated"?, "refused", "delivered" }`, en anglais parce que l'agent principal la lit. `courrier.lister` et `courrier.nouveau` en rendent les champs de la fenêtre : `heure, de, vers, debut, texte, coupe?, refuse, remis`, ceux employés ici. `texte` : le message entier, retours à la ligne gardés, qu'il soit remis, refusé ou pas parti. Au-delà de 16 000 caractères il s'arrête là, et la ligne porte `coupe: true` ; sinon `coupe` est absent. `debut` : son début sur une ligne, 200 caractères au plus. Le texte entier ne va pas dans le journal des signaux ; seul `signals/queue.jsonl` peut le porter, le temps que le service revienne. **Prouvé** le 01/01/2027 avec de vrais agents (`recette/courrier.mjs`) : 5 049 caractères gardés en entier ; 18 029 envoyés, 16 000 gardés avec `coupe: true`, et le destinataire a reçu les 18 029 ; un message d'une session que Berlioz n'a pas lancée, gardé en entier. `remis: true` : arrivé dans la boîte du destinataire, pas forcément lu. Refusé par la règle : `refuse: true, remis: false`. Accepté mais pas parti : `refuse: false, remis: false`. Le graphe y lit ses carrés (messages remis seulement), l'onglet Courrier sa liste.
 - La règle porte sur les envois vers une autre session. Un agent écrit librement à ses propres sous-agents (ceux qu'il a lancés lui-même, reconnus par la trace que le harnais en garde dans le dossier de sa session) ; ces envois ne vont pas au registre. **Prouvé** (ordre 03).
 - Tout destinataire inconnu de Berlioz est refusé. L'envoi par un autre canal (`mcp__claude-peers__send_message`) est refusé dans un agent de Berlioz, avec un motif qui renvoie à SendMessage. **Prouvé** (ordre 03).
 - Un agent de travail allume lui-même un équipier par la commande `berlioz teammate "<rôle>"`, que sa consigne lui présente et qui ne demande pas de permission. Refusée à un persistant, à un équipier et pendant une clôture. **Prouvé** (ordre 03). Il le rend par `berlioz teammate dismiss "<nom>"`, pour ses propres équipiers seulement. **Prouvé** (ordre 04).
@@ -260,18 +279,18 @@ Le courrier passe par l'outil natif du harnais (SendMessage entre sessions Claud
 
 | Moment | Message |
 |---|---|
-| Objectif écrit | `[Berlioz] Mission ouverte : <agent> sur <projet>. Objectif : <objectif>. Fiche : <chemin>` |
-| Clôture | `[Berlioz] Mission close : <agent> sur <projet>. Compte rendu : <chemin>` |
-| Mort d'un agent | `[Berlioz] Mission interrompue : <agent> sur <projet>. Fiche : <chemin>` |
+| Objectif écrit | `[Berlioz] Mission opened: <agent> on <projet>. Goal: <objectif>. Mission sheet: <chemin>` |
+| Clôture | `[Berlioz] Mission closed: <agent> on <projet>. Final report: <chemin>` |
+| Mort d'un agent | `[Berlioz] Mission interrupted: <agent> on <projet>. Mission sheet: <chemin>` |
 
 Les règles à retenir, l'agent de travail les envoie lui-même au principal, rédigées ; le principal les range sans les réécrire.
 
 ## 8. La vie d'une mission
 
-1. **Ouverture.** L'utilisateur clique « Ouvrir un agent » (accueil ou page d'un projet). Berlioz crée le dossier de mission, `faits.json`, un `mission.md` vide, puis lance l'agent dans le dossier du projet. Le premier message de l'utilisateur dit la mission.
+1. **Ouverture.** L'utilisateur clique « Ouvrir un agent » (accueil ou page d'un projet). Berlioz crée le dossier de mission, `facts.json`, un `mission.md` vide, puis lance l'agent dans le dossier du projet. Le premier message de l'utilisateur dit la mission.
 2. **Annonce.** Dès que l'objectif est écrit, Berlioz prévient le principal.
-3. **Travail.** Avant de commencer, l'agent relit `ou-en-est-on.md`, `decisions.md` et `reste-a-faire.md` du projet (sa consigne le lui dit) ; il inscrit dans `decisions.md` chaque décision de l'utilisateur, et reste dans le dossier du projet. L'agent tient sa fiche. Il allume des équipiers par le bouton Équipiers ou en le demandant à Berlioz (**prouvé** : la commande `berlioz equipier`, section 7).
-4. **Clôture.** C'est l'utilisateur qui la déclenche, par le bouton « Terminer la mission » ou en le disant à l'agent. Jamais l'agent seul. Berlioz réclame le compte rendu et, dans un projet, `ou-en-est-on.md` réécrit pendant la mission et signé du nom de l'agent (sinon même traitement qu'un compte rendu incomplet, avec « Où en est-on » dans `manque`), les contrôle, recopie « Ce qui reste » dans `reste-a-faire.md`, prévient le principal, éteint l'agent et ses équipiers.
+3. **Travail.** Avant de commencer, l'agent relit `status.md`, `decisions.md` et `todo.md` du projet (sa consigne le lui dit) ; il inscrit dans `decisions.md` chaque décision de l'utilisateur, et reste dans le dossier du projet. L'agent tient sa fiche. Il allume des équipiers par le bouton Équipiers ou en le demandant à Berlioz (**prouvé** : la commande `berlioz teammate`, section 7).
+4. **Clôture.** C'est l'utilisateur qui la déclenche, par le bouton « Terminer la mission » ou en le disant à l'agent. Jamais l'agent seul. Berlioz réclame le compte rendu et, dans un projet, `status.md` réécrit pendant la mission et signé du nom de l'agent (sinon même traitement qu'un compte rendu incomplet, avec « Where things stand » dans `manque`), les contrôle, recopie « What is left » dans `todo.md`, prévient le principal, éteint l'agent et ses équipiers.
 5. **Après.** La mission sort du graphe et de l'accueil. Sa fiche reste dans `missions/` du projet.
 6. **Reprise d'un projet.** Toujours un agent neuf, qui relit `.berlioz/` du projet. Une mission close ne se rallume pas.
 7. **Équipiers quand l'agent s'arrête.** Si l'agent de travail est éteint, ses équipiers s'éteignent avec lui. S'il meurt (mission interrompue), ils restent allumés : il les retrouve quand on le rallume.
@@ -296,7 +315,7 @@ Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent
 
 **Agents ouverts hors de Berlioz** (depuis le téléphone) : s'il l'active dans les Réglages, Berlioz installe son signal au niveau de l'utilisateur ; ces agents apparaissent alors avec leur état, leur mission et leur courrier, sans terminal. `origine: "externe"`. **À essayer** (chantier 2), sur une machine de test avant celle de l'utilisateur.
 
-## 10. Une automatisation : `automatisations/<slug>.json`
+## 10. Une automatisation : `automations/<slug>.json`
 
 ```json
 {
@@ -363,28 +382,28 @@ L'accueil garde, dans le ciel à côté de l'horloge, les blocs du Berlioz actue
 
 La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton=<jeton>` par défaut. Le service écrit à son démarrage `service.json` dans le dossier de Berlioz, lisible par l'utilisateur seul : `{ "port": 8791, "jeton": "...", "pid": 1234 }`. Ce fichier survit au service : seule sa porte locale dit qu'il tourne. Le terminal circule en texte : `tampon` et `donnees` sont des chaînes. Plusieurs fenêtres peuvent être branchées en même temps. L'enveloppe est celle du moteur actuel (`sidecar/src/protocol.mjs`), donnée plus bas.
 
-Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, déplacé par `BERLIOZ_FENETRE`) : `http://127.0.0.1:8791/?port=8791&jeton=<jeton>` ouvre `v2.html`. GET et HEAD seulement, extensions `html js css svg woff woff2`, aucun fichier caché, aucun lien symbolique ni chemin qui sort du dossier, écoute sur `127.0.0.1` seulement. Le service ne donne jamais le jeton par HTTP : qui ouvre la fenêtre le lit dans `service.json` et le met dans l'adresse. La page ne s'affiche pas dans un cadre (`X-Frame-Options: DENY`). Politique de contenu envoyée avec chaque réponse : `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ws://127.0.0.1:<port>; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Deux ouvertures, mesurées : les styles que xterm écrit dans la page, les images en `data:` (artefacts, nuages du ciel). Aucune pour les scripts.
+Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, déplacé par `BERLIOZ_WINDOW`) : `http://127.0.0.1:8791/?port=8791&jeton=<jeton>` ouvre `v2.html`. GET et HEAD seulement, extensions `html js css svg woff woff2`, aucun fichier caché, aucun lien symbolique ni chemin qui sort du dossier, écoute sur `127.0.0.1` seulement. Le service ne donne jamais le jeton par HTTP : qui ouvre la fenêtre le lit dans `service.json` et le met dans l'adresse. La page ne s'affiche pas dans un cadre (`X-Frame-Options: DENY`). Politique de contenu envoyée avec chaque réponse : `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ws://127.0.0.1:<port>; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Deux ouvertures, mesurées : les styles que xterm écrit dans la page, les images en `data:` (artefacts, nuages du ciel). Aucune pour les scripts.
 
 **La fenêtre native** (`coque/`, Tauri) est un cadre autour de cette page. Elle joint le service par sa porte locale (`service.sock`, dans un dossier que l'utilisateur seul peut écrire : un programme qui aurait repris le port ne reçoit pas le jeton), le lance par le geste `start` s'il est absent, et dit en une phrase ce qui manque sinon. La page n'y a qu'un droit, lire l'image du presse-papiers (`lire_image`, « Coller une image ») : ni plugin, ni autre commande. Ce droit n'est donné qu'à la fenêtre de Berlioz et qu'à l'adresse exacte du service (`http://127.0.0.1:<port>`), une fois le service joint par sa porte locale ; ni un autre port, ni un autre site, ni les pages de la coque ne l'ont. Il existe parce que WebKitGTK prévient la page d'un collage d'image sans la lui donner (mesuré le 29/12 sur la 2.52.6, sous X11 et Wayland). Un lien `http` ou `https` vers une autre adresse est intercepté par la coque et confié au navigateur de l'utilisateur ; toute autre adresse est ignorée. Fermer la fenêtre n'arrête qu'elle. **Prouvé** le 29/12 sous Linux, sur un écran virtuel (`recette/fenetre.mjs`), et sur un Mac Intel, macOS 15.7 (`recette/installation-mac.mjs`) : ouverte, branchée, l'agent et son terminal affichés, une adresse extérieure confiée à `open`, quittée sans arrêter l'agent. Non vus sur le Mac : l'aspect (aucune capture, macOS la soumet à une autorisation) et un vrai clic.
 
-**Le service qui dure** : `berlioz <geste>` une fois installé ; dans le dépôt, `node service/bin/berlioz-service.mjs <geste>`, avec `BERLIOZ_DOSSIER` et `BERLIOZ_PORT`.
+**Le service qui dure** : `berlioz <geste>` une fois installé ; dans le dépôt, `node service/bin/berlioz-service.mjs <geste>`, avec `BERLIOZ_HOME` et `BERLIOZ_PORT`.
 
 - sans geste : au premier plan. Sort en 2 si un service tourne déjà sur ce dossier ou si le port est pris.
 - `start` : détaché de qui le lance, journal à la suite dans `service.log` du dossier de Berlioz. S'il tourne déjà, ne lance rien et le dit (code 0).
 - `stop` : ferme aussi les agents, que le service tient. Leurs fiches gardent leur état : ils reprennent leur conversation au prochain démarrage. L'utilisateur lit leurs noms, et à part ceux qui sont coupés en plein travail.
-- `status [--json]` : `{ marche, dossier, pid, port, version, harnais, agents: [{ nom, type, etat, question }] }`, code 0 s'il tourne, 3 sinon.
+- `status [--json]` : `{ running, folder, pid, port, version, harness: [{ name, version, minimum, supported }], agents: [{ name, display_name, type, state, question }] }`, pour un script de l'utilisateur. `type` : `main`, `permanent`, `work`, `teammate` ; `state` : `starting`, `working`, `waiting`, `ready`, `off`, `interrupted`. Code 0 s'il tourne, 3 sinon.
 - Au retour du service, un agent dont le tour était commencé reçoit une fois : « [Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer. », et on lui demande de noter la coupure au journal de sa fiche. Berlioz, lui, l'inscrit dans `coupures` (section 3). Une permission restée sans réponse compte comme un tour commencé : sa question ne survit pas au programme, l'agent la repose. Un agent `libre`, ou qui a fini son tour sur une question, ne reçoit rien. Rien non plus si quelqu'un lui a écrit avant, ni si une relance date de moins de dix minutes : un travail qui fait tomber le service ne doit pas être relancé sans fin. Un message de Berlioz ou une automatisation qui lui est destiné attend que cette relance soit remise ou abandonnée ; l'utilisateur, lui, passe devant. **Limite connue**, pas traitée en V1 : un `SendMessage` direct d'un agent à un autre peut aussi arriver avant la relance. **Prouvé** le 29/12 (`recette/durable.mjs`), sous Linux par systemd et sur un Mac par launchd.
 - **Mémoire épuisée** (Linux) : l'unité porte `OOMPolicy=continue`. Le système ne tue que le programme trop gros ; le service et les autres agents continuent, l'agent tué est `interrompu` avec la cause `memoire`. Avec le réglage par défaut de systemd (`stop`), tout s'arrêtait. **Prouvé** le 29/12 (`recette/memoire.mjs`) dans une unité bornée à 700 Mo, avec un programme d'essai. Une unité posée avant ce réglage le prend à la prochaine installation. Ce qu'il n'empêche pas : `systemd-oomd`, présent sous Ubuntu, peut tuer l'unité entière quand toute la machine manque de mémoire ; systemd relancerait alors le service, et les agents avec lui (**pas essayé**).
 - **La confiance d'un dépôt git** : ouvert dans un sous-dossier d'un dépôt, Claude Code demande « Trust this repository? », pour le dépôt entier. Berlioz montre cette question et n'y répond jamais, même à la reprise : l'accord serait plus large que le dossier de l'agent.
-- **La confiance dans un dossier** se donne à Claude Code, dans le terminal de l'agent, et Berlioz n'y répond jamais à la première ouverture. Mais Claude Code perd parfois un accord quand plusieurs lui sont donnés au même instant (mesuré le 29/12 à quatre agents : 2 fois sur 11, jamais en 6 essais l'un après l'autre), et repose sa question à la reprise. Berlioz y répond alors, seulement si le dossier réel de l'agent est exactement celui où cet agent a déjà donné un premier signal, donc après l'accord de l'utilisateur ; et si l'écran est exactement la question simple, pour ce dossier. Il note ce dossier lui-même dans `accord.json`, à côté de la fiche : changer la fiche, ou le lien qu'elle suit, ne donne aucun accord. Une ligne de plus, comme des permissions accordées d'avance, et il laisse la question à l'utilisateur. Il la laisse aussi quand le `.claude/settings.json` du projet approuve des serveurs MCP d'avance : accepter le dossier les lancerait aussitôt, et l'écran n'en dit rien. **Prouvé** le 29/12 (`recette/confiance.mjs`) et le 02/01/2027 (`recette/serveurs.mjs`).
-- **Les serveurs MCP d'un `.mcp.json`**, dans le dossier de l'agent ou plus haut : Claude Code demande lesquels lancer, dans le terminal, et Berlioz n'y répond jamais. Quand il y en a plusieurs, tous sont cochés d'avance : « Enable selected » les lance tous, Échap les refuse tous. `"serveurs_refuses": ["nom-du-serveur"]` dans `berlioz.json` les refuse une fois pour toutes, pour tous les agents de Berlioz : ni question, ni lancement, même dans un projet qui les approuve ou qui les avait acceptés. Les autres sessions Claude Code de l'utilisateur ne changent pas. Pas d'écran pour ce réglage.
+- **La confiance dans un dossier** se donne à Claude Code, dans le terminal de l'agent, et Berlioz n'y répond jamais à la première ouverture. Mais Claude Code perd parfois un accord quand plusieurs lui sont donnés au même instant (mesuré le 29/12 à quatre agents : 2 fois sur 11, jamais en 6 essais l'un après l'autre), et repose sa question à la reprise. Berlioz y répond alors, seulement si le dossier réel de l'agent est exactement celui où cet agent a déjà donné un premier signal, donc après l'accord de l'utilisateur ; et si l'écran est exactement la question simple, pour ce dossier. Il note ce dossier lui-même dans `trust.json`, à côté de la fiche : changer la fiche, ou le lien qu'elle suit, ne donne aucun accord. Une ligne de plus, comme des permissions accordées d'avance, et il laisse la question à l'utilisateur. Il la laisse aussi quand le `.claude/settings.json` du projet approuve des serveurs MCP d'avance : accepter le dossier les lancerait aussitôt, et l'écran n'en dit rien. **Prouvé** le 29/12 (`recette/confiance.mjs`) et le 02/01/2027 (`recette/serveurs.mjs`).
+- **Les serveurs MCP d'un `.mcp.json`**, dans le dossier de l'agent ou plus haut : Claude Code demande lesquels lancer, dans le terminal, et Berlioz n'y répond jamais. Quand il y en a plusieurs, tous sont cochés d'avance : « Enable selected » les lance tous, Échap les refuse tous. `"disabled_mcp_servers": ["nom-du-serveur"]` dans `berlioz.json` les refuse une fois pour toutes, pour tous les agents de Berlioz : ni question, ni lancement, même dans un projet qui les approuve ou qui les avait acceptés. Les autres sessions Claude Code de l'utilisateur ne changent pas. Pas d'écran pour ce réglage.
   - Le refus va par nom : le même serveur sous un autre nom repasse par la question.
   - Il ne concerne que les serveurs déclarés par un `.mcp.json`, pas ceux du compte, des greffons ou des réglages de l'utilisateur.
   - Il prend au prochain lancement de chaque agent, sans redémarrer le service.
   - Sans refus, un accord donné dans un projet vaut pour tous les agents de ce projet, et chacun lance son propre exemplaire du serveur.
   - Si `berlioz.json` ou cette liste est illisible, Berlioz refuse pour ce lancement tous les serveurs déclarés par un `.mcp.json`, et l'écrit dans son journal : une faute de frappe ne relance pas un serveur refusé.
   - **Prouvé** le 02/01/2027 (`recette/serveurs.mjs`, 2.1.358, faux serveurs). Selon la documentation de Claude Code, pas essayé : il lance ces serveurs sans demander en mode `bypassPermissions`, quand `skipDangerousModePermissionPrompt` est réglé ; un refus tient dans tous les modes.
-- **Les greffons (plugins) de l'utilisateur** se chargent chez les agents de Berlioz comme dans toute autre session, avec leurs serveurs MCP et leurs crochets, sans question. `"greffons_refuses": ["nom@place-de-marche"]` dans `berlioz.json` en éteint pour tous les agents de Berlioz, qu'ils soient allumés par l'utilisateur, par le projet ou par ses réglages locaux. Les autres greffons et les autres sessions Claude Code de l'utilisateur ne changent pas. Pas d'écran pour ce réglage.
+- **Les greffons (plugins) de l'utilisateur** se chargent chez les agents de Berlioz comme dans toute autre session, avec leurs serveurs MCP et leurs crochets, sans question. `"disabled_plugins": ["nom@place-de-marche"]` dans `berlioz.json` en éteint pour tous les agents de Berlioz, qu'ils soient allumés par l'utilisateur, par le projet ou par ses réglages locaux. Les autres greffons et les autres sessions Claude Code de l'utilisateur ne changent pas. Pas d'écran pour ce réglage.
   - Le nom est celui que Claude Code emploie, avec sa place de marché ; un nom bien formé mais mal écrit n'éteint rien et ne se signale pas.
   - Tout le greffon est éteint, ses skills et ses commandes compris, pas seulement son serveur.
   - Il prend au prochain lancement de chaque agent, sans redémarrer le service.
@@ -393,48 +412,48 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
   - Si `berlioz.json` ou cette liste est illisible, Berlioz éteint pour ce lancement tous les greffons nommés dans les réglages de l'utilisateur et du projet, et l'écrit dans son journal.
   - **Prouvé** le 02/01/2027 (`recette/greffons.mjs`, 2.1.358, faux compte et faux greffons) : serveur et crochet d'un greffon refusé ne partent plus, allumé par le projet ou par l'utilisateur. Pas essayé : un greffon dont un autre, resté allumé, dépend.
 - Version minimale de Claude Code : 2.1.232, la première où `SendMessage` remet à un nom seul, d'après son journal des versions. Elle accepte nos options de lancement (mesuré le 29/12). Les recettes n'ont tourné que sur la 2.1.358. La forme de réponse du signal Stop (`hookSpecificOutput.additionalContext`) date de la 2.1.163 d'après le même journal, et le programme de la 2.1.232 la porte ; aucun tour n'y a été joué.
-- `session [install|remove|show]` : démarrer avec la session de l'utilisateur, une fois Berlioz installé. Linux : `berlioz.service` est écrit dans le dossier d'installation, et `systemctl --user enable` pose lui-même ses liens. Mac : `~/Library/LaunchAgents/eu.berlioz.service.plist`. L'unité ne lance que `berlioz service` et ne garde aucune valeur : elles sont dans `lanceur.conf`. **Prouvé** le 29/12 dans un gestionnaire systemd à part (`recette/session.sh`) : poser, rouvrir la session, mettre à jour, refuser une version cassée, retirer. Tout tué d'un coup puis revenu sans doublon : `recette/durable.mjs`. Sur un Mac, même suite dans `recette/installation-mac.mjs`, le fichier chargé dans launchd sous une étiquette d'essai. Le vrai redémarrage du PC et l'ouverture d'une vraie session de Mac : **à essayer**.
+- `session [install|remove|show]` : démarrer avec la session de l'utilisateur, une fois Berlioz installé. Linux : `berlioz.service` est écrit dans le dossier d'installation, et `systemctl --user enable` pose lui-même ses liens. Mac : `~/Library/LaunchAgents/eu.berlioz.service.plist`. L'unité ne lance que `berlioz service` et ne garde aucune valeur : elles sont dans `launcher.conf`. **Prouvé** le 29/12 dans un gestionnaire systemd à part (`recette/session.sh`) : poser, rouvrir la session, mettre à jour, refuser une version cassée, retirer. Tout tué d'un coup puis revenu sans doublon : `recette/durable.mjs`. Sur un Mac, même suite dans `recette/installation-mac.mjs`, le fichier chargé dans launchd sous une étiquette d'essai. Le vrai redémarrage du PC et l'ouverture d'une vraie session de Mac : **à essayer**.
 - `diagnostic` : les valeurs figées, puis ce que Berlioz trouve vraiment avec elles (Node, Claude Code et sa version, compte connecté ou non, service, page, bibliothèques de la fenêtre, démarrage avec la session, trousseau). Code 1 s'il y a quelque chose à corriger. Ni jeton, ni adresse de compte, ni valeur ajoutée à la main : seuls les noms de celles-ci.
 
 **L'affichage des agents**. Berlioz lance Claude Code en plein écran (`CLAUDE_CODE_NO_FLICKER=1`, dans l'environnement de l'agent seulement) : un clic place le curseur dans la saisie, sans rien avoir à taper. Rien n'est écrit chez l'utilisateur, ses autres sessions ne changent pas.
 
-- `"plein_ecran": false` dans `berlioz.json` rend l'affichage classique, au prochain allumage de chaque agent. Pas d'écran pour ce réglage.
+- `"full_screen": false` dans `berlioz.json` rend l'affichage classique, au prochain allumage de chaque agent. Pas d'écran pour ce réglage.
 - S'il a déjà choisi, Berlioz ne pose rien : `tui` dans ses réglages Claude Code ou ceux du projet, `CLAUDE_CODE_NO_FLICKER` ou `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` dans son environnement ou dans la clé `env` de ces réglages.
 - La souris est alors à Claude Code : un clic sur un choix de permission vaut réponse, aussitôt (mesuré le 29/12). Maj+glisser garde la sélection du terminal.
 - En plein écran, un programme ne redessine que ce qui change, et efface tout en sortant. Le service rejoue donc une photo de l'écran : à une fenêtre qui s'attache quand le début de son tampon a été jeté, et pour un agent éteint, qui montre sa dernière page, sans l'historique au-dessus.
 - Affichage en préversion chez Anthropic, déjà d'office pour qui a commencé Claude Code à partir du 6 mai 2026, d'après sa documentation lue le 29/12. Mac : pas essayé.
 
-**L'installation** (`paquet/`). Tout est sous `~/.local/share/berlioz/` :
+**L'installation** (`packaging/`). Tout est sous `~/.local/share/berlioz/` :
 
 ```
-lanceur.conf          les valeurs figées ; se corrige à la main
+launcher.conf         les valeurs figées ; se corrige à la main
 pose                  ce qui est posé hors de ce dossier, pour le retirer
 berlioz.service       seulement après `berlioz session install`
 app/                  remplacé entier à chaque mise à jour
   berlioz             la commande, `~/.local/bin/berlioz` est un lien vers elle
-  berlioz-fenetre     la fenêtre native ; fenetre/ : la page
+  berlioz-window      la fenêtre native ; fenetre/ : la page
   service/            le service et ses dépendances d'exécution
-  node/               Node, dans l'archive « avec-node »
+  node/               Node, dans l'archive « with-node »
   version             version, commit, système, minimum de Node et de Claude Code
 ```
 
-Et deux choses dehors : `~/.local/bin/berlioz` et `~/.local/share/applications/eu.berlioz.fenetre.desktop`.
+Et deux choses dehors : `~/.local/bin/berlioz` et `~/.local/share/applications/eu.berlioz.window.desktop`.
 
 Sur un Mac (13.5 au moins, chiffre supposé d'après Node), trois différences :
 
 - la fenêtre est une application, `app/Berlioz.app`, copiée dans `~/Applications/Berlioz.app` à la place de l'entrée de bureau. Ouverte depuis le Finder, elle passe la main à la commande `berlioz`, dont l'installation a écrit le chemin dans `Contents/Resources/commande`. Un `Berlioz.app` d'une autre origine n'est pas touché ;
 - le démarrage avec la session est `~/Library/LaunchAgents/eu.berlioz.service.plist`. Une mise à jour décharge et recharge la tâche si elle tient le service ;
-- la mémoire de la fenêtre est dans `~/Library/WebKit/eu.berlioz.fenetre` et `~/Library/Caches/eu.berlioz.fenetre`.
+- la mémoire de la fenêtre est dans `~/Library/WebKit/eu.berlioz.window` et `~/Library/Caches/eu.berlioz.window`.
 
-L'application n'est pas signée : Gatekeeper la refuserait si elle portait la marque de quarantaine (`spctl` : « no usable signature »). Par `curl` et `installer.sh`, elle ne la porte pas, et elle s'ouvre. Même une archive prise par un navigateur la perd quand `installer.sh` la déballe. Mesuré le 29/12 sur macOS 15.7. Reste refusée, supposé : une archive déballée d'un double-clic. L'archive « avec-node » se fabrique avec le Node de nodejs.org, celui de Homebrew est refusé : il dépend des bibliothèques de Homebrew.
+L'application n'est pas signée : Gatekeeper la refuserait si elle portait la marque de quarantaine (`spctl` : « no usable signature »). Par `curl` et `install.sh`, elle ne la porte pas, et elle s'ouvre. Même une archive prise par un navigateur la perd quand `install.sh` la déballe. Mesuré le 29/12 sur macOS 15.7. Reste refusée, supposé : une archive déballée d'un double-clic. L'archive « with-node » se fabrique avec le Node de nodejs.org, celui de Homebrew est refusé : il dépend des bibliothèques de Homebrew.
 
-- `lanceur.conf` : une ligne `NOM=valeur` par valeur, prise à la lettre, sans guillemets. `HOME`, `PATH`, `CLAUDE_CONFIG_DIR` s'il existait, `BERLIOZ_DOSSIER`, `BERLIOZ_PORT`, `BERLIOZ_NODE`, `BERLIOZ_SERVICE`, `BERLIOZ_FENETRE`. Toute autre ligne en majuscules est passée au service. C'est la seule source : la fenêtre native, les gestes et la session passent par la commande `berlioz`, qui la lit. Le bureau peut avoir un autre `HOME` et un autre `PATH`, donc un autre compte Claude Code : ils ne comptent pas.
+- `launcher.conf` : une ligne `NOM=valeur` par valeur, prise à la lettre, sans guillemets. `HOME`, `PATH`, `CLAUDE_CONFIG_DIR` s'il existait, `BERLIOZ_HOME`, `BERLIOZ_PORT`, `BERLIOZ_NODE`, `BERLIOZ_SERVICE`, `BERLIOZ_WINDOW`. Toute autre ligne en majuscules est passée au service. C'est la seule source : la fenêtre native, les gestes et la session passent par la commande `berlioz`, qui la lit. Le bureau peut avoir un autre `HOME` et un autre `PATH`, donc un autre compte Claude Code : ils ne comptent pas.
 - La fenêtre native garde, elle, l'environnement du bureau, pour ouvrir les liens dans le bon navigateur.
 - `berlioz` seul ouvre la fenêtre ; `berlioz <geste>` : les gestes ci-dessus ; `berlioz service` : le service au premier plan ; `berlioz uninstall`.
-- Node, Claude Code ou le service déplacés : le geste et la fenêtre disent lequel, où il était, et de relancer l'installation ou de corriger `lanceur.conf`.
-- `sh installer.sh ARCHIVE` : un fichier, une adresse `https`, ou l'adresse d'une version publiée (`…/releases/latest/download`, l'archive « avec-node » du système y est prise). Une archive téléchargée est comparée à son `.sha256`. Tout ce qui manque est dit d'un coup, et rien n'est posé. Jamais de `sudo`.
-- Une deuxième installation est une mise à jour : service arrêté, `app/` remplacé, service relancé s'il tournait. Agents, réglages et corrections de `lanceur.conf` restent ; seule une valeur qui ne marche plus est refaite. Si la nouvelle version ne démarre pas, l'ancienne revient.
-- `berlioz uninstall` enlève ce qui est listé plus haut et dit ce qui reste : le dossier de Berlioz, les `.berlioz/` des projets, la mémoire de la fenêtre (`eu.berlioz.fenetre` dans les données et le cache de l'utilisateur), les accès du trousseau.
+- Node, Claude Code ou le service déplacés : le geste et la fenêtre disent lequel, où il était, et de relancer l'installation ou de corriger `launcher.conf`.
+- `sh install.sh ARCHIVE` : un fichier, une adresse `https`, ou l'adresse d'une version publiée (`…/releases/latest/download`, l'archive « with-node » du système y est prise). Une archive téléchargée est comparée à son `.sha256`. Tout ce qui manque est dit d'un coup, et rien n'est posé. Jamais de `sudo`.
+- Une deuxième installation est une mise à jour : service arrêté, `app/` remplacé, service relancé s'il tournait. Agents, réglages et corrections de `launcher.conf` restent ; seule une valeur qui ne marche plus est refaite. Si la nouvelle version ne démarre pas, l'ancienne revient.
+- `berlioz uninstall` enlève ce qui est listé plus haut et dit ce qui reste : le dossier de Berlioz, les `.berlioz/` des projets, la mémoire de la fenêtre (`eu.berlioz.window` dans les données et le cache de l'utilisateur), les accès du trousseau.
 - L'installation n'écrit ni dans `~/.claude`, ni dans le dossier de Berlioz. **Prouvé** le 29/12 : Linux (`recette/installation.mjs`), Mac Intel (`recette/installation-mac.mjs`). Apple Silicon : rien n'a été fabriqué ni essayé.
 
 **L'accès à distance de Claude Code**. Berlioz ne change pas ce réglage. S'il est actif pour toutes les sessions (`/config`, ou `remoteControlAtStartup` dans les réglages de l'utilisateur), chaque agent de Berlioz apparaît dans l'application Claude de l'utilisateur, sous son nom Berlioz (celui de `--name`), et seulement pour son compte. Un `false` dans les réglages d'un projet l'en retire. C'est ce que dit la documentation de Claude Code, lue le 29/12.
@@ -454,7 +473,7 @@ L'enveloppe des messages :
 |---|---|---|
 | `service.etat` | version, `commit` (celui de l'installation, `null` depuis les sources ; la fenêtre se recharge une fois quand `version` ou `commit` change à un rebranchement), dossier, `abimes` (les fichiers illisibles, même forme que `fichier.abime`), `harnais: [{ nom, version, minimum, convient }]`. `version` null : absent. `convient` faux avec une version : trop ancien. Relue à chaque appel tant qu'elle ne convient pas | 1 |
 | `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null`, et `activite` : les gestes des dix dernières minutes, `[{ heure, sens }]` | 1 |
-| `agent.ouvrir { type, projet?, parent?, role?, nom_affiche?, dossier? }` | la fiche du nouvel agent, plus `avertissement` : une phrase à montrer quand un persistant et un agent de travail partagent un dossier, sinon `null` (dans cette réponse seulement). `dossier` ne vaut que pour un persistant ; Berlioz y lance l'agent tel quel, sans rien y écrire ni copier. `persistant` : `nom_affiche` obligatoire ; sans `dossier`, Berlioz en crée un neuf dans `~/Berlioz/persistants/`, au nom de l'agent, et refuse si ce dossier existe déjà (en donnant son chemin, pour le reprendre). Aucun agent neuf ne travaille à la racine de `~/Berlioz/` : Claude Code lit aussi les CLAUDE.md et les `.mcp.json` des dossiers plus hauts, et ceux de cet agent vaudraient pour tous les autres. C'est encore le cas là où le principal date d'avant. `principal` : `nom_affiche` et `dossier` à défaut ceux de `berlioz.json` ; sans dossier là non plus, un neuf comme les autres. Un principal créé avant le 29/12 garde le sien, la racine de `~/Berlioz/`. Le principal lit sans demander `missions/` et `courrier.jsonl`, où il ne travaille plus. Refusé : deux persistants dans un même dossier réel, liens suivis | 1 |
+| `agent.ouvrir { type, projet?, parent?, role?, nom_affiche?, dossier? }` | la fiche du nouvel agent, plus `avertissement` : une phrase à montrer quand un persistant et un agent de travail partagent un dossier, sinon `null` (dans cette réponse seulement). `dossier` ne vaut que pour un persistant ; Berlioz y lance l'agent tel quel, sans rien y écrire ni copier. `persistant` : `nom_affiche` obligatoire ; sans `dossier`, Berlioz en crée un neuf dans `~/Berlioz/permanent/`, au nom de l'agent, et refuse si ce dossier existe déjà (en donnant son chemin, pour le reprendre). Aucun agent neuf ne travaille à la racine de `~/Berlioz/` : Claude Code lit aussi les CLAUDE.md et les `.mcp.json` des dossiers plus hauts, et ceux de cet agent vaudraient pour tous les autres. C'est encore le cas là où le principal date d'avant. `principal` : `nom_affiche` et `dossier` à défaut ceux de `berlioz.json` ; sans dossier là non plus, un neuf comme les autres. Un principal créé avant le 29/12 garde le sien, la racine de `~/Berlioz/`. Le principal lit sans demander `missions/` et `messages.jsonl`, où il ne travaille plus. Refusé : deux persistants dans un même dossier réel, liens suivis | 1 |
 | `dossier.examiner { chemin }` | avant d'ouvrir un persistant dans un dossier existant. Lecture seule : rien n'est lancé ni écrit, et rien ne sort du contenu des fichiers, que des noms et des chemins. `{ dossier, refus, agents, confiance, sessions, regles, reglages, mcp, greffons }`, détaillé sous ce tableau | 1 |
 | `agent.retirer { nom }` | rien. Éteint un `persistant` et le retire de Berlioz, puis `agent.retire`. Son dossier n'est pas touché ; sa fiche reste dans `agents/<nom>/` avec `retire: <heure>`, et son identifiant ne ressert pas. Le même dossier peut être repris ensuite, avec une conversation neuve. Une automatisation qui visait cet agent échoue en le disant. Refusé pour le principal, un agent de travail, un équipier | 1 |
 | `agent.nommer { nom, nom_affiche }` | la fiche à jour. Change le nom affiché seulement (section 4) ; `null` ou vide : il redevient égal à `nom` | 1 |
@@ -463,22 +482,22 @@ L'enveloppe des messages :
 | `image.coller { nom, base64 }` | `{ chemin }`, une fois l'image posée dans la saisie de l'agent (« Coller une image », plus bas) | 1 |
 | `terminal.attacher { nom, colonnes, lignes }` | `{ tampon }`, puis des événements `terminal.sortie` | 1 |
 | `terminal.frappe { nom, donnees }`, `terminal.taille { nom, colonnes, lignes }`, `terminal.detacher { nom }` | rien | 1 |
-| `mission.lire { agent }` | `{ faits, texte, sections }` : `faits.json`, le texte de `mission.md`, et `sections` = `{ objectif, taches: [{ etat, texte }], attente, journal: [texte], compte_rendu: { titre: texte } }`. `taches[].etat` : `a-faire`, `en-cours`, `t-attend`, `fait`. `attente` : `null` ou `{ type: "ordre" \| "reponse" \| "agent", question, agent? }` | 2 |
+| `mission.lire { agent }` | `{ faits, texte, sections }` : `facts.json`, le texte de `mission.md`, et `sections` = `{ objectif, taches: [{ etat, texte }], attente, journal: [texte], compte_rendu: { titre: texte } }`. `taches[].etat` : `a-faire`, `en-cours`, `t-attend`, `fait`. `attente` : `null` ou `{ type: "ordre" \| "reponse" \| "agent", question, agent? }` | 2 |
 | `mission.terminer { agent }` | rien, la clôture suit son cours | 2 |
-| `courrier.lister { agent?, depuis? }` | les lignes de `courrier.jsonl`, `texte` et `coupe` compris (section 7) | 2 |
+| `courrier.lister { agent?, depuis? }` | les lignes de `messages.jsonl`, `texte` et `coupe` compris (section 7) | 2 |
 | `projets.lister` | `[{ nom, dossier, missions_ouvertes, derniere_activite }]`, le plus récent d'abord. `missions_ouvertes` compte tout ce qui n'est pas `close`. `derniere_activite` : dernière écriture d'une fiche de mission, ou `null` | 5 |
-| `projet.lire { nom }` | les quatre champs de la liste, plus `description, etat, liens`, `documents: [{ nom, chemin }]` (la liste de `projet.json`, à défaut README.md et CLAUDE.md), `missions: [{ titre, agent, etat, ouverte, close, fiche }]` la plus récente d'abord (`titre` est `null` tant que l'objectif n'est pas écrit), `reste: { agent, lignes } \| null` (de la dernière mission close), `git: { commits: [{ sha, heure, auteur, sujet }], langages: [{ nom, pct }] } \| null` (dix commits, cinq langages au plus, `null` hors d'un dépôt), `ou_en_est_on: { texte, heure } \| null`, `decisions: [{ date, texte }]` (`date` en AAAA-MM-JJ ou `null`), `artefacts: [{ nom, chemin, type }]` le plus récent d'abord (`type` : `image`, `page`, `texte`, `document`, `video`, `dossier`, `autre`). Un document clé situé hors du dossier du projet n'est pas rendu | 5 |
-| `projet.creer { dossier }` | crée `.berlioz/` (avec un `projet.json` de départ) dans un dossier existant et rend sa ligne de `projets.lister`. Seule écriture hors de `.berlioz/` : la ligne `.berlioz/` dans `.git/info/exclude`. Un dossier hors de `dossier_projets` est ajouté à `projets: [chemins]` de `berlioz.json`, et `reglages.change` part. Refusés : le dossier personnel et ses parents, un dossier caché, un nom déjà pris | 5 |
-| `fichier.lire { chemin }` | `{ chemin, nom, taille, texte, tronque }`, lecture seule, texte coupé à 512 Ko. Fermé par défaut : ne s'ouvrent que les documents clés d'un projet, les fiches de mission, les fichiers posés directement dans `artefacts/`, les fichiers rendus par `capot.lire` (appelé depuis le dernier démarrage du service) et ceux signalés abîmés en ce moment (`service.etat.abimes`). Même désignés, restent refusés : fichiers cachés, réglages, clés, lien qui sort du projet, tout lien à la place d'un fichier abîmé, binaire (une image ne s'ouvre pas par ce verbe) | 5 |
+| `projet.lire { nom }` | les quatre champs de la liste, plus `description, etat, liens`, `documents: [{ nom, chemin }]` (la liste de `project.json`, à défaut README.md et CLAUDE.md), `missions: [{ titre, agent, etat, ouverte, close, fiche }]` la plus récente d'abord (`titre` est `null` tant que l'objectif n'est pas écrit), `reste: { agent, lignes } \| null` (de la dernière mission close), `git: { commits: [{ sha, heure, auteur, sujet }], langages: [{ nom, pct }] } \| null` (dix commits, cinq langages au plus, `null` hors d'un dépôt), `ou_en_est_on: { texte, heure } \| null`, `decisions: [{ date, texte }]` (`date` en AAAA-MM-JJ ou `null`), `artefacts: [{ nom, chemin, type }]` le plus récent d'abord (`type` : `image`, `page`, `texte`, `document`, `video`, `dossier`, `autre`). Un document clé situé hors du dossier du projet n'est pas rendu | 5 |
+| `projet.creer { dossier }` | crée `.berlioz/` (avec un `project.json` de départ) dans un dossier existant et rend sa ligne de `projets.lister`. Seule écriture hors de `.berlioz/` : la ligne `.berlioz/` dans `.git/info/exclude`. Un dossier hors de `projects_folder` est ajouté à `projects: [chemins]` de `berlioz.json`, et `reglages.change` part. Refusés : le dossier personnel et ses parents, un dossier caché, un nom déjà pris | 5 |
+| `fichier.lire { chemin }` | `{ chemin, nom, taille, texte, tronque }`, lecture seule, texte coupé à 512 Ko. Fermé par défaut : ne s'ouvrent que les documents clés d'un projet, les fiches de mission, les fichiers posés directement dans `artifacts/`, les fichiers rendus par `capot.lire` (appelé depuis le dernier démarrage du service) et ceux signalés abîmés en ce moment (`service.etat.abimes`). Même désignés, restent refusés : fichiers cachés, réglages, clés, lien qui sort du projet, tout lien à la place d'un fichier abîmé, binaire (une image ne s'ouvre pas par ce verbe) | 5 |
 | `dossiers.lister { chemin? }` | `{ chemin, parent, dossiers: [noms] }` : les sous-dossiers visibles, sous le dossier personnel seulement (sans `chemin` : le dossier personnel, `parent: null`). Ni fichiers, ni dossiers cachés, ni liens | 5 |
 | `capot.lire { agent }` | lecture seule, aucun secret : `{ constate, harnais: { nom, version }, lance, commande: [mots], consigne, reglages: { fichier, signaux, permissions }, fichiers: [{ chemin, type, taille }], mcp: [{ nom, etat: "branche" \| "en-echec", outils }] \| null, skills: [noms] \| null }`. Fichiers, serveurs et skills sont ceux que la session a vraiment chargés, connus après son premier message (`constate: true` dès que la session les a rendus, même sans aucun fichier) ; avant, `constate: false`, `mcp` et `skills` à `null`, `fichiers` = les CLAUDE.md trouvés sur le disque. Dans `commande`, un argument qui commence par `{` est masqué | 6 |
 | `automatisations.lister / interpreter / creer / modifier / supprimer / lancer` | section 10 | 6 |
-| `artefact.image { chemin }` | `{ chemin, nom, taille, type, base64 }` : une image posée directement dans `artefacts/` d'un projet, PNG, JPEG, GIF ou WebP reconnus à leur contenu, 4 Mo au plus. Un SVG est refusé ici : `fichier.lire` le rend en texte | 5 |
-| `graphe.lire`, `graphe.placer { nom, x, y }` | positions des cartes, une par nom d'agent, gardées dans `graphe.json` ; un agent éteint garde sa place | 4 |
+| `artefact.image { chemin }` | `{ chemin, nom, taille, type, base64 }` : une image posée directement dans `artifacts/` d'un projet, PNG, JPEG, GIF ou WebP reconnus à leur contenu, 4 Mo au plus. Un SVG est refusé ici : `fichier.lire` le rend en texte | 5 |
+| `graphe.lire`, `graphe.placer { nom, x, y }` | positions des cartes, une par nom d'agent, gardées dans `graph.json` ; un agent éteint garde sa place | 4 |
 | `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil). Tant que la clé `liens` est absente, trois liens neutres (GitHub, Vercel, Claude) ; une liste vide enregistrée reste vide. `principal.nom` est un nom affiché, libre. Changer ici le nom ou le dossier d'un principal déjà créé est refusé, avec la valeur actuelle dans l'erreur (son nom affiché se change par `agent.nommer`) | 1 |
 | `notes.lister`, `notes.ajouter { texte }`, `notes.cocher { id }`, `notes.retirer { id }` | les notes de l'accueil, `[{ id, texte, fait, creee }]`, gardées dans `notes.json` du dossier de Berlioz | 1 |
 | `aujourdhui.lire / relire`, `agenda.connecter / deconnecter / demander`, `emails.connecter / deconnecter` | section 11 | 3 |
-| `fichier.reparer { fichier }` | rend `{ agent }` : l'agent principal, à qui Berlioz a tapé la demande de réparer ce fichier, comme un message de l'utilisateur (copie de l'original à côté, en `.copie`, rien d'inventé). `fichier` : un de ceux signalés par `fichier.abime`, tout autre est refusé. Mêmes garde-fous et mêmes refus que `agenda.demander`. Berlioz ne vérifie pas la réparation : la fenêtre dit « demandé », pas « réparé ». **Prouvé** le 01/01/2027 (`recette/reparation.mjs`) | 3 |
+| `fichier.reparer { fichier }` | rend `{ agent }` : l'agent principal, à qui Berlioz a tapé la demande de réparer ce fichier, comme un message de l'utilisateur (copie de l'original à côté, en `.copy`, rien d'inventé). `fichier` : un de ceux signalés par `fichier.abime`, tout autre est refusé. Mêmes garde-fous et mêmes refus que `agenda.demander`. Berlioz ne vérifie pas la réparation : la fenêtre dit « demandé », pas « réparé ». **Prouvé** le 01/01/2027 (`recette/reparation.mjs`) | 3 |
 
 **Ce que rend `dossier.examiner`** (mesures du 29/12 sur la 2.1.358, `recette/persistants.mjs` et `test/dossier.test.mjs`) :
 - `dossier` : le dossier réel, liens suivis. `refus` : la phrase que donnerait `agent.ouvrir` pour un persistant, ou `null`. `agents` : les agents de Berlioz qui s'en servent, `[{ nom, nom_affiche, type, etat }]`.
@@ -504,8 +523,8 @@ L'enveloppe des messages :
 | `agent.retire { nom }` | un persistant a quitté Berlioz : l'enlever partout |
 | `agent.jauge { nom, contexte_pct, modele, effort, quota }` | la ligne d'état a parlé. `quota` : `{ cinq_heures_pct, semaine_pct }` ou `null` ; il vaut pour le compte entier, la fenêtre affiche le plus récent |
 | `terminal.sortie { nom, donnees }` | le terminal a écrit |
-| `mission.change { agent }` | `mission.md` ou `faits.json` a changé (dont chaque changement de `faits.etat`). `agent` est le nom |
-| `courrier.nouveau { ligne }` | un message est passé ou a été refusé. `ligne` : celle de `courrier.jsonl`, `texte` et `coupe` compris |
+| `mission.change { agent }` | `mission.md` ou `facts.json` a changé (dont chaque changement de `faits.etat`). `agent` est le nom |
+| `courrier.nouveau { ligne }` | un message est passé ou a été refusé. `ligne` : celle de `messages.jsonl`, `texte` et `coupe` compris |
 | `agent.activite { nom, heure, sens }` | l'agent vient d'utiliser un outil. `sens` : `lecture`, `ecriture`, `delegation` ou `commit` (un commit ou une fusion). C'est ce que trace le sismographe de l'accueil |
 | `notes.change { notes }` | les notes ont changé |
 | `projets.change { projets }` | un projet a été créé, une mission s'est ouverte ou close (la liste de `projets.lister`) |
@@ -526,11 +545,11 @@ L'enveloppe des messages :
 - `service/` : le service (Node, son propre `package.json`). Voie moteur. Ce qui venait de l'ancien moteur (`sidecar/`, retiré de la branche le 02/01/2027, gardé sous l'étiquette `v1-sdk`) y a été recopié.
 - `src/v2/` et `v2.html` : la fenêtre, servie par `pnpm dev:v2` à `http://localhost:1421/v2.html`. Voie écrans. Ce qu'elle empruntait aux anciens écrans vit dans `src/v2/lib/` ; les anciens écrans sont sous l'étiquette `v1-sdk`.
 - `docs/v2/` : ce contrat et le cadrage.
-- `coque/` : la fenêtre native. `pnpm build:fenetre` construit la page et la coque.
-- `paquet/` : la commande `berlioz`, l'installation, le retrait, et `node paquet/construire.mjs [--avec-node]`, qui fabrique l'archive du système où il tourne dans `paquet/sortie/` et refuse celle qui garde une trace de la machine. `.github/workflows/paquets.yml` ferait de même pour Linux et Mac, à la main, sans rien publier ; jamais exécuté.
+- `coque/` : la fenêtre native. `pnpm build:window` construit la page et la coque.
+- `packaging/` : la commande `berlioz`, l'installation, le retrait, et `node packaging/build.mjs [--with-node]`, qui fabrique l'archive du système où il tourne dans `packaging/out/` et refuse celle qui garde une trace de la machine. `.github/workflows/packages.yml` ferait de même pour Linux et Mac, à la main, sans rien publier ; jamais exécuté.
 - Les recettes (`service/recette/`) tournent sur de vrais agents. Deux recettes en même temps : à chacune `RECETTE_PORT`, `RECETTE_DOSSIER` (hors du dossier personnel) et `RECETTE_NOM` (début du nom de ses agents), changés ensemble.
 - Sur un Mac : `sh service/recette/mac.sh <commande>` depuis le PC la joue par launchd, dans la session graphique (par SSH, Claude Code n'est pas connecté). Un programme qui lance Claude Code y donne aussi `USER` : sans lui, l'agent se dit déconnecté.
-- Le dossier de Berlioz se déplace par la variable `BERLIOZ_DOSSIER`. Tout essai tourne sur un dossier de test, jamais sur `~/Berlioz` ni sur `~/AgentDesk`.
+- Le dossier de Berlioz se déplace par la variable `BERLIOZ_HOME`. Tout essai tourne sur un dossier de test, jamais sur `~/Berlioz` ni sur `~/AgentDesk`.
 
 ## 14. Ce que le contrat ne fixe pas
 

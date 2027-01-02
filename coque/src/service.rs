@@ -62,7 +62,7 @@ fn page_servie(port: u16) -> bool {
 }
 
 pub fn rejoindre() -> Result<Connexion, Panne> {
-    let (Some(commande), Some(dossier)) = (variable("BERLIOZ_COMMANDE"), variable("BERLIOZ_DOSSIER")) else {
+    let (Some(commande), Some(dossier)) = (variable("BERLIOZ_COMMANDE"), variable("BERLIOZ_HOME")) else {
         return panne("Berlioz can't find its launch settings.", "Open it from your applications menu, or with the berlioz command. If it still doesn't open, run its installer again.");
     };
     let connexion = match joindre(&dossier) {

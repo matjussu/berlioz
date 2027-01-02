@@ -45,7 +45,7 @@ export class Regles {
     const dossier = path.join(missions, `${jour()}-${fiche.nom}`);
     fs.mkdirSync(dossier, { recursive: true });
     fs.writeFileSync(path.join(dossier, "mission.md"), GABARIT, { flag: "wx" });
-    ecrireJson(path.join(dossier, "faits.json"), {
+    ecrireJson(path.join(dossier, "facts.json"), {
       titre: null, projet: fiche.projet, agent: fiche.nom, ouverte: fiche.cree, ouverte_par: "utilisateur",
       dossier: fiche.dossier, etat: "ouverte", equipiers: [], coupures: [], close: null,
     });
@@ -83,7 +83,7 @@ export class Regles {
   // null aussi quand le fichier est abime : l'agent continue, l'utilisateur est prevenu, et rien n'est ecrit par-dessus.
   faits(fiche) {
     if (!fiche.mission) return null;
-    const fichier = path.join(fiche.mission, "faits.json");
+    const fichier = path.join(fiche.mission, "facts.json");
     try {
       const faits = lireJson(fichier);
       if (faits && !Array.isArray(faits.equipiers)) throw new Error("it isn't a mission");
@@ -97,7 +97,7 @@ export class Regles {
   #changerFaits(fiche, changement) {
     const faits = this.faits(fiche);
     if (!faits) return;
-    ecrireJson(path.join(fiche.mission, "faits.json"), { ...faits, ...changement(faits) });
+    ecrireJson(path.join(fiche.mission, "facts.json"), { ...faits, ...changement(faits) });
     this.emettre("mission.change", { agent: fiche.nom });
   }
 
@@ -132,32 +132,32 @@ export class Regles {
   // l'un des siens.
   async demander({ agent, lancement, charge }) {
     const non = (texte) => ({ ok: false, texte });
-    if (!this.agents.estCourant(agent, lancement)) return non("Berlioz ne reconnaît pas cet agent.");
+    if (!this.agents.estCourant(agent, lancement)) return non("Berlioz doesn't recognise this agent.");
     const fiche = this.agents.fiche(agent);
-    if (fiche.type !== "travail") return non("Règle Berlioz : seul un agent de travail peut demander un équipier.");
+    if (fiche.type !== "travail") return non("Berlioz rule: only a work agent can ask for a teammate.");
     if (charge?.verbe === "rendre") {
       const { nom } = charge;
       const f = this.agents.fiches().find((x) => x.nom === nom);
       if (f?.parent !== agent) {
         const siens = this.equipiers(agent).filter(estLa).map((x) => x.nom);
-        return non(`Règle Berlioz : « ${nom} » n'est pas un de tes équipiers. Les tiens, allumés : ${siens.join(", ") || "aucun"}.`);
+        return non(`Berlioz rule: "${nom}" isn't one of your teammates. Yours, turned on: ${siens.join(", ") || "none"}.`);
       }
       await this.agents.eteindre(nom);
-      return { ok: true, texte: `Équipier éteint : ${nom}.` };
+      return { ok: true, texte: `Teammate turned off: ${nom}.` };
     }
-    if (this.faits(fiche)?.etat !== "ouverte") return non("Règle Berlioz : la mission se termine, aucun équipier ne s'ouvre.");
+    if (this.faits(fiche)?.etat !== "ouverte") return non("Berlioz rule: the mission is finishing, no teammate can start.");
     let nom;
     try {
       ({ nom } = this.agents.ouvrir({ type: "equipier", parent: agent, role: String(charge?.role ?? "") }));
     } catch (e) {
-      return non(`Équipier refusé : ${e.message}`);
+      return non(`No teammate was started: ${e.message}`);
     }
-    const suite = `Écris-lui avec SendMessage, to = "${nom}" : il ne sait rien de ta mission. Il te répondra de la même façon, et s'éteindra avec toi.`;
+    const suite = `Write to it with SendMessage, to = "${nom}": it knows nothing about your mission. It will answer you the same way, and turn off with you.`;
     try {
       await this.agents.attendrePret(nom, 20_000);
-      return { ok: true, texte: `Équipier allumé : ${nom}. ${suite}` };
+      return { ok: true, texte: `Teammate started: ${nom}. ${suite}` };
     } catch (e) {
-      return { ok: true, texte: `Équipier ouvert : ${nom}, mais pas encore prêt (${e.message}). N'en ouvre pas un autre. ${suite}` };
+      return { ok: true, texte: `Teammate started: ${nom}, but not ready yet (${e.message}). Don't start another one. ${suite}` };
     }
   }
 
@@ -203,7 +203,7 @@ export class Regles {
     if (s.signal === "outil" && s.vers !== undefined) return this.#jugerEnvoi(fiche, s);
     // Un autre reseau d'agents : ni regle ni registre. Ses outils de lecture restent permis.
     if (s.signal === "outil" && /^mcp__(?:.*_)?claude-peers__send_message$/.test(s.outil) && !this.sabotage.includes("courrier-ouvert")) {
-      return "Règle Berlioz : dans un agent de Berlioz, les messages entre agents passent par l'outil SendMessage, pas par claude-peers.";
+      return "Berlioz rule: in a Berlioz agent, messages between agents go through the SendMessage tool, not through claude-peers.";
     }
     if (s.signal === "fin-de-tour" && fiche.mission && !s.erreur && !this.estClose(fiche)) return this.#jugerFin(fiche, s);
     return null;
@@ -220,17 +220,17 @@ export class Regles {
     if (refus && !vers) {
       const memes = this.agents.fiches().filter((f) => memeNom(f.nom_affiche, s.vers) && !refusCourrier(fiche, f, { nomVers: f.nom }));
       const vise = memes.find(estLa) ?? memes[0];
-      if (vise) refus = `Règle Berlioz : « ${s.vers} » est le nom affiché de l'agent « ${vise.nom} ». Renvoie-lui ton message avec to = "${vise.nom}".`;
+      if (vise) refus = `Berlioz rule: "${s.vers}" is the display name of the agent "${vise.nom}". Send your message again with to = "${vise.nom}".`;
     }
     // Un agent eteint ne lit rien, et une session etrangere pourrait porter son nom.
-    if (!refus && !estLa(vers)) refus = `Règle Berlioz : « ${vers.nom} » est éteint, il ne lira pas ce message.`;
+    if (!refus && !estLa(vers)) refus = `Berlioz rule: "${vers.nom}" is off, it won't read this message.`;
     // Absente, l'agent n'est pas encore dans la liste de Claude Code : un homonyme etranger y serait seul.
-    if (!refus && s.adresse_vers === null) refus = `Règle Berlioz : « ${vers.nom} » n'est pas encore joignable. Réessaie une fois, dans un moment.`;
+    if (!refus && s.adresse_vers === null) refus = `Berlioz rule: "${vers.nom}" can't be reached yet. Try again once, in a moment.`;
     // Une session etrangere peut porter le meme nom (vu le 29/12/2026 avec deux « essai-1 »). Claude Code
     // n'envoie alors rien et fait choisir une reference, dont on ne sait pas qui elle designe : on donne
     // l'adresse. La remplacer dans l'appel ne marche pas, le mode automatique refuse un appel modifie. Un agent
     // ecrit aussi « nom [adresse] » de lui-meme, sans homonyme (vu le 02/01/2027) : la phrase vaut pour les deux.
-    if (!refus && s.reference) refus = `Règle Berlioz : un nom suivi de crochets n'est pas accepté ici. Pour écrire à « ${vers.nom} », renvoie ton message avec son adresse seule : to = "${s.adresse_vers}".`;
+    if (!refus && s.reference) refus = `Berlioz rule: a name followed by brackets isn't accepted here. To write to "${vers.nom}", send your message again with its address alone: to = "${s.adresse_vers}".`;
     if (this.sabotage.includes("courrier-ouvert")) refus = null;
     if (refus) this.#inscrire(fiche.nom, s.vers, s.debut, { texte: s.texte, refuse: true, remis: false });
     else this.#envois.set(s.appel, { de: fiche.nom, vers: s.vers, debut: s.debut, texte: s.texte, sous_agent: !!s.sous_agent });
@@ -276,7 +276,7 @@ export class Regles {
       if (s.externe) this.#inscrire(s.auteur, fiche.nom, s.debut, { texte: s.texte });
       if (s.auteur === "utilisateur") this.boucles.utilisateur(fiche.nom);
       if (s.auteur === "utilisateur" && fiche.type === "equipier") {
-        this.prevenir(fiche.parent, `[Berlioz] L'utilisateur a écrit à ${fiche.nom} : « ${court(uneLigne(s.debut), 150)} »`);
+        this.prevenir(fiche.parent, `[Berlioz] The user wrote to ${fiche.nom}: "${court(uneLigne(s.debut), 150)}"`);
       }
     }
     if (s.signal === "tour-coupe") this.#noterTourCoupe(fiche);
@@ -295,15 +295,15 @@ export class Regles {
   async demanderEvenement(texte, options = {}) {
     const t = texte.trim();
     if (!t) throw new ErreurRequete("Write the event first, with its day and time.");
-    return this.#demanderAuPrincipal(`Ajoute cet événement à mon agenda, avec tes propres accès : ${t}`, options);
+    return this.#demanderAuPrincipal(`Add this event to my calendar, with your own access: ${t}`, options);
   }
 
   // Le bouton d'un fichier abime. Seulement un fichier signale : la fenetre ne choisit pas ce que l'agent va modifier.
   async demanderReparation(fichier, options = {}) {
     const abime = this.abimes?.lister().find((a) => a.fichier === fichier);
     if (!abime) throw new ErreurRequete("This file isn't damaged any more.");
-    return this.#demanderAuPrincipal(`Berlioz n'arrive plus à lire un de ses fichiers : ${fichier}
-Répare-le : du JSON valide, de la même forme que les fichiers du même genre. Garde d'abord une copie de l'original à côté, sous le même nom suivi de « .copie ». N'invente rien : si une information est perdue, dis-le-moi. À la fin, dis-moi ce que tu as fait${abime.quoi === "notes" ? "" : ", et de redémarrer Berlioz pour qu'il relise le fichier"}.`, options);
+    return this.#demanderAuPrincipal(`Berlioz can no longer read one of its files: ${fichier}
+Repair it: valid JSON, in the same form as other files of the same kind. First keep a copy of the original next to it, under the same name followed by ".copy". Don't make anything up: if some information is lost, tell me. At the end, tell me what you did${abime.quoi === "notes" ? "" : ", and to restart Berlioz so that it reads the file again"}.`, options);
   }
 
   async #demanderAuPrincipal(texte, options) {
@@ -332,14 +332,14 @@ Répare-le : du JSON valide, de la même forme que les fichiers du même genre. 
   // Une commande a pu s'arreter au milieu : la relancer sans regarder pourrait la faire deux fois.
   direCoupure(fiche, si, cause = "service") {
     const quoi = {
-      service: "Le service a redémarré pendant ton tour. Reprends où tu en étais. " +
-        "Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer.",
-      "limite-usage": "La limite d'usage avait coupé ton tour. Reprends où tu en étais, et vérifie ce qui est déjà fait avant de le refaire.",
-      fournisseur: "Une erreur de Claude avait coupé ton tour. Reprends où tu en étais, et vérifie ce qui est déjà fait avant de le refaire.",
+      service: "The service restarted during your turn. Pick up where you left off. " +
+        "Your last command may have stopped halfway: check what it really did before you run it again.",
+      "limite-usage": "The usage limit had cut your turn short. Pick up where you left off, and check what is already done before you do it again.",
+      fournisseur: "A Claude error had cut your turn short. Pick up where you left off, and check what is already done before you do it again.",
     }[cause];
     // Hors de la file : ce qui y est deja attend justement cette relance.
     return this.#remettre(fiche.nom, `[Berlioz] ${quoi}` +
-      (fiche.mission ? " Note cette coupure en une ligne au journal de ta fiche." : ""), { si, devant: true });
+      (fiche.mission ? " Note this interruption on one line in the log of your mission sheet." : ""), { si, devant: true });
   }
 
   // Berlioz le sait de lui-meme : ce fait ne depend pas de ce que l'agent note, ou oublie, dans sa fiche.
@@ -374,7 +374,7 @@ Répare-le : du JSON valide, de la même forme que les fichiers du même genre. 
     if (fiche.etat !== "interrompu" || !fiche.mission || this.estClose(fiche)) return;
     this.#oublierCloture(fiche.nom);
     this.#changerFaits(fiche, () => ({ etat: "interrompue" }));
-    this.#direAuPrincipal(`Mission interrompue : ${fiche.nom} ${sur(fiche)}. Fiche : ${this.#md(fiche)}`);
+    this.#direAuPrincipal(`Mission interrupted: ${fiche.nom} ${sur(fiche)}. Mission sheet: ${this.#md(fiche)}`);
   }
 
   // ---- la veille des fiches ----
@@ -397,7 +397,7 @@ Répare-le : du JSON valide, de la même forme que les fichiers du même genre. 
     const { objectif } = this.#lire(fiche);
     if (!objectif || this.faits(fiche)?.titre !== null) return;
     this.#changerFaits(fiche, () => ({ titre: objectif }));
-    this.#direAuPrincipal(`Mission ouverte : ${fiche.nom} ${sur(fiche)}. Objectif : ${court(objectif, 300)} Fiche : ${this.#md(fiche)}`);
+    this.#direAuPrincipal(`Mission opened: ${fiche.nom} ${sur(fiche)}. Goal: ${court(objectif, 300)} Mission sheet: ${this.#md(fiche)}`);
   }
 
   // ---- la cloture ----
@@ -449,10 +449,10 @@ Répare-le : du JSON valide, de la même forme que les fichiers du même genre. 
   #clore(fiche) {
     this.#oublierCloture(fiche.nom);
     const reste = resteAFaire(this.#lire(fiche));
-    if (fiche.projet && reste.length) ajouterReste(path.join(fiche.dossier, ".berlioz", "reste-a-faire.md"), reste);
+    if (fiche.projet && reste.length) ajouterReste(fichiersProjet(fiche.dossier).reste, reste);
     this.#changerFaits(fiche, () => ({ etat: "close", close: heure() }));
     this.#annoncerProjets(fiche);
-    this.#direAuPrincipal(`Mission close : ${fiche.nom} ${sur(fiche)}. Compte rendu : ${this.#md(fiche)}`);
+    this.#direAuPrincipal(`Mission closed: ${fiche.nom} ${sur(fiche)}. Final report: ${this.#md(fiche)}`);
     // Une fois la reponse au signal de fin de tour rendue a l'agent.
     setTimeout(() => this.agents.eteindre(fiche.nom).catch((e) => this.noter(`${fiche.nom}: ${e.message}`)), 500);
   }
@@ -499,11 +499,11 @@ Répare-le : du JSON valide, de la même forme que les fichiers du même genre. 
 }
 
 const uneLigne = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
-const sur = (f) => (f.projet ? `sur ${f.projet}` : "sans projet");
+const sur = (f) => (f.projet ? `on ${f.projet}` : "without a project");
 
 function ajouterReste(fichier, lignes) {
   let texte = "";
-  try { texte = fs.readFileSync(fichier, "utf8"); } catch { texte = "# Reste à faire\n\n"; }
+  try { texte = fs.readFileSync(fichier, "utf8"); } catch { texte = "# To do\n\n"; }
   const deja = new Set(texte.split("\n").map((l) => l.replace(/^\s*[-*]\s*/, "").trim()));
   const neuves = lignes.filter((l) => !deja.has(l));
   if (!neuves.length) return;

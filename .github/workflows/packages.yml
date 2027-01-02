@@ -1,6 +1,6 @@
 # Fabrique les archives de Berlioz pour Linux et Mac, et les garde sept jours avec l'execution.
 # Ne publie rien : ni version, ni etiquette. Ne part qu'a la main. Jamais execute au 29/12/2026.
-name: Paquets
+name: Packages
 
 on: workflow_dispatch
 
@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  paquet:
+  package:
     strategy:
       fail-fast: false
       matrix:
@@ -26,22 +26,22 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Bibliothèques de la fenêtre
+      - name: Window libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev build-essential
-      - name: Outils
+      - name: Tools
         run: |
           pnpm install --frozen-lockfile
           pnpm --dir service install --frozen-lockfile --ignore-workspace
-      - name: Deux archives, sans Node puis avec
+      - name: Two archives, without Node then with
         run: |
-          node paquet/construire.mjs
-          node paquet/construire.mjs --avec-node
+          node packaging/build.mjs
+          node packaging/build.mjs --with-node
       - uses: actions/upload-artifact@v7
         with:
           name: berlioz-${{ matrix.machine }}
-          path: paquet/sortie/
+          path: packaging/out/
           retention-days: 7
           if-no-files-found: error

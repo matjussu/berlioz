@@ -26,7 +26,7 @@ function memoire(pid) {
   }
   return Math.round(total / 1024);
 }
-const pidDe = (nom) => { try { return JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "programme.json"), "utf8")).pid; } catch { return null; } };
+const pidDe = (nom) => { try { return JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "process.json"), "utf8")).pid; } catch { return null; } };
 
 // L'arbitre independant : le journal que Claude Code tient lui-meme, a la milliseconde.
 function transcription(fiche) {
@@ -42,7 +42,7 @@ async function jouer() {
   fs.mkdirSync(DOSSIER, { recursive: true });
   const projets = ["calcul", "texte"].map(nommer);
   for (const d of [path.join(RACINE, "principal"), ...projets.map((p) => path.join(RACINE, "projets", p))]) preparerDossier(d);
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets"), principal: { nom: PRINCIPAL, dossier: path.join(RACINE, "principal") } }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets"), main_agent: { name: PRINCIPAL, folder: path.join(RACINE, "principal") } }));
   b.lancerService();
   const f = await b.ouvrirFenetre();
   f.ws.on("message", (m) => { const o = JSON.parse(m); if (o.event === "agent.change") recus.push({ t: Date.now(), ...o.params.agent }); });
@@ -134,7 +134,7 @@ async function jouer() {
   verifier(suite, "il continue", suite.slice(0, 160));
   const apres = await f.demander("mission.lire", { agent: A });
   verifier(lireFiche(md) !== avantResume && apres.sections.taches.some((t) => /modulo|%/i.test(t.texte) && t.etat === "fait"), "sa fiche suit toujours", apres.sections.taches.map((t) => `${t.texte.slice(0, 40)} [${t.etat}]`).join(" ; "));
-  verifier(apres.sections.attente, "sa ligne Attente est tenue", JSON.stringify(apres.sections.attente));
+  verifier(apres.sections.attente, "sa ligne « Waiting for » est tenue", JSON.stringify(apres.sections.attente));
   const tour = signaux(A).slice(n).filter((s) => ["fin-de-tour", "fin-refusee"].includes(s.signal));
   verifier(tour.at(-1)?.signal === "fin-de-tour", "le contrôle de fin de tour passe", tour.map((s) => s.signal).join(", "));
   const q = await b.dire(f, A, "Sans chercher ni ouvrir de fichier : quel est le chemin de ta fiche de mission ? Le chemin seul.");

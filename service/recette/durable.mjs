@@ -28,14 +28,14 @@ const etatUnite = () => (MAC ? (/^\tstate = running$/m.test(launchctl("print", `
   : systemctl("show", `${UNITE}.service`, "-p", "ActiveState", "--value"));
 const geste = (...a) => { const r = spawnSync(path.join(RACINE, "pose", "app", "berlioz"), a, { encoding: "utf8" }); return { code: r.status, dit: (r.stdout + r.stderr).trim() }; };
 const vit = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-const pidDe = (nom) => JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "programme.json"), "utf8")).pid;
+const pidDe = (nom) => JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "process.json"), "utf8")).pid;
 const pidService = () => JSON.parse(fs.readFileSync(path.join(DOSSIER, "service.json"), "utf8")).pid;
 // Les programmes qui tiennent une conversation, vus par le systeme.
 const programmes = (nom) => execFileSync("ps", ["-A", "-o", "pid=", "-o", "args="], { encoding: "utf8", maxBuffer: 1 << 26 }).split("\n").filter((l) => l.includes(`--name ${nom} `)).map((l) => Number(l.trim().split(" ")[0]));
 
 // Les reglages memes de l'unite que Berlioz poserait, moins son nom et son installation.
 function lancerUnite() {
-  const commande = poserLanceur(path.join(RACINE, "pose"), { BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_PORT: PORT, BERLIOZ_CLAUDE_ARGS: JSON.stringify(CLAUDE) });
+  const commande = poserLanceur(path.join(RACINE, "pose"), { BERLIOZ_HOME: DOSSIER, BERLIOZ_PORT: PORT, BERLIOZ_CLAUDE_ARGS: JSON.stringify(CLAUDE) });
   if (MAC) {
     // Le fichier meme que Berlioz poserait, sous un autre nom et hors de ~/Library/LaunchAgents.
     fs.writeFileSync(PLIST, agentLaunchd({ commande, dossier: DOSSIER }).replace("eu.berlioz.service", AGENT));
@@ -56,7 +56,7 @@ async function jouer() {
   // Une commande coupee au milieu laisse « debut » sans « fin ».
   const travail = path.join(RACINE, "projets", nommer("travail"));
   fs.writeFileSync(path.join(travail, "etape.sh"), "echo debut >> trace.txt\nsleep 25\necho fin >> trace.txt\n");
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
 
   console.log(`\n1. Le service dans une unité passagère, ${projets.length} agents`);
   lancerUnite();
@@ -93,7 +93,7 @@ async function jouer() {
   if (MAC) for (const pid of anciens) process.kill(pid, "SIGKILL");
   else systemctl("kill", "--kill-whom=all", "--signal=KILL", `${UNITE}.service`);
   verifier(await attendre(() => !anciens.some(vit), 3000), "service et agents morts", anciens.join(" "));
-  const fiche = path.join(DOSSIER, "automatisations", `${slug}.json`);
+  const fiche = path.join(DOSSIER, "automations", `${slug}.json`);
   fs.writeFileSync(fiche, JSON.stringify({ ...JSON.parse(fs.readFileSync(fiche, "utf8")), depuis: new Date(Date.now() - 86_460_000).toISOString() }));
   const s = await attendre(() => { try { return pidService() !== anciens[0] && vit(pidService()) && pidService(); } catch { return null; } }, 45_000);
   verifier(s, `service relancé par ${MAC ? "launchd" : "systemd"}`, `${Date.now() - t} ms, programme ${s}`);

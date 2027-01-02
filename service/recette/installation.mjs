@@ -1,7 +1,7 @@
 // La recette de l'installation, dans un dossier personnel d'essai : de l'archive au retrait, en passant par
 // l'entree de bureau, un vrai agent, une mise a jour pendant qu'il est allume et une mise a jour ratee.
 //
-//   node paquet/construire.mjs ; node paquet/construire.mjs --avec-node
+//   node packaging/build.mjs ; node packaging/build.mjs --with-node
 //   RECETTE_X=<dossier> node service/recette/installation.mjs       (RECETTE_X : voir ecran.mjs)
 // Falsification, la recette doit echouer : BERLIOZ_SABOTAGE=sans-rechargement (la page ouverte ne prend plus la nouvelle version).
 import { execFileSync, spawnSync } from "node:child_process";
@@ -17,10 +17,10 @@ const MAISON = path.join(RACINE, "ma maison");   // ou Berlioz s'installe
 const BUREAU = path.join(RACINE, "bureau");      // le HOME du bureau, different de celui du terminal : le cas existe
 const DOSSIER = path.join(MAISON, "Berlioz");
 const BASE = path.join(MAISON, ".local", "share", "berlioz");
-const CONF = path.join(BASE, "lanceur.conf");
+const CONF = path.join(BASE, "launcher.conf");
 const COMMANDE = path.join(MAISON, ".local", "bin", "berlioz");
-const ENTREE = path.join(MAISON, ".local", "share", "applications", "eu.berlioz.fenetre.desktop");
-const PAQUETS = process.env.RECETTE_PAQUETS || fileURLToPath(new URL("../../paquet/sortie", import.meta.url));
+const ENTREE = path.join(MAISON, ".local", "share", "applications", "eu.berlioz.window.desktop");
+const PAQUETS = process.env.RECETTE_PAQUETS || fileURLToPath(new URL("../../packaging/out", import.meta.url));
 const archive = (suite = "") => path.join(PAQUETS, `berlioz-${process.platform}-${process.arch}${suite}.tar.xz`);
 const MOT = `figue-${process.pid % 1000}`;
 const VRAI_HOME = process.env.HOME;
@@ -30,7 +30,7 @@ const { verifier } = b;
 const vit = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const lire = (f) => fs.readFileSync(f, "utf8");
 const service = () => JSON.parse(lire(path.join(DOSSIER, "service.json")));
-const programme = (nom) => JSON.parse(lire(path.join(DOSSIER, "agents", nom, "programme.json"))).pid;
+const programme = (nom) => JSON.parse(lire(path.join(DOSSIER, "agents", nom, "process.json"))).pid;
 const conf = (nom) => new RegExp(`^${nom}=(.*)$`, "m").exec(lire(CONF))?.[1];
 const environ = (pid, nom) => lire(`/proc/${pid}/environ`).split("\0").find((x) => x.startsWith(`${nom}=`))?.slice(nom.length + 1);
 // Chaque fichier du dossier personnel d'essai, avec de quoi voir qu'il a change ; l'interieur d'`app` compte pour un.
@@ -49,11 +49,11 @@ const nouveaux = (avant, apres) => [...apres].filter(([f, x]) => avant.get(f) !=
 // Le terminal de l'utilisateur, avec un autre HOME. Les trois valeurs qui decident du compte des agents.
 const envInstall = (plus = {}) => {
   const env = { ...process.env, HOME: MAISON, BERLIOZ_PORT: String(PORT), ...plus };
-  for (const n of ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "CLAUDE_CONFIG_DIR", "BERLIOZ_DOSSIER"]) if (!(n in plus)) delete env[n];
+  for (const n of ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "CLAUDE_CONFIG_DIR", "BERLIOZ_HOME"]) if (!(n in plus)) delete env[n];
   if (!env.HOME.startsWith(`${RACINE}/`)) throw new Error(`HOME n'est pas un dossier d'essai : ${env.HOME}`);
   return env;
 };
-const installer = (a, plus, ...options) => { const r = spawnSync("sh", [path.join(PAQUETS, "installer.sh"), a, ...options], { env: envInstall(plus), encoding: "utf8", timeout: 120_000 }); return { code: r.status, dit: (r.stdout + r.stderr).trim() }; };
+const installer = (a, plus, ...options) => { const r = spawnSync("sh", [path.join(PAQUETS, "install.sh"), a, ...options], { env: envInstall(plus), encoding: "utf8", timeout: 120_000 }); return { code: r.status, dit: (r.stdout + r.stderr).trim() }; };
 const berlioz = (...a) => { const r = spawnSync(COMMANDE, a, { env: { HOME: BUREAU, PATH: "/usr/bin:/bin", XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR }, encoding: "utf8", timeout: 60_000 }); return { code: r.status, dit: (r.stdout + r.stderr).trim() }; };
 const indenter = (t) => console.log(t.split("\n").map((l) => `     | ${l}`).join("\n"));
 const faux = (nom, script) => { const d = path.join(RACINE, "faux", nom); fs.mkdirSync(d, { recursive: true }); for (const [f, t] of Object.entries(script)) fs.writeFileSync(path.join(d, f), `#!/bin/sh\n${t}\n`, { mode: 0o755 }); return d; };
@@ -73,21 +73,21 @@ async function jouer() {
   // Deja la avant Berlioz, et a l'utilisateur : rien de tout cela ne doit bouger.
   fs.writeFileSync(path.join(MAISON, ".claude", "settings.json"), "{}");
   fs.writeFileSync(path.join(MAISON, ".local", "bin", "autre"), "x");
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
   preparerDossier(path.join(RACINE, "projets", nommer("pose")));
   const avant = etatDuDisque();
   const e = envInstall();
   console.log(`     installation : HOME=${e.HOME}\n                    CLAUDE_CONFIG_DIR=${e.CLAUDE_CONFIG_DIR ?? "(absent)"}\n                    PATH=${e.PATH}`);
 
   console.log("\n1. Ce qui manque est dit, et rien n'est posé");
-  const sansNode = archive(), avecNode = archive("-avec-node");
+  const sansNode = archive(), avecNode = archive("-with-node");
   const systeme = "/usr/bin:/bin";
   const bonClaude = faux("claude-bon", { claude: "echo 2.1.400" });
   const dit = (r, ...motifs) => r.code === 1 && motifs.every((m) => m.test(r.dit)) && !nouveaux(avant, etatDuDisque()).length;
   for (const [cas, a, plus, ...motifs] of [
     ["Claude Code absent", avecNode, { PATH: systeme }, /Claude Code is missing\. Berlioz needs 2\.1\.\d+ or later/],
     ["Claude Code trop ancien", avecNode, { PATH: `${faux("claude-vieux", { claude: "echo 2.1.99" })}:${systeme}` }, /2\.1\.99 is too old.*claude update/],
-    ["Node trop ancien, archive sans Node", sansNode, { PATH: `${bonClaude}:${faux("node-vieux", { node: "echo 20.1.0" })}:${systeme}` }, /Node 20\.1\.0 is too old.*avec-node/],
+    ["Node trop ancien, archive sans Node", sansNode, { PATH: `${bonClaude}:${faux("node-vieux", { node: "echo 20.1.0" })}:${systeme}` }, /Node 20\.1\.0 is too old.*with-node/],
     ["bibliothèque de la fenêtre absente", avecNode, { PATH: `${bonClaude}:${faux("ldd", { ldd: "echo '	libwebkit2gtk-4.1.so.0 => not found'" })}:${systeme}` }, /libwebkit2gtk-4\.1\.so\.0/, /sudo apt install libwebkit2gtk-4\.1-0/],
     ["système trop ancien", avecNode, { PATH: `${bonClaude}:${faux("glibc", { ldd: "echo \"x: version 'GLIBC_2.39' not found (required by x)\"" })}:${systeme}` }, /too old for this archive, which needs GLIBC_2\.39/],
     ["archive d'un autre système", avecNode, { PATH: `${bonClaude}:${faux("uname", { uname: "[ \"$1\" = -s ] && echo Darwin || echo arm64" })}:${systeme}` }, /made for linux-x64, and this computer is darwin-arm64/],
@@ -120,10 +120,10 @@ async function jouer() {
   const poses = nouveaux(avant, etatDuDisque());
   verifier(r1.code === 0, "installé");
   console.log(`     posé : ${poses.join(" ; ")}`);
-  const attendus = [".local/share", ".local/share/applications", ".local/share/applications/eu.berlioz.fenetre.desktop", ".local/share/berlioz", ".local/share/berlioz/app", ".local/share/berlioz/lanceur.conf", ".local/share/berlioz/pose", ".local/bin/berlioz"];
+  const attendus = [".local/share", ".local/share/applications", ".local/share/applications/eu.berlioz.window.desktop", ".local/share/berlioz", ".local/share/berlioz/app", ".local/share/berlioz/launcher.conf", ".local/share/berlioz/pose", ".local/bin/berlioz"];
   verifier(JSON.stringify([...poses].sort()) === JSON.stringify([...attendus].sort()), "rien d'autre n'est posé, ni changé");
   indenter(lire(CONF));
-  verifier(conf("HOME") === MAISON && conf("BERLIOZ_DOSSIER") === DOSSIER && conf("PATH") === e.PATH, "valeurs figées");
+  verifier(conf("HOME") === MAISON && conf("BERLIOZ_HOME") === DOSSIER && conf("PATH") === e.PATH, "valeurs figées");
   verifier(spawnSync("desktop-file-validate", [ENTREE], { encoding: "utf8" }).status === 0, "entrée de bureau valide");
   verifier(berlioz("status").code === 3, "aucun service lancé d'office");
 

@@ -1,13 +1,13 @@
 #!/bin/sh
 # La commande de Berlioz. Elle demarre pareil depuis un terminal, le bureau ou l'ouverture de la session :
-# tout ce qui peut changer de l'un a l'autre est fige a l'installation dans `lanceur.conf`, a cote de `app/`.
+# tout ce qui peut changer de l'un a l'autre est fige a l'installation dans `launcher.conf`, a cote de `app/`.
 #   berlioz              ouvre la fenetre
 #   berlioz <geste>      start, stop, status, session, diagnostic
 #   berlioz service      le service au premier plan : ce que lance l'ouverture de la session
 #   berlioz uninstall    enleve ce que l'installation a pose
 ici=$(dirname "$(readlink -f "$0")")
 BERLIOZ_COMMANDE=$ici/berlioz
-BERLIOZ_LANCEUR=${ici%/*}/lanceur.conf
+BERLIOZ_LANCEUR=${ici%/*}/launcher.conf
 export BERLIOZ_COMMANDE BERLIOZ_LANCEUR
 
 dire() { echo "Berlioz: $*" >&2; }
@@ -15,7 +15,7 @@ reparer="Run the Berlioz installer again, or fix it in $BERLIOZ_LANCEUR."
 
 # Une ligne « NOM=valeur » vaut telle quelle jusqu'a sa fin : ni guillemets, ni $, rien n'est execute.
 lire() {
-  unset CLAUDE_CONFIG_DIR BERLIOZ_DOSSIER BERLIOZ_PORT BERLIOZ_NODE BERLIOZ_SERVICE BERLIOZ_FENETRE
+  unset CLAUDE_CONFIG_DIR BERLIOZ_HOME BERLIOZ_PORT BERLIOZ_NODE BERLIOZ_SERVICE BERLIOZ_WINDOW
   if [ ! -r "$BERLIOZ_LANCEUR" ]; then dire "$BERLIOZ_LANCEUR is missing. Run the Berlioz installer again."; return 1; fi
   while IFS= read -r ligne || [ -n "$ligne" ]; do
     case $ligne in '' | '#'*) continue ;; esac
@@ -29,14 +29,14 @@ case ${1-} in
   '')
     # La fenetre garde l'environnement du bureau : le navigateur qu'elle ouvre est celui de l'utilisateur.
     # Elle ne lance le service que par cette commande.
-    BERLIOZ_DOSSIER=$(lire 2> /dev/null && printf %s "$BERLIOZ_DOSSIER")
-    export BERLIOZ_DOSSIER
+    BERLIOZ_HOME=$(lire 2> /dev/null && printf %s "$BERLIOZ_HOME")
+    export BERLIOZ_HOME
     # Sur un Mac, l'application ouverte depuis le Finder passe par ici et se nomme dans BERLIOZ_COQUE.
-    coque=$ici/berlioz-fenetre
-    [ -x "$coque" ] || coque=$ici/Berlioz.app/Contents/MacOS/berlioz-fenetre
+    coque=$ici/berlioz-window
+    [ -x "$coque" ] || coque=$ici/Berlioz.app/Contents/MacOS/berlioz-window
     exec "${BERLIOZ_COQUE:-$coque}"
     ;;
-  uninstall) exec sh "$ici/retirer.sh" ;;
+  uninstall) exec sh "$ici/uninstall.sh" ;;
 esac
 
 lire || exit 1

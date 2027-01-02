@@ -35,10 +35,10 @@ async function jouer() {
   fs.mkdirSync(DOSSIER, { recursive: true });
   const projets = ["gros", "petit"].map(nommer);
   for (const p of projets) preparerDossier(path.join(RACINE, "projets", p));
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
   const faux = path.join(RACINE, "claude");
   fs.writeFileSync(faux, FAUX, { mode: 0o755 });
-  const commande = poserLanceur(path.join(RACINE, "pose"), { HOME: RACINE, CLAUDE_CONFIG_DIR: path.join(RACINE, "config"), BERLIOZ_CLAUDE: faux, BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_PORT: PORT });
+  const commande = poserLanceur(path.join(RACINE, "pose"), { HOME: RACINE, CLAUDE_CONFIG_DIR: path.join(RACINE, "config"), BERLIOZ_CLAUDE: faux, BERLIOZ_HOME: DOSSIER, BERLIOZ_PORT: PORT });
   const reglages = uniteSystemd({ commande }).split("\n").filter((l) => /^(StartLimit|Restart|KillMode|TimeoutStop|OOMPolicy)/.test(l))
     .map((l) => (process.argv[2] === "stop" ? l.replace("OOMPolicy=continue", "OOMPolicy=stop") : l));
   execFileSync("systemd-run", ["--user", `--unit=${UNITE}`, "--collect", ...[...reglages, ...BORNE].flatMap((l) => ["-p", l]), commande, "service"], { stdio: "pipe" });
@@ -64,7 +64,7 @@ async function jouer() {
   verifier(await f.attendreEtat(gros, "libre", 10_000), "il se rallume");
   // Tue par quelqu'un : ce n'est pas la memoire. Le compte de tout a l'heure ne doit pas resservir.
   await dors(11_000);
-  process.kill(JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", petit, "programme.json"), "utf8")).pid, "SIGKILL");
+  process.kill(JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", petit, "process.json"), "utf8")).pid, "SIGKILL");
   verifier(await f.attendreEtat(petit, "interrompu", 5000), "un agent tué à la main");
   verifier(f.fiches(petit).at(-1).interruption.cause === "programme-arrete", "n'est pas dit tué par la mémoire", f.fiches(petit).at(-1).interruption.cause);
   f.ws.close();

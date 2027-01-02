@@ -34,7 +34,7 @@ function image([r, v, b], cote = 64) {
 async function jouer() {
   fs.rmSync(DOSSIER, { recursive: true, force: true });
   preparerDossier(path.join(DOSSIER, "projets", nommer("socle")));
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(DOSSIER, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(DOSSIER, "projets") }));
 
   console.log("\n1. Ouvrir un agent et lire son terminal");
   b.lancerService();
@@ -95,7 +95,7 @@ async function jouer() {
 
   console.log("\n4. Le service meurt (kill -9), puis revient");
   const avant = (await f.demander("agents.lister"))[0];
-  const programme = path.join(DOSSIER, "agents", nom, "programme.json");
+  const programme = path.join(DOSSIER, "agents", nom, "process.json");
   const ancien = JSON.parse(fs.readFileSync(programme, "utf8")).pid;
   const n = signaux().length;
   b.service.kill("SIGKILL");

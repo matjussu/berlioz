@@ -1,5 +1,5 @@
 [package]
-name = "berlioz-fenetre"
+name = "berlioz-window"
 version = "0.1.0"
 description = "La fenetre native de Berlioz"
 edition = "2021"

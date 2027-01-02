@@ -8,11 +8,11 @@ const objet = reste.slice(rendre ? 1 : 0).join(" ").trim();
 
 const finir = (texte, code) => { console.log(texte); process.exit(code); };
 if (commande !== "teammate" || !objet) {
-  finir('Usage : berlioz teammate "<rôle de l\'équipier>" pour en allumer un, berlioz teammate dismiss "<son nom>" pour l\'éteindre.', 2);
+  finir('Usage: berlioz teammate "<role of the teammate>" to start one, berlioz teammate dismiss "<its name>" to turn it off.', 2);
 }
-if (!BERLIOZ_PORTE || !BERLIOZ_AGENT) finir("Cette commande ne marche que dans un agent de Berlioz.", 2);
+if (!BERLIOZ_PORTE || !BERLIOZ_AGENT) finir("This command only works inside a Berlioz agent.", 2);
 
-const muet = () => finir("Berlioz ne répond pas : rien n'est confirmé. Dis-le à l'utilisateur.", 1);
+const muet = () => finir("Berlioz doesn't answer: nothing is confirmed. Tell the user.", 1);
 setTimeout(muet, 40_000);
 let recu = "";
 const prise = net.connect(BERLIOZ_PORTE, () => prise.write(JSON.stringify({

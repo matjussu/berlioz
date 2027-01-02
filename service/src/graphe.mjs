@@ -1,4 +1,4 @@
-// La place des cartes du graphe : `graphe.json`, une position { x, y } par nom d'agent. Un agent
+// La place des cartes du graphe : `graph.json`, une position { x, y } par nom d'agent. Un agent
 // eteint garde la sienne pour son retour.
 import { ecrireJson, lireJson } from "./fichiers.mjs";
 import { ErreurRequete, PERDU, texte } from "./protocole.mjs";

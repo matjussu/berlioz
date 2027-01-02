@@ -22,7 +22,7 @@ await b.jouer(async () => {
   const noter = `'${process.execPath}' -e 'require("fs").writeFileSync(process.argv[1], JSON.parse(require("fs").readFileSync(0, "utf8")).last_assistant_message)' '${DERNIERE}'`;
   preparerDossier(path.join(RACINE, "principal"), { hooks: { Stop: [{ hooks: [{ type: "command", command: noter }] }] } });
   fs.mkdirSync(DOSSIER, { recursive: true });
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ principal: { nom: PRINCIPAL, dossier: path.join(RACINE, "principal") } }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ main_agent: { name: PRINCIPAL, folder: path.join(RACINE, "principal") } }));
   b.lancerService();
   let f = await b.ouvrirFenetre();
   const refus = (verbe, p) => f.demander(verbe, p).then(() => null, (e) => e.message);
@@ -41,7 +41,7 @@ await b.jouer(async () => {
     const fini = await attendre(() => suite().find((s) => ["fin-de-tour", "tour-coupe", "demande"].includes(s.signal)), 90_000);
     verifier(rendu.agent === PRINCIPAL && suite().some((s) => s.signal === "message" && s.auteur === "utilisateur"), "la demande arrive au principal, comme un message de l'utilisateur", JSON.stringify(rendu));
     verifier(fini?.signal === "fin-de-tour", "il finit sans demander de permission", fini?.question ?? fini?.reponse);
-    verifier(fs.existsSync(`${fichier}.copie`) && lire(`${fichier}.copie`) === abime, "l'original abîmé est gardé à côté");
+    verifier(fs.existsSync(`${fichier}.copy`) && lire(`${fichier}.copy`) === abime, "l'original abîmé est gardé à côté");
     await attendre(() => fs.existsSync(DERNIERE) && fs.statSync(DERNIERE).mtimeMs > depart, 5000);
     return lire(DERNIERE);
   };
@@ -55,7 +55,7 @@ await b.jouer(async () => {
   const fiche = await f.demander("agent.ouvrir", { type: "principal" });
   await f.attacher(fiche.nom);
   verifier(await b.attendrePret(f, fiche.nom), "principal ouvert", fiche.nom);
-  const sain = path.join(DOSSIER, "automatisations", `${creee.slug}.json`);
+  const sain = path.join(DOSSIER, "automations", `${creee.slug}.json`);
   verifier(await refus("fichier.reparer", { fichier: sain }), "un fichier que Berlioz n'a pas signalé : refusé", await refus("fichier.reparer", { fichier: sain }));
   await reparer(NOTES);
   const apres = await f.demander("notes.lister").catch(() => null);

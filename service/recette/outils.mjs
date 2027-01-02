@@ -60,11 +60,11 @@ let montrees = false;
 export function poserLanceur(base, valeurs) {
   const commande = path.join(base, "app", "berlioz");
   fs.mkdirSync(path.dirname(commande), { recursive: true });
-  fs.copyFileSync(new URL("../../paquet/berlioz", import.meta.url), commande);
+  fs.copyFileSync(new URL("../../packaging/berlioz", import.meta.url), commande);
   fs.chmodSync(commande, 0o755);
   // Les trois qui decident du compte Claude Code des agents : montrees avant chaque essai.
   const v = { HOME: process.env.HOME, PATH: process.env.PATH, ...(process.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR } : {}), BERLIOZ_NODE: process.execPath, BERLIOZ_SERVICE: PROGRAMME, ...valeurs };
-  fs.writeFileSync(path.join(base, "lanceur.conf"), Object.entries(v).map(([n, x]) => `${n}=${x}\n`).join(""));
+  fs.writeFileSync(path.join(base, "launcher.conf"), Object.entries(v).map(([n, x]) => `${n}=${x}\n`).join(""));
   if (!montrees) console.log(`     lanceur : HOME=${v.HOME} CLAUDE_CONFIG_DIR=${v.CLAUDE_CONFIG_DIR ?? "(absent)"} PATH=${v.PATH}`);
   montrees = true;
   return commande;
@@ -87,12 +87,12 @@ export function banc({ dossier, port, permission, args = [] }) {
     if (AFFICHAGE === "classique") {
       const reglages = path.join(dossier, "berlioz.json");
       fs.mkdirSync(dossier, { recursive: true });
-      fs.writeFileSync(reglages, JSON.stringify({ ...(fs.existsSync(reglages) ? JSON.parse(fs.readFileSync(reglages, "utf8")) : {}), plein_ecran: false }));
+      fs.writeFileSync(reglages, JSON.stringify({ ...(fs.existsSync(reglages) ? JSON.parse(fs.readFileSync(reglages, "utf8")) : {}), full_screen: false }));
     }
     b.service = spawn(process.execPath, [PROGRAMME], {
       stdio: ["ignore", "pipe", "pipe"],
       env: {
-        ...process.env, BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: String(port),
+        ...process.env, BERLIOZ_HOME: dossier, BERLIOZ_PORT: String(port),
         BERLIOZ_CLAUDE_ARGS: JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", permission, ...args]),
         ...env,
       },
@@ -136,7 +136,7 @@ export function banc({ dossier, port, permission, args = [] }) {
   };
 
   b.signaux = (nom) => {
-    const d = path.join(dossier, "signaux");
+    const d = path.join(dossier, "signals");
     return fs.readdirSync(d).filter((n) => /^\d/.test(n)).sort()
       .flatMap((n) => fs.readFileSync(path.join(d, n), "utf8").trim().split("\n").map((l) => JSON.parse(l)))
       .filter((s) => !nom || s.agent === nom);

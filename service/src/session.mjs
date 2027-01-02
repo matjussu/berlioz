@@ -11,9 +11,11 @@ const AGENT = "eu.berlioz.service";
 const cite = (t, commande = false) => `"${String(t).replace(/[\\"]/g, "\\$&").replaceAll("%", "%%").replaceAll("$", commande ? "$$$$" : "$")}"`;
 const xml = (t) => String(t).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-// L'unite ne porte aucune valeur : la commande `berlioz` lit celles de `lanceur.conf`. La session du bureau
+// L'unite ne porte aucune valeur : la commande `berlioz` lit celles de `launcher.conf`. La session du bureau
 // a souvent un autre PATH, et parfois un autre HOME. Mesure du 29/12/2026 : son HOME menait a un autre
 // `.claude`, dont la connexion avait expire, et chaque agent s'ouvrait sur « Login expired ».
+// Les commentaires de l'unite se lisent par `berlioz session show` : ils sont en anglais. `OOMPolicy`, essaye le 29/12/2026
+// dans une unite bornee : avec le defaut de systemd (stop), un agent tue faute de memoire arretait tout.
 export function uniteSystemd({ commande }) {
   return `[Unit]
 Description=Berlioz, the service that runs your agents
@@ -21,16 +23,15 @@ StartLimitIntervalSec=120
 StartLimitBurst=5
 
 [Service]
-# systemd refuse un programme dont le chemin a un guillemet ou un dollar ; en argument, il l'accepte.
+# systemd refuses a program whose path holds a quote or a dollar sign; as an argument, it accepts it.
 ExecStart=/bin/sh ${cite(commande, true)} service
 Restart=on-failure
 RestartSec=5
-# 2 : un service tourne deja sur ce dossier, ou le port est pris. Insister n'y changerait rien.
+# 2: a service already runs on this folder, or the port is taken. Trying again would change nothing.
 RestartPreventExitStatus=2
-# Le service ferme lui-meme ses agents ; ce qui resterait apres lui est arrete.
+# The service closes its agents itself; anything left after it is stopped.
 KillMode=mixed
-# Un agent, ou un programme qu'il a lance, tue faute de memoire n'arrete ni le service ni les autres agents. Essaye le
-# 29/12/2026 dans une unite bornee : avec le defaut de systemd (stop), tout s'arretait.
+# An agent, or a program it started, killed for lack of memory stops neither the service nor the other agents.
 OOMPolicy=continue
 TimeoutStopSec=20
 

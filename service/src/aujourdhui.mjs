@@ -2,9 +2,9 @@
 // restent dans le trousseau ; `berlioz.json` dit seulement ce qui est branche.
 import { adresseCalendrier, evenementsDuJour, telechargerCalendrier } from "./agenda.mjs";
 import { lireBoite } from "./emails.mjs";
-import { ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
+import { heure, jour } from "./fichiers.mjs";
 import { ErreurRequete, PERDU, panne, texte } from "./protocole.mjs";
-import { lireReglages } from "./reglages.mjs";
+import { ecrireReglages, lireFichier, lireReglages } from "./reglages.mjs";
 
 const CADENCES = { agenda: 10 * 60_000, emails: 5 * 60_000 };
 
@@ -110,8 +110,7 @@ export class Aujourdhui {
   }
 
   #noterBranche(source, vrai) {
-    const r = lireJson(this.lieux.reglages, {});
-    ecrireJson(this.lieux.reglages, { ...r, connexions: { ...r.connexions, [source]: vrai } });
+    ecrireReglages(this.lieux, { connexions: { ...lireFichier(this.lieux).connexions, [source]: vrai } });
     this.emettre("reglages.change", { reglages: lireReglages(this.lieux) });
     this.#annoncer();
   }

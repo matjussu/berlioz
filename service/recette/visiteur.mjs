@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { branchees, capturer, envX, lancer, vues, xdo } from "./ecran.mjs";
 import { PORT, attendre, dors, poserLanceur, preparerDossier } from "./outils.mjs";
 import { ici, journal, repere, toucher } from "./reperes.mjs";
+import { TITRES_COMPTE_RENDU } from "../src/mission.mjs";
 
 const COQUE = fileURLToPath(new URL("../../coque/target/release/berlioz", import.meta.url));
 export const deux = (n) => String(n).padStart(2, "0");
@@ -55,24 +56,24 @@ export function poserMission(projet, { agent, titre, taches, close = false, equi
   const ouverte = quand(close ? 50 : 3);
   const mission = path.join(projet, ".berlioz", "missions", `${ouverte.slice(0, 10)}-${agent}`);
   fs.mkdirSync(mission, { recursive: true });
-  const rendu = ["Ce que tu voulais", "Ce qui est fait", "Ce qui reste", "Les difficultés", "Les règles à revoir"].map((t) => `### ${t}\n${t === "Ce qui reste" ? "- Relire la page des horaires" : titre}\n`).join("\n");
+  const rendu = TITRES_COMPTE_RENDU.map((t) => `### ${t}\n${t === "What is left" ? "- Relire la page des horaires" : titre}\n`).join("\n");
   fs.writeFileSync(path.join(mission, "mission.md"), `# Mission
 
-## Objectif
+## Goal
 ${titre}
 
-## Tâches
+## Tasks
 ${taches.map((t) => `- ${t}`).join("\n")}
 
-## Attente
-${close ? "Attente : un ordre" : "Attente : une réponse de l'utilisateur : « On garde le formulaire de contact ? »"}
+## Waiting for
+${close ? "Waiting for: instructions" : 'Waiting for: an answer from the user: "On garde le formulaire de contact ?"'}
 
-## Journal
-- 02/01 09h10 : textes relevés, quatre pages sur cinq encore utiles.
+## Log
+- 2027-01-02 09:10: textes relevés, quatre pages sur cinq encore utiles.
 
-## Compte rendu
+## Final report
 ${close ? rendu : ""}`);
-  fs.writeFileSync(path.join(mission, "faits.json"), JSON.stringify({
+  fs.writeFileSync(path.join(mission, "facts.json"), JSON.stringify({
     projet: path.basename(projet), titre, agent, ouverte, ouverte_par: "utilisateur", dossier: projet, etat: close ? "close" : "ouverte", equipiers, coupures: [], close: close ? quand(49) : null,
   }));
   return { mission, quand: ouverte };
@@ -103,8 +104,8 @@ export const versProjet = (nom) => ({ "vers-projet": `button[data-projet="${nom}
 /** Un visiteur de la fenetre. `fenetre` rend la liaison de la recette avec le service, qui change s'il redemarre. */
 export function visiteur({ banc: b, dossier, racine, page, captures, fenetre }) {
   const { verifier } = b;
-  const env = { ...envX, BERLIOZ_DOSSIER: dossier, XDG_DATA_HOME: path.join(racine, "xdg", "data"), XDG_CACHE_HOME: path.join(racine, "xdg", "cache"),
-    BERLIOZ_COMMANDE: poserLanceur(path.join(racine, "pose"), { BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: PORT, BERLIOZ_FENETRE: page }) };
+  const env = { ...envX, BERLIOZ_HOME: dossier, XDG_DATA_HOME: path.join(racine, "xdg", "data"), XDG_CACHE_HOME: path.join(racine, "xdg", "cache"),
+    BERLIOZ_COMMANDE: poserLanceur(path.join(racine, "pose"), { BERLIOZ_HOME: dossier, BERLIOZ_PORT: PORT, BERLIOZ_WINDOW: page }) };
   let ouverte, dites = 0, rang = 0;
   const v = {
     ici: (cle) => ici(fenetre(), cle, ouverte),

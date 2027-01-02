@@ -2,7 +2,7 @@
 // se pose dans un dossier personnel d'essai ; rien ne va dans ~/Library ni dans les Applications du compte.
 // La fenetre s'ouvre pour de vrai a l'ecran, quelques secondes.
 //
-//   sh service/recette/mac.sh node paquet/construire.mjs       puis avec --avec-node, par un Node de nodejs.org
+//   sh service/recette/mac.sh node packaging/build.mjs       puis avec --with-node, par un Node de nodejs.org
 //   sh service/recette/mac.sh node service/recette/installation-mac.mjs
 //
 // Aucune capture ni clic : macOS les soumet a une autorisation. La page est la vraie, plus un script qui agit et
@@ -19,12 +19,12 @@ const DOSSIER = path.join(RACINE, "berlioz");
 const ESSAI = path.join(os.homedir(), "berlioz-essai", "installe");
 const MAISON = path.join(ESSAI, "ma maison");
 const BASE = path.join(MAISON, ".local", "share", "berlioz");
-const CONF = path.join(BASE, "lanceur.conf");
+const CONF = path.join(BASE, "launcher.conf");
 const COMMANDE = path.join(MAISON, ".local", "bin", "berlioz");
 const APPLICATION = path.join(MAISON, "Applications", "Berlioz.app");
 const PLIST = path.join(MAISON, "Library", "LaunchAgents", "eu.berlioz.service.plist");
 const TACHE = "eu.berlioz.essai.installe";
-const PAQUETS = fileURLToPath(new URL("../../paquet/sortie", import.meta.url));
+const PAQUETS = fileURLToPath(new URL("../../packaging/out", import.meta.url));
 const archive = (suite = "") => path.join(PAQUETS, `berlioz-darwin-${process.arch}${suite}.tar.xz`);
 const OUTIL = path.join(RACINE, "fenetres");
 const domaine = `gui/${process.getuid()}`;
@@ -34,7 +34,7 @@ const { verifier } = b;
 const vit = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const lire = (f) => fs.readFileSync(f, "utf8");
 const service = () => { try { return JSON.parse(lire(path.join(DOSSIER, "service.json"))); } catch { return null; } };
-const programme = (nom) => JSON.parse(lire(path.join(DOSSIER, "agents", nom, "programme.json"))).pid;
+const programme = (nom) => JSON.parse(lire(path.join(DOSSIER, "agents", nom, "process.json"))).pid;
 const lancer = (c, a, env) => { const r = spawnSync(c, a, { env, encoding: "utf8", timeout: 120_000 }); return { code: r.status, dit: ((r.stdout ?? "") + (r.stderr ?? "")).trim() }; };
 const indenter = (t) => console.log(t.split("\n").map((l) => `     | ${l}`).join("\n"));
 const attendre = async (f, ms = 15_000) => { for (const t = Date.now(); Date.now() - t < ms; await dors(200)) { const v = f(); if (v) return v; } return null; };
@@ -47,14 +47,14 @@ const vraieLibrary = () => ["LaunchAgents", "WebKit", "Caches", "HTTPStorages", 
   .flatMap((d) => { try { return fs.readdirSync(path.join(os.homedir(), "Library", d)).filter((f) => /berlioz/i.test(f)).map((f) => `${d}/${f}`); } catch { return []; } });
 
 const fenetres = (pid) => execFileSync(OUTIL, ["liste"], { encoding: "utf8" }).split("\n").filter((l) => l.startsWith(`${pid} `));
-const coques = () => execFileSync("ps", ["-Axo", "pid=,comm="], { encoding: "utf8" }).split("\n").filter((l) => l.includes(ESSAI) && l.endsWith("/berlioz-fenetre")).map((l) => Number(l.trim().split(" ")[0]));
+const coques = () => execFileSync("ps", ["-Axo", "pid=,comm="], { encoding: "utf8" }).split("\n").filter((l) => l.includes(ESSAI) && l.endsWith("/berlioz-window")).map((l) => Number(l.trim().split(" ")[0]));
 const branchees = () => (spawnSync("lsof", ["+c", "0", "-nP", `-iTCP:${PORT}`, "-sTCP:ESTABLISHED"], { encoding: "utf8" }).stdout ?? "").split("\n").filter((l) => /WebKit/.test(l)).length;
 const etatTache = () => /^\tstate = (.*)$/m.exec(spawnSync("launchctl", ["print", `${domaine}/${TACHE}`], { encoding: "utf8" }).stdout ?? "")?.[1] ?? "absente";
 
 // USER : Claude Code cherche son compte au trousseau sous ce nom, et launchd le donne a tout programme.
 const USER = os.userInfo().username;
-const envInstall = { HOME: MAISON, USER, PATH: process.env.PATH, BERLIOZ_PORT: String(PORT), BERLIOZ_DOSSIER: DOSSIER, LANG: "fr_FR.UTF-8", TMPDIR: process.env.TMPDIR ?? "/tmp" };
-const installer = (a) => lancer("sh", [path.join(PAQUETS, "installer.sh"), a], envInstall);
+const envInstall = { HOME: MAISON, USER, PATH: process.env.PATH, BERLIOZ_PORT: String(PORT), BERLIOZ_HOME: DOSSIER, LANG: "fr_FR.UTF-8", TMPDIR: process.env.TMPDIR ?? "/tmp" };
+const installer = (a) => lancer("sh", [path.join(PAQUETS, "install.sh"), a], envInstall);
 const berlioz = (...a) => lancer(COMMANDE, a, { HOME: MAISON, USER, PATH: "/usr/bin:/bin" });
 const conf = (nom) => new RegExp(`^${nom}=(.*)$`, "m").exec(lire(CONF))?.[1];
 
@@ -63,7 +63,7 @@ const conf = (nom) => new RegExp(`^${nom}=(.*)$`, "m").exec(lire(CONF))?.[1];
 const FAUX = path.join(RACINE, "faux");
 const DEHORS = path.join(RACINE, "dehors.txt");
 const envFinder = { HOME: os.homedir(), USER, PATH: `${FAUX}:/usr/bin:/bin:/usr/sbin:/sbin`, CFFIXED_USER_HOME: MAISON };
-const ouvrir = () => { const p = spawn(path.join(APPLICATION, "Contents", "MacOS", "berlioz-fenetre"), [], { env: envFinder, stdio: "ignore" }); p.on("exit", (c, s) => { p.fin = c ?? s; }); return p; };
+const ouvrir = () => { const p = spawn(path.join(APPLICATION, "Contents", "MacOS", "berlioz-window"), [], { env: envFinder, stdio: "ignore" }); p.on("exit", (c, s) => { p.fin = c ?? s; }); return p; };
 const quitter = async (pid) => { execFileSync(OUTIL, ["quitter", String(pid)]); return attendre(() => !vit(pid), 8000); };
 
 const PILOTE = `
@@ -106,7 +106,7 @@ async function jouer() {
   const r1 = installer(archive());
   indenter(r1.dit);
   verifier(r1.code === 0, "installé");
-  const attendus = [".local", ".local/bin", ".local/bin/berlioz", ".local/share", ".local/share/berlioz", ".local/share/berlioz/app", ".local/share/berlioz/lanceur.conf", ".local/share/berlioz/pose", "Applications", "Applications/Berlioz.app"];
+  const attendus = [".local", ".local/bin", ".local/bin/berlioz", ".local/share", ".local/share/berlioz", ".local/share/berlioz/app", ".local/share/berlioz/launcher.conf", ".local/share/berlioz/pose", "Applications", "Applications/Berlioz.app"];
   verifier(poses().join() === attendus.join(), "rien d'autre n'est posé", poses().join(" ; "));
   indenter(lire(CONF));
   verifier(berlioz("status").code === 3, "aucun service lancé d'office");
@@ -145,7 +145,7 @@ async function jouer() {
   const claudeArgs = JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", "auto"]);
   fs.mkdirSync(BASE, { recursive: true });
   fs.writeFileSync(CONF, `HOME=${os.homedir()}\nBERLIOZ_CLAUDE_ARGS=${claudeArgs}\n`);
-  const suite = fs.existsSync(archive("-avec-node")) ? "-avec-node" : "";
+  const suite = fs.existsSync(archive("-with-node")) ? "-with-node" : "";
   verifier(installer(archive(suite)).code === 0 && conf("HOME") === os.homedir() && !conf("CLAUDE_CONFIG_DIR"), "installé de nouveau ; agents : HOME, CLAUDE_CONFIG_DIR, PATH", `${conf("HOME")} ; (absent) ; ${conf("PATH")}`);
   console.log(`     Node du service : ${conf("BERLIOZ_NODE")}`);
   fs.writeFileSync(path.join(FAUX, "open"), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${DEHORS}'\n`, { mode: 0o755 });
@@ -164,9 +164,9 @@ async function jouer() {
   fs.cpSync(path.join(BASE, "app", "fenetre"), page, { recursive: true });
   fs.writeFileSync(path.join(page, "pilote.js"), PILOTE);
   fs.writeFileSync(path.join(page, "v2.html"), lire(path.join(page, "v2.html")).replace("</body>", '<script src="/pilote.js"></script></body>'));
-  fs.writeFileSync(CONF, lire(CONF).replace(/^BERLIOZ_FENETRE=.*$/m, `BERLIOZ_FENETRE=${page}`));
+  fs.writeFileSync(CONF, lire(CONF).replace(/^BERLIOZ_WINDOW=.*$/m, `BERLIOZ_WINDOW=${page}`));
   preparerDossier(path.join(RACINE, "projets", nommer("fenetre")));
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
   verifier(berlioz("start").code === 0, "service démarré par sa commande");
   const f = await b.ouvrirFenetre();
   const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: nommer("fenetre") });

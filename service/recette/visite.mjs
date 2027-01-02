@@ -22,7 +22,7 @@ aPart(RACINE, import.meta.url);
 
 const SANS_AGENT = process.env.RECETTE_SANS_AGENT === "1";
 const CAPTURES = path.resolve(process.env.RECETTE_CAPTURES || path.join(RACINE, "captures"));
-const FENETRE = process.env.BERLIOZ_FENETRE || fileURLToPath(new URL("../../dist-v2", import.meta.url));
+const FENETRE = process.env.BERLIOZ_WINDOW || fileURLToPath(new URL("../../dist-v2", import.meta.url));
 const PAGE = path.join(RACINE, "page"); // FENETRE, et ses reperes
 const PRINCIPAL = nommer("principal"), TRAVAIL = nommer("site-1"), PROJET = nommer("site");
 const NOTES = path.join(DOSSIER, "notes.json");
@@ -31,7 +31,7 @@ const { verifier } = b;
 const lire = (f) => fs.readFileSync(f, "utf8");
 const json = (f) => { try { return JSON.parse(lire(f)); } catch { return null; } };
 const vit = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-const pidAgent = (nom) => json(path.join(DOSSIER, "agents", nom, "programme.json"))?.pid;
+const pidAgent = (nom) => json(path.join(DOSSIER, "agents", nom, "process.json"))?.pid;
 
 const ligne = (nom) => `li[data-agent="${nom}"]`;
 const REPERES = {
@@ -55,7 +55,7 @@ async function jouer() {
   for (const d of [DOSSIER, CAPTURES]) fs.mkdirSync(d, { recursive: true });
   preparerDossier(path.join(RACINE, "principal"));
   poserProjet(projet);
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets"), principal: { nom: PRINCIPAL, dossier: path.join(RACINE, "principal") } }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets"), main_agent: { name: PRINCIPAL, folder: path.join(RACINE, "principal") } }));
   // De quoi remplir le planning, le projet et l'onglet « Mission », que l'agent principal n'a pas, sans allumer un deuxieme agent.
   const { mission, quand } = poserMission(projet, { agent: TRAVAIL, titre: "Refaire la page d'accueil du site", taches: TACHES });
   poserAgent(DOSSIER, { nom: TRAVAIL, type: "travail", dossier: projet, projet: PROJET, mission, cree: quand });
@@ -64,7 +64,7 @@ async function jouer() {
 
   console.log("\n1. L'écran virtuel, le service et de quoi remplir les écrans");
   await ouvrirEcran(verifier);
-  const env = { BERLIOZ_FENETRE: PAGE };
+  const env = { BERLIOZ_WINDOW: PAGE };
   b.lancerService(env);
   let f = await b.ouvrirFenetre();
   await f.demander("projet.creer", { dossier: projet });
@@ -171,7 +171,7 @@ async function jouer() {
       const fini = await attendre(() => suite().find((s) => ["fin-de-tour", "tour-coupe", "demande"].includes(s.signal)), 90_000);
       verifier(fini?.signal === "fin-de-tour", "il finit sans demander de permission", (fini?.question ?? fini?.reponse ?? "rien").slice(0, 200));
       verifier(await la("note") && JSON.stringify(json(NOTES)) === JSON.stringify(notes), "les notes reviennent dans la fenêtre, sans redémarrage", dernier("notes"));
-      verifier(fs.existsSync(`${NOTES}.copie`) && lire(`${NOTES}.copie`) === abimees, "l'original abîmé est gardé à côté");
+      verifier(fs.existsSync(`${NOTES}.copy`) && lire(`${NOTES}.copy`) === abimees, "l'original abîmé est gardé à côté");
       await photo("notes-reparees");
     }
     console.log(`     jauge : ${JSON.stringify(f.evenements.findLast((e) => e.event === "agent.jauge" && e.params.quota)?.params.quota)}`);
@@ -182,7 +182,7 @@ async function jouer() {
   verifier(await fermer(), "fenêtre fermée");
   b.service.kill("SIGTERM");
   await b.service.sorti;
-  const abimee = path.join(DOSSIER, "automatisations", `${auto.slug}.json`);
+  const abimee = path.join(DOSSIER, "automations", `${auto.slug}.json`);
   const contenu = lire(abimee).replace('"horaire": {', '"horaire": ');
   fs.writeFileSync(abimee, contenu);
   b.lancerService(env);

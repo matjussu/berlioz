@@ -20,7 +20,7 @@ const DOSSIER = path.join(RACINE, "berlioz");
 const PAGE = path.join(RACINE, "page");
 const CAPTURES = path.join(RACINE, "captures");
 const COQUE = process.env.RECETTE_COQUE || fileURLToPath(new URL("../../coque/target/release/berlioz", import.meta.url));
-const FENETRE = process.env.BERLIOZ_FENETRE || fileURLToPath(new URL("../../dist-v2", import.meta.url));
+const FENETRE = process.env.BERLIOZ_WINDOW || fileURLToPath(new URL("../../dist-v2", import.meta.url));
 const SIGNAL = fileURLToPath(new URL("../bin/berlioz-signal.cjs", import.meta.url));
 const DUREE = Number(process.env.RECETTE_DUREE || 30);
 const SABOTAGE = process.env.BERLIOZ_SABOTAGE ?? "";
@@ -145,7 +145,7 @@ async function jouer() {
   for (const d of [DOSSIER, CAPTURES]) fs.mkdirSync(d, { recursive: true });
   const projet = nommer("repos");
   preparerDossier(path.join(RACINE, "projets", projet));
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
   const faux = path.join(RACINE, "claude");
   fs.writeFileSync(faux, FAUX, { mode: 0o755 });
 
@@ -160,12 +160,12 @@ async function jouer() {
   fs.writeFileSync(html, fs.readFileSync(html, "utf8").replace("<head>", '<head><script src="/guetteur.js"></script>').replace("</head>", '<link rel="stylesheet" href="/essai.css"></head>'));
 
   await ouvrirEcran(verifier);
-  b.lancerService({ BERLIOZ_CLAUDE: faux, BERLIOZ_FENETRE: PAGE, HOME: RACINE, CLAUDE_CONFIG_DIR: path.join(RACINE, "config") });
+  b.lancerService({ BERLIOZ_CLAUDE: faux, BERLIOZ_WINDOW: PAGE, HOME: RACINE, CLAUDE_CONFIG_DIR: path.join(RACINE, "config") });
   const f = await b.ouvrirFenetre();
   const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet });
   verifier(await f.attendreEtat(nom, "libre", 10_000), "un agent d'essai allumé, au repos", nom);
 
-  const env = { ...envX, BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_COMMANDE: "/bin/false", XDG_DATA_HOME: path.join(RACINE, "xdg", "data"), XDG_CACHE_HOME: path.join(RACINE, "xdg", "cache"), ...rendu };
+  const env = { ...envX, BERLIOZ_HOME: DOSSIER, BERLIOZ_COMMANDE: "/bin/false", XDG_DATA_HOME: path.join(RACINE, "xdg", "data"), XDG_CACHE_HOME: path.join(RACINE, "xdg", "cache"), ...rendu };
   for (const n of Object.keys(env)) if (env[n] === undefined) delete env[n];
   lancer("/usr/bin/dbus-run-session", ["--dbus-daemon=/usr/bin/dbus-daemon", "--", COQUE], env, "coque");
   verifier(await attendre(() => vues("Berlioz").length, 15_000), "la fenêtre est ouverte");

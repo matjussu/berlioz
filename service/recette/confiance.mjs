@@ -22,7 +22,7 @@ const reglages = path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), ".clau
 const acceptes = (dossiers) => { const { projects } = JSON.parse(fs.readFileSync(reglages, "utf8")); return dossiers.filter((d) => projects?.[d]?.hasTrustDialogAccepted === true); };
 const fiche = (nom) => path.join(DOSSIER, "agents", nom, "agent.json");
 const tuer = async (noms) => {
-  const pids = [b.service.pid, ...noms.map((n) => JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", n, "programme.json"), "utf8")).pid)];
+  const pids = [b.service.pid, ...noms.map((n) => JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", n, "process.json"), "utf8")).pid)];
   for (const pid of pids) process.kill(pid, "SIGKILL");
   await b.service.sorti;
 };
@@ -34,7 +34,7 @@ await b.jouer(async () => {
     fs.rmSync(RACINE, { recursive: true, force: true });
     fs.mkdirSync(DOSSIER, { recursive: true });
     fs.mkdirSync(path.join(RACINE, "projets"));
-    fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+    fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
     // Des dossiers neufs a chaque tour : Claude Code se souvient des anciens.
     const marque = Date.now().toString(36);
     const projets = Array.from({ length: N }, (_, i) => nommer(`c${marque}-${i}`));
