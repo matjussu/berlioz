@@ -8,7 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier } from "./outils.mjs";
-import { AFFICHAGE, branchees, capturer, cliquer, fermer, lancer, ouvrirEcran, toutArreter, vues } from "./ecran.mjs";
+import { ouvrirAgent, poserReperes, toucher } from "./reperes.mjs";
+import { AFFICHAGE, branchees, capturer, fermer, lancer, ouvrirEcran, toutArreter, vues } from "./ecran.mjs";
 
 const RACINE = lieu("recette-installation");
 const MAISON = path.join(RACINE, "ma maison");   // ou Berlioz s'installe
@@ -127,6 +128,8 @@ async function jouer() {
   // Rien de ce terminal : ce qu'un bureau donne a ses programmes, avec un autre HOME et un PATH sans nvm.
   const envBureau = { HOME: BUREAU, PATH: `${navigateur}:/usr/local/bin:/usr/bin:/bin`, LANG: "C.UTF-8", XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, ...AFFICHAGE };
   const ouvrir = () => lancer("/usr/bin/dbus-run-session", ["--dbus-daemon=/usr/bin/dbus-daemon", "--", "sh", "-c", 'gio launch "$1"; exec sleep 600', "sh", ENTREE], envBureau, "bureau");
+  poserReperes(path.join(BASE, "app", "fenetre")); // la mise a jour, plus bas, remet la page de l'archive
+  const ouverte = Date.now();
   const bureau = ouvrir();
   verifier(await attendre(() => vues("Berlioz").length === 1, 10_000), "la fenêtre s'ouvre par son entrée", bureau.dit.trim().slice(0, 200));
   verifier(await attendre(() => branchees() >= 1, 25_000), "page branchée au service");
@@ -141,11 +144,12 @@ async function jouer() {
   verifier(await b.attendrePret(f, nom), "un vrai agent allumé", nom);
   const rep = await b.dire(f, nom, `Retiens ce mot : ${MOT}. Réponds seulement « noté ».`);
   verifier(rep, "il répond", rep);
-  await dors(1500);
-  cliquer(vues("Berlioz")[0], 120, Number(process.env.RECETTE_Y_AGENT || 545));
+  const fiche = await ouvrirAgent(f, ouverte);
+  verifier(fiche, "un clic sur la ligne de l'agent ouvre sa fiche", String(fiche));
   await dors(2500);
   capturer(path.join(RACINE, "captures"), "1-installe");
-  cliquer(vues("Berlioz")[0], 60, Number(process.env.RECETTE_Y_LIEN || 391));
+  const lien = await toucher(f, "lien", ouverte);
+  verifier(lien, "le clic est tombé sur le lien GitHub", String(lien));
   await attendre(() => fs.existsSync(dehors), 5000);
   verifier(fs.existsSync(dehors) && lire(dehors).trim().endsWith(` ${BUREAU}`), "un lien part au navigateur, avec le HOME du bureau", fs.existsSync(dehors) ? lire(dehors).trim() : "rien");
   const diag = berlioz("diagnostic");

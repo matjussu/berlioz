@@ -17,15 +17,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PORT, attendre, banc, dors, lieu, nommer, poserLanceur, preparerDossier } from "./outils.mjs";
 import { SONDE, coller } from "./coller.mjs";
-import { poserReperes, repere } from "./reperes.mjs";
-import { branchees, capturer as capture, cliquer, envX, fermer as fermerFenetres, lancer, lances, ouvrirEcran, toutArreter, vues, xdo } from "./ecran.mjs";
+import { ici, ouvrirAgent, poserReperes, repere, toucher } from "./reperes.mjs";
+import { branchees, capturer as capture, envX, fermer as fermerFenetres, lancer, lances, ouvrirEcran, toutArreter, vues, xdo } from "./ecran.mjs";
 
 const RACINE = lieu("recette-fenetre");
 const DOSSIER = path.join(RACINE, "berlioz");
 const CAPTURES = path.join(RACINE, "captures");
 const COQUE = fileURLToPath(new URL("../../coque/target/release/berlioz", import.meta.url));
 const PAGE = path.join(RACINE, "page"); // FENETRE, et ses reperes
-const REPERES = { lien: 'nav[aria-label="Links"] button[title^="https://github.com"]', agent: "[data-agent] > button", lue: "[data-agent][data-lue]" };
 const FENETRE = process.env.BERLIOZ_FENETRE || fileURLToPath(new URL("../../dist-v2", import.meta.url));
 
 const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
@@ -55,19 +54,13 @@ async function fermer() {
 async function jouer() {
   fs.rmSync(RACINE, { recursive: true, force: true });
   for (const d of [CAPTURES, DOSSIER, path.join(RACINE, "bin"), path.join(RACINE, "sonde")]) fs.mkdirSync(d, { recursive: true });
-  poserReperes(FENETRE, PAGE, REPERES);
+  fs.cpSync(fs.realpathSync(FENETRE), PAGE, { recursive: true });
+  poserReperes(PAGE);
   preparerDossier(path.join(RACINE, "projets", nommer("fenetre")));
   fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
   // Le navigateur de l'utilisateur : un faux, qui note l'adresse.
   const dehors = path.join(RACINE, "dehors.txt");
   fs.writeFileSync(path.join(RACINE, "bin", "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${dehors}'\n`, { mode: 0o755 });
-  // Un vrai clic, la ou la page dit que la chose est, et la page confirme qu'elle l'a recu.
-  const toucher = async (f, cle, depuis) => {
-    const place = await repere(f, cle, depuis);
-    if (!place) return null;
-    cliquer(vues("Berlioz")[0], ...place);
-    return await repere(f, `clic-${cle}`, depuis, 3000) && place;
-  };
   // Le lien, et ce que le navigateur de l'utilisateur a recu.
   const suivreLien = async (f, depuis) => {
     fs.rmSync(dehors, { force: true });
@@ -94,8 +87,8 @@ async function jouer() {
   verifier(mot, "il a répondu", mot);
   await dors(1500);
   capturer("1-accueil");
-  let place = await toucher(f, "agent", ouverte);
-  verifier(place && await repere(f, "lue", ouverte), "un clic sur la ligne de l'agent l'ouvre", String(place));
+  let place = await ouvrirAgent(f, ouverte);
+  verifier(place, "un clic sur la ligne de l'agent ouvre sa fiche", String(place));
   await dors(2500);
   capturer("2-agent-et-terminal");
 
@@ -117,9 +110,11 @@ async function jouer() {
   c = ouvrirCoque();
   verifier(await attendre(() => branchees() >= 1, 15_000), "rouverte et branchée", `${Date.now() - ouverte} ms`);
   verifier(service().pid === pid, "même service, aucun autre lancé");
-  await dors(1500);
-  place = await toucher(f, "agent", ouverte);
-  verifier(place && await repere(f, "lue", ouverte), "l'agent s'ouvre comme avant", String(place));
+  verifier(await repere(f, "fiche", ouverte), "elle rouvre sur la fiche de l'agent");
+  place = await toucher(f, "fermer", ouverte);
+  verifier(place && await attendre(() => !ici(f, "fiche", ouverte), 3000), "la fiche se ferme", String(place));
+  place = await ouvrirAgent(f, ouverte);
+  verifier(place, "et l'agent s'ouvre comme avant", String(place));
   await dors(2500);
   capturer("3-rouverte");
   ouvrirCoque();
