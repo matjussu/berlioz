@@ -151,11 +151,13 @@ try {
   vide.setDefaultTimeout(8000);
   await vide.addInitScript(() => {
     localStorage.clear();
-    window.berliozDepart = { missions: (m) => (Object.assign(m["shop-4"].sections, { objectif: "", compte_rendu: {} }), m) };
+    window.berliozDepart = { missions: (m) => (Object.assign(m["shop-4"].sections, { objectif: "", compte_rendu: {}, journal: ["2026-12-28: first choice", "2026-12-28: second choice"] }), m) };
   });
   await vide.goto(`${BASE}/v2.html?exemple#projets/shop`);
   await vide.locator('[data-passee="shop-4"]').click();
   const dits = await Promise.all(["Goal", "Final report"].map((nom) => vide.getByRole("region", { name: nom }).locator(".v2-rien").innerText()));
+  const journal = await vide.getByRole("region", { name: "Log" }).locator("li").evaluateAll((l) => l.map((e) => [...e.children].map((x) => x.textContent).join("|")));
+  check(journal.join() === "28 Dec|first choice,28 Dec|second choice", `un journal sans heure dit le jour à part : ${journal.join(", ")}`);
   check(dits.join(" ") === "No goal written. No report written.", `mission close sans objectif ni compte rendu : ${dits.join(" ")}`);
 } finally {
   await s.close();

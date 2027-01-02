@@ -83,13 +83,14 @@ export function direCoupure({ heure, reprise, cause }: Faits["coupures"][number]
 export const neSeRelitPlus = (lu: string, maintenant: number, pourquoi?: string): string =>
   `No longer updating, ${luA(lu, maintenant)}${pourquoi ? `. ${pourquoi}` : ""}`;
 
-/** Une ligne de journal, « 2026-12-29 20:00: text ». L'agent l'écrit à la main : si le
- *  moment ne se reconnaît pas, la ligne entière reste le texte. */
+/** Une ligne de journal, « 2026-12-29 20:00: text », ou « 2026-12-29: text » quand l'agent ne sait pas l'heure : le jour
+ *  se dit alors toujours. L'agent l'écrit à la main : si le moment ne se reconnaît pas, la ligne entière reste le texte. */
 export function ligneJournal(ligne: string, maintenant: number): { quand: string; texte: string } {
-  const lu = /^\**\d{4}-(\d{2})-(\d{2})[ ,]+(\d{2}:\d{2})\**\s*[:-]?\s*\**\s*(.+)$/.exec(ligne);
+  const lu = /^\**\d{4}-(\d{2})-(\d{2})(?:[ ,]+(\d{2}:\d{2}))?\**(?:\s*[:-]|\s)\s*\**\s*(.+)$/.exec(ligne);
   if (!lu) return { quand: "", texte: ligne };
   const [, mois, jour, heure, texte] = lu;
   const dit = jourMois(Number(jour), Number(mois));
+  if (!heure) return { quand: dit, texte };
   return { quand: dit === jourDe(new Date(maintenant)) ? heure : `${dit} ${heure}`, texte };
 }
 
