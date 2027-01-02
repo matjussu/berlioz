@@ -24,6 +24,17 @@ export function reglesDe(dossier) {
 }
 
 
+// Les serveurs declares par un `.mcp.json`, dans le dossier ou plus haut.
+export const serveursDuDossier = (dossier) => [...new Set(jusqua(dossier).flatMap((d) => cles(lire(path.join(d, ".mcp.json")).mcpServers)))];
+
+// Le projet approuve-t-il des serveurs d'avance ? Accepter son dossier les lance alors aussitot, et la question de
+// confiance n'en dit rien (mesure du 02/01/2027, 2.1.358). `settings.local.json` n'est pas lu : la reponse de
+// l'utilisateur y est gardee.
+export function approuveDesServeurs(dossier) {
+  const r = lire(path.join(dossier, ".claude", "settings.json"));
+  return r.enableAllProjectMcpServers === true || (Array.isArray(r.enabledMcpjsonServers) && r.enabledMcpjsonServers.length > 0);
+}
+
 // Le depot git du dossier : sa racine, et celle du depot principal si c'est un worktree. Null hors d'un depot.
 function depotDe(dossier) {
   const racine = jusqua(dossier).find((d) => fs.existsSync(path.join(d, ".git")));
@@ -50,7 +61,7 @@ export function contenuDe(dossier, { config, general }) {
   const chez = depot?.principal ?? dossier;
   const mcp = new Map();
   for (const n of [...cles(mcpServers), ...cles(projects?.[chez]?.mcpServers)]) mcp.set(n, { nom: n, origine: "utilisateur" });
-  for (const d of jusqua(dossier)) for (const n of cles(lire(path.join(d, ".mcp.json")).mcpServers)) if (!mcp.has(n)) mcp.set(n, { nom: n, origine: "dossier" });
+  for (const n of serveursDuDossier(dossier)) if (!mcp.has(n)) mcp.set(n, { nom: n, origine: "dossier" });
   // Le dernier fichier l'emporte : un greffon peut etre allume partout et eteint ici.
   const greffons = Object.assign({}, ...reglages.map((f) => lire(f).enabledPlugins));
   const accepte = [...jusqua(dossier, depot?.racine), chez].some((d) => projects?.[d]?.hasTrustDialogAccepted === true);

@@ -237,6 +237,41 @@ test("confiance redemandee a la reprise : rendue pour un dossier deja accepte, j
   }
 });
 
+test("confiance : jamais rendue quand le projet approuve des serveurs d'avance", async () => {
+  const e = lireJson(new URL("donnees/confiance.json", import.meta.url)).find((x) => x.version === "2.1.358" && x.simple && x.colonnes === 100);
+  // Le chemin est celui de l'ecran releve : il est remplace par un vrai dossier, sur la ligne qui le montre.
+  const rendue = async (reglages, fichier = "settings.json") => {
+    const dossier = jetable("b-");
+    fs.mkdirSync(path.join(dossier, ".claude"));
+    fs.writeFileSync(path.join(dossier, ".claude", fichier), JSON.stringify(reglages));
+    return devantLaQuestion({ dossier, ecran: { ...e, lignes: e.lignes.map((t) => t.replace(e.dossier, dossier)) } });
+  };
+  for (const r of [{ enabledMcpjsonServers: ["un-serveur"] }, { enableAllProjectMcpServers: true }]) {
+    const { tape, signaux, question } = await rendue(r);
+    assert.deepEqual([tape, signaux], [[], []], JSON.stringify(r));
+    assert.match(question, /trust this folder/);
+  }
+  // Rien d'approuve, ou la reponse que l'utilisateur a donnee lui-meme : rendue comme avant.
+  for (const r of [await rendue({ enabledMcpjsonServers: [], enableAllProjectMcpServers: false }), await rendue({ enabledMcpjsonServers: ["un-serveur"] }, "settings.local.json")]) {
+    assert.deepEqual(r.signaux, ["confiance-rendue"]);
+  }
+});
+
+test("serveurs refuses : dans les reglages de l'agent ; illisibles, tous ceux que le dossier et ses parents declarent", () => {
+  const l = neuf();
+  const haut = jetable();
+  const dossier = path.join(haut, "projet");
+  fs.mkdirSync(dossier);
+  fs.writeFileSync(path.join(haut, ".mcp.json"), JSON.stringify({ mcpServers: { "plus-haut": {} } }));
+  fs.writeFileSync(path.join(dossier, ".mcp.json"), JSON.stringify({ mcpServers: { ici: {} } }));
+  const cc = new ClaudeCode({ lieux: l, env: { BERLIOZ_CLAUDE: process.execPath }, ouvrirTerminal: () => ({ pid: 1, vivant: true, fin: new Promise(() => {}) }) });
+  const ecrits = (options) => { fs.mkdirSync(l.agent("essai-1").dossier, { recursive: true }); cc.lancer({ nom: "essai-1", dossier, lancement: "x" }, null, options); return lireJson(l.agent("essai-1").reglages).disabledMcpjsonServers; };
+  assert.equal(ecrits({}), undefined);
+  assert.equal(ecrits({ refuses: [] }), undefined);
+  assert.deepEqual(ecrits({ refuses: ["un-serveur"] }), ["un-serveur"]);
+  assert.deepEqual(ecrits({ refuses: null }), ["ici", "plus-haut"]);
+});
+
 test("envoi : le nom, et la reference qui choisit entre deux homonymes", () => {
   const vers = (to) => { const { vers: v, reference } = traduire({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_input: { to } }); return [v, reference]; };
   assert.deepEqual(vers("essai-1"), ["essai-1", undefined]);

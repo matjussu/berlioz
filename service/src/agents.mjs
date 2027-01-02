@@ -10,7 +10,7 @@ import { ecrireFichier, ecrireJson, heure, jour, lireJson } from "./fichiers.mjs
 import { PRINCIPAL, RESERVES, enNom, identifiant, lireNomAffiche, memeNom } from "./noms.mjs";
 import { dossierProjet } from "./projets.mjs";
 import { ErreurRequete, PERDU } from "./protocole.mjs";
-import { lireReglages } from "./reglages.mjs";
+import { lireReglages, serveursRefuses } from "./reglages.mjs";
 
 const TYPES = ["principal", "persistant", "travail", "equipier"];
 const DERIVES = ["reponse", "interruption"]; // devines, notes seulement s'ils changent quelque chose
@@ -692,6 +692,13 @@ export class Agents {
     try { return lireJson(this.lieux.reglages, {}).plein_ecran !== false; } catch (e) { this.noter(e.message); return true; }
   }
 
+  // `serveurs_refuses` de `berlioz.json`, relu a chaque lancement. Illisible : null, et le harnais refuse tous les
+  // serveurs declares par un dossier. Une faute de frappe ne doit pas relancer un serveur que l'utilisateur a refuse.
+  #refuses() {
+    if (this.sabotage.includes("refus-oublies")) return [];
+    try { return serveursRefuses(this.lieux); } catch (e) { this.noter(e.message); return null; }
+  }
+
   #demarrer(a, reprise) {
     const l = this.lieux.agent(a.fiche.nom);
     if (!fs.existsSync(a.fiche.dossier)) throw new ErreurRequete(`The folder ${a.fiche.dossier} is gone. Put it back, then try again.`);
@@ -702,7 +709,7 @@ export class Agents {
     // `attend` ne se pose qu'a la fin d'un tour : lui aussi etait au repos.
     a.relire = reprise && (!!a.fiche.attend || !["travaille", "interrompu", "demarre"].includes(a.vie.etat));
     const consigne = this.regles?.consigne(a.fiche) ?? null;
-    const options = { ...a.taille, ...this.regles?.moyens(a.fiche), accepte: this.#accord(a) === a.ici ? a.ici : null, pleinEcran: this.#pleinEcran() };
+    const options = { ...a.taille, ...this.regles?.moyens(a.fiche), accepte: this.#accord(a) === a.ici ? a.ici : null, pleinEcran: this.#pleinEcran(), refuses: this.#refuses() };
     const h = this.#harnais(a);
     const t = reprise ? h.reprendre(pour, consigne, options) : h.lancer(pour, consigne, options);
     a.terminal = t;
