@@ -54,7 +54,7 @@ function lireAttente(texte) {
     return { type: "agent", question: null, agent: nom, ...(/sous-agent/i.test(quoi) ? { sous_agent: true } : {}) };
   }
   if (!/^(?:une |la |ta )?r[ée]ponse/i.test(dit)) return { type: "ordre", question: null };
-  const citee = /«\s*(.+?)\s*»/.exec(dit)?.[1] ?? /:\s*(.+)$/.exec(dit)?.[1];
+  const citee = /«(.+)»/.exec(dit)?.[1].trim() ?? /:\s*(.+)$/.exec(dit)?.[1];
   return { type: "reponse", question: citee || dit };
 }
 
