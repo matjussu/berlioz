@@ -9,7 +9,8 @@ import { PORT, attendre, dors } from "./outils.mjs";
 
 const X = process.env.RECETTE_X || "/";
 export const PYTHON = process.env.RECETTE_PYTHON || "python3"; // avec Pillow, pour les captures
-const ECRAN = ":97";
+// RECETTE_AFFICHEUR : un autre numero, pour que deux recettes tournent en meme temps.
+const ECRAN = process.env.RECETTE_AFFICHEUR || ":97";
 
 // Ce qu'il faut a une fenetre pour s'afficher la, et la marque de cette recette sur tout ce qui en descend.
 const MARQUE = `RECETTE_ECRAN=${process.pid}`;
