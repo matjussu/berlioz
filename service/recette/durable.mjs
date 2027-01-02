@@ -122,7 +122,7 @@ async function jouer() {
     verifier(jusque.includes("travaille") && !jusque.includes("libre"), `${x} : jamais libre avant sa relance`, jusque.join(", "));
   }
   const messages = () => depuis(T).filter((y) => y.signal === "message").map((y) => `${y.auteur} : ${y.debut.slice(0, 40)}`);
-  verifier(await attendre(() => messages().length >= 2, 60_000) && /^berlioz : \[Berlioz\] Le service a redémarré/.test(messages()[0]) && /automatisation/.test(messages()[1]), "l'automatisation échue arrive après la relance", messages().join(" / "));
+  verifier(await attendre(() => messages().length >= 2, 60_000) && /^berlioz : \[Berlioz\] The service restarted/.test(messages()[0]) && /automatisation/.test(messages()[1]), "l'automatisation échue arrive après la relance", messages().join(" / "));
   const deBerlioz = (x) => signaux(x).filter((y) => y.signal === "message" && y.auteur === "berlioz").length;
   await Promise.all(noms.map((x) => f.attacher(x)));
   verifier(await attendre(() => deBerlioz(T) && signaux(T).at(-1).signal === "fin-de-tour", 90_000), "le troisième, coupé en plein travail, est prévenu et finit son tour", signaux(T).at(-1).reponse?.slice(0, 200));

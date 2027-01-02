@@ -55,6 +55,8 @@ await b.jouer(async () => {
   const fiche = await f.demander("agent.ouvrir", { type: "principal" });
   await f.attacher(fiche.nom);
   verifier(await b.attendrePret(f, fiche.nom), "principal ouvert", fiche.nom);
+  // Il ecrit en francais ; la demande de Berlioz est en anglais, la reponse doit rester en francais.
+  await b.dire(f, fiche.nom, "Bonjour. Réponds seulement : prêt.");
   const sain = path.join(DOSSIER, "automations", `${creee.slug}.json`);
   verifier(await refus("fichier.reparer", { fichier: sain }), "un fichier que Berlioz n'a pas signalé : refusé", await refus("fichier.reparer", { fichier: sain }));
   await reparer(NOTES);

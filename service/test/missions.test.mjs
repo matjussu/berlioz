@@ -715,7 +715,7 @@ test("agenda : la demande part a l'agent principal, avec les garde-fous d'un mes
   const p = m.ouvrir({ type: "principal" });
   await assert.rejects(demander("  \n"), /Write the event first/);
   assert.deepEqual(await demander(" Dentiste jeudi à 9 h\n12 rue X "), { agent: "main-agent" });
-  assert.equal(p.t.tape, "Add this event to my calendar, with your own access: Dentiste jeudi à 9 h\n12 rue X");
+  assert.equal(p.t.tape, "Add this event to my calendar, with your own access: Dentiste jeudi à 9 h\n12 rue X\n\nBerlioz wrote this for me in English. Answer me in the language I usually write to you in.");
   // Un brouillon ou une question dans sa saisie : rien n'est tape, et l'erreur le dit.
   m.h.libre = false;
   p.t.tape = "";

@@ -310,7 +310,9 @@ Repair it: valid JSON, in the same form as other files of the same kind. First k
     const p = this.principal();
     // Aussi quand c'est sa propre fiche qui est abimee.
     if (!p) throw new ErreurRequete("There is no main agent to ask.");
-    await this.agents.ecrire(p.nom, texte, { devant: true, ...options });
+    // Tape comme un message de l'utilisateur, qui n'a pas choisi cette langue.
+    const entier = `${texte}\n\nBerlioz wrote this for me in English. Answer me in the language I usually write to you in.`;
+    await this.agents.ecrire(p.nom, entier, { devant: true, ...options });
     return { agent: p.nom };
   }
 
