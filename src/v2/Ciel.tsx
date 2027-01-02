@@ -262,7 +262,7 @@ function useDemande({ service, nomme, onOuvrir }: { service: Service; nomme: (no
     ligne: (
       <>
         {ouvert && <Composeur texte={texte} onTexte={setTexte} exemple="Dentist, Friday at 15:00" libelle="The event, with its day and time" geste={enCours ? "Asking…" : "Ask"} enCours={enCours} onEnvoyer={envoyer} onFermer={fermer} />}
-        {ouvert && refus && <p className="rk-ciel-vide v2-jour-erreur"><RefusPrincipal refus={refus} service={service} /></p>}
+        {ouvert && refus && <p className="rk-ciel-vide v2-jour-erreur v2-jour-refus"><RefusPrincipal refus={refus} service={service} /></p>}
         {parti && (
           <p role="status" data-demande="" className="v2-composeur v2-demandee">
             <span>
@@ -311,7 +311,7 @@ function Notes({ notes, gestes, service }: { notes: Note[] | null; gestes: Geste
           </button>
         )}
       </Entete>
-      {ouvert && <Composeur texte={texte} onTexte={setTexte} exemple="Your note…" libelle="Text of the note" geste="Add" onEnvoyer={ajouter} onFermer={fermer} />}
+      {notes && ouvert && <Composeur texte={texte} onTexte={setTexte} exemple="Your note…" libelle="Text of the note" geste="Add" onEnvoyer={ajouter} onFermer={fermer} />}
       {!notes ? (
         <div className="rk-ciel-vide v2-notes-absentes">
           <p>Notes aren't available.</p>

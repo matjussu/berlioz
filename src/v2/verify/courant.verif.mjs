@@ -3,7 +3,8 @@
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/courant.verif.mjs`.
 // Falsifications : BERLIOZ_SABOTAGE=allumer (le service ne répond pas au rallumage), eteindre (l'agent
 // disparaît au lieu de s'éteindre), plier (la fenêtre ne garde rien), lire (la lecture ne finit jamais),
-// relire (la source reste injoignable), reparer (le service ne répond pas), notes (leur fichier reste abîmé).
+// relire (la source reste injoignable), reparer (le service ne répond pas), notes (leur fichier reste abîmé),
+// annonce (le service ne dit pas qu'elles s'abîment), nom (les boutons ne passent pas à la ligne).
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -200,6 +201,42 @@ try {
   await poser("main-agent", { etat: "libre" });
   await page.waitForTimeout(400);
   check((await page.locator("[data-note]").count()) === 3 && !/aren't available/.test(await notes.innerText()), "l'agent principal a fini son tour : elles reviennent seules");
+
+  // Abîmées pendant que la fenêtre est ouverte, une note en cours de frappe : dites aussitôt, sans rechargement.
+  const ABIMEES = { quoi: "notes", nom: "notes", fichier: "/home/example/Berlioz/notes.json", message: "Notes aren't available: their file is damaged." };
+  const annoncer = (a) => page.evaluate((x) => window.berliozExemple.annoncer("fichier.abime", x), a);
+  await ouvrir();
+  await page.getByRole("button", { name: "New note" }).click();
+  await page.getByLabel("Text of the note").fill("Call the bank");
+  if (sabotage !== "annonce") await annoncer(ABIMEES);
+  await page.waitForTimeout(300);
+  check((await page.locator("[data-note], .v2-composeur").count()) === 0 && /Notes aren't available\./.test(await notes.innerText()) && (await notes.locator('[data-action="reparer"]').count()) === 1, "abîmées fenêtre ouverte : le bloc le dit aussitôt, avec son bouton");
+  if (sabotage !== "annonce") {
+    await notes.locator('[data-action="reparer"]').click();
+    await notes.locator("[data-reparation]").waitFor();
+    await poser("main-agent", { etat: "libre" });
+    await page.locator("[data-note]").first().waitFor();
+    check((await page.getByLabel("Text of the note").inputValue()) === "Call the bank", "revenues, la note en cours de frappe est encore là");
+  }
+
+  // Le nom le plus long que le service accepte, 40 lettres : aucun bouton ne sort de son bloc.
+  await ouvrir(() => ({ agents: (l) => l.map((a) => (a.type === "principal" ? { ...a, nom_affiche: "The-one-who-follows-all-of-my-missions-ok" } : a)) }));
+  if (sabotage === "nom") await page.addStyleTag({ content: ".v2-regler { white-space: nowrap !important; max-width: none !important; }" });
+  await annoncer(ABIMEES);
+  await annoncer({ quoi: "automatisation", nom: "morning", fichier: "/home/example/Berlioz/automatisations/morning.json", message: "Damaged." });
+  await page.locator('[data-abimes] [data-action="reparer"]').waitFor();
+  for (const largeur of [1440, 1280, 1024, 960, 720]) {
+    await page.setViewportSize({ width: largeur, height: 800 });
+    await page.waitForTimeout(100);
+    const sortis = await page.evaluate(() => [...document.querySelectorAll('[data-action="reparer"]')].filter((b) => b.checkVisibility()).map((b) => {
+      const r = b.getBoundingClientRect(), c = (b.closest('[aria-label="Notes"]') ?? b.closest("[data-abimes]")).getBoundingClientRect();
+      return r.left >= c.left && r.right <= c.right && r.bottom <= c.bottom && /MISSIONS-OK TO REPAIR IT/i.test(b.innerText.replace(/\s+/g, " "));
+    }));
+    check(sortis.length === (largeur > 860 ? 2 : 1) && sortis.every(Boolean), `un nom de 40 lettres à ${largeur} px : ${sortis.length} bouton(s), ${sortis.filter((x) => !x).length} hors de son bloc`);
+    const cartes = await page.locator(".rk-ciel-carte").evaluateAll((l) => l.filter((e) => e.checkVisibility()).map((e) => Math.round(e.getBoundingClientRect().height)));
+    check(new Set(cartes).size <= 1, `et les cartes du jour gardent la même hauteur (${cartes.join(" et ") || "cachées"})`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   // --- les alertes et leur bouton ---
   await ouvrir();

@@ -81,8 +81,12 @@
 /* Trois lignes pile ne défilent pas d'un pixel. */
 .v2-accueil :is(.rk-creneau, .rk-mail, .rk-note):nth-child(3):last-child { height: 35px; border-bottom: 0; }
 .v2-accueil .rk-ciel-vide { min-height: 107px; padding: 10px 14px; font-size: 13.5px; }
-.v2-accueil .rk-ciel-vide.v2-jour-erreur { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 4px 12px; padding-block: 4px; border-bottom: 1px solid var(--filet); color: var(--rk-accent-txt); }
-/* La phrase et son bouton tiennent sur une ligne. */
+/* Une erreur : la phrase sur une ligne, son bouton dessous, à toutes les largeurs. Côte à côte, ils ne tenaient
+ * qu'à quelques pixels près, et « Retrying… » est plus long que « Retry ». */
+.v2-accueil .rk-ciel-vide.v2-jour-erreur { display: flex; flex: none; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; height: 53px; min-height: 0; padding-block: 4px; border-bottom: 1px solid var(--filet); color: var(--rk-accent-txt); }
+/* Un refus de l'agent principal, lui, peut être long. */
+.v2-accueil .rk-ciel-vide.v2-jour-refus { height: auto; min-height: 53px; }
+.v2-jour-erreur:not(.v2-jour-refus) > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-jour-erreur .v2-regler { padding-inline: 7px; font-size: 10px; letter-spacing: .06em; }
 .v2-accueil .rk-ciel-vide.v2-notes-absentes { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 /* La lecture : trois lignes hachurées, qu'un curseur lit une à une, la hachure fonçant derrière lui. */
@@ -116,11 +120,15 @@
 [data-devoile] > li { animation: v2-remplit .32s steps(6, end) .28s both; }
 [data-devoile] > li:nth-child(1) { animation-delay: 0s; }
 [data-devoile] > li:nth-child(2) { animation-delay: .14s; }
-/* Une erreur ne change pas la hauteur de la carte : elle défile avec la liste, sous l'en-tête. */
 .v2-accueil .v2-jour > section { height: 141px; overflow: hidden; }
-.v2-accueil .v2-jour > section:has(.v2-jour-erreur) { overflow-y: auto; background: inherit; }
-.v2-accueil .v2-jour > section:has(.v2-jour-erreur) .rk-ciel-entete { position: sticky; z-index: 1; top: 0; background: inherit; }
-.v2-accueil .v2-jour-erreur + :is(.rk-ciel-creneaux, .rk-ciel-mails) { height: auto; overflow: visible; }
+/* Sous une erreur, deux lignes entières restent lisibles : les deux cartes prennent 17 px de plus, 8 au-dessus
+ * et 9 au-dessous, dans l'air du ciel, et la page ne bouge pas. */
+.v2-accueil .rk-ciel-rangee:has(.v2-jour-erreur) > .rk-ciel-carte { margin-block: -8px -9px; }
+.v2-accueil .rk-ciel-rangee:has(.v2-jour-erreur) :is(.rk-ciel-notes, .v2-notes-absentes) { height: 124px; }
+.v2-accueil .v2-jour:has(.v2-jour-erreur) > section { display: flex; flex-direction: column; height: 158px; overflow-y: auto; background: inherit; }
+.v2-accueil .v2-jour > section:has(.v2-jour-erreur) .rk-ciel-entete { position: sticky; z-index: 1; top: 0; flex: none; background: inherit; }
+.v2-accueil .v2-jour-erreur ~ :is(.rk-ciel-creneaux, .rk-ciel-mails) { height: 71px; }
+.v2-accueil .v2-jour-erreur ~ .rk-ciel-vide:not(.v2-jour-erreur) { min-height: 0; }
 .v2-jour-vide .v2-lien:hover { color: var(--rk-text); }
 .v2-accueil :is(.rk-creneau-titre, .rk-note-texte, .rk-mail-de, .rk-mail-sujet) { font-size: 13.5px; }
 .v2-accueil .rk-creneau-plage { font-size: 11px; }
@@ -288,6 +296,9 @@
 /* --- créer un agent que l'on garde --- */
 .v2-creer .v2-choix button { padding: 8px 16px; }
 .v2-creer > .v2-reglage:not(label) { flex: none; }
+/* Un champ et un choix n'ont pas la même hauteur : la ligne les étire, et les titres restent alignés. */
+.v2-creer > .v2-reglage { align-self: stretch; }
+.v2-creer > .v2-reglage > :is(input, .v2-choix) { flex: 1; }
 .v2-creer :is(.v2-aide, .v2-refus), .v2-regard { font-family: var(--v2-lecture); }
 .v2-creer .v2-aide { font-size: 13.5px; }
 .v2-regard { display: grid; gap: 14px; font-size: 14px; line-height: 1.45; }
@@ -315,8 +326,9 @@
   .v2-accueil :is(.rk-creneau, .rk-mail, .rk-note) { gap: 8px; padding-inline: 10px; }
   .v2-accueil .rk-creneau { grid-template-columns: 78px minmax(0, 1fr) auto; }
   .v2-accueil .rk-creneau-plage { letter-spacing: 0; }
-  /* Le bouton dessous, toujours : « Retrying… » est plus long que « Retry » et le ferait sauter de ligne. */
-  .v2-accueil .rk-ciel-vide.v2-jour-erreur { flex-direction: column; align-items: flex-start; padding-inline: 10px; }
+  .v2-accueil .rk-ciel-vide.v2-jour-erreur { padding-inline: 10px; }
+  .v2-accueil .rk-ciel-vide.v2-notes-absentes { gap: 5px; padding: 8px 10px; }
+  .v2-notes-absentes .v2-regler { letter-spacing: .04em; }
   .v2-resume [data-avatar] + [data-avatar] { margin-left: -16px; }
   .v2-composeur { gap: 4px; padding-right: 6px; }
   .v2-composeur .rk-champ { padding-inline: 7px; }
@@ -944,7 +956,8 @@ div.v2-avis { display: block; }
 .v2-bandeau ul { overflow: auto; flex: 1 1 100%; max-height: 22vh; }
 .v2-bandeau li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 5px 0; border-top: 1px solid var(--filet); }
 /* Le bouton qui règle une erreur, à la couleur de sa phrase. */
-.v2-regler { flex: none; padding: 5px 10px; border: 1px solid currentColor; background: none; font: 700 10.5px/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: inherit; cursor: pointer; }
+/* Il porte parfois un nom d'agent, qui peut être long : il passe à la ligne plutôt que de sortir de son bloc. */
+.v2-regler { flex: none; max-width: 100%; padding: calc(5px - .15em) 10px; border: 1px solid currentColor; background: none; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .14em; text-align: left; text-transform: uppercase; overflow-wrap: anywhere; color: inherit; cursor: pointer; }
 .v2-regler:hover { background: var(--rk-text); color: var(--rk-bg); }
 .v2-regler[aria-disabled] { border-style: dashed; cursor: progress; }
 /* Le branchement prend d'ordinaire quelques millisecondes : le dire tout de suite clignoterait. */

@@ -67,7 +67,10 @@ try {
     });
     check(textes === "5 h 100%, week 100%" && coupes === 0, `barre à ${largeur} px : « ${textes} », ${coupes} élément coupé`);
   }
-  for (const largeur of [1280, 1024, 960]) {
+  const LARGEURS = [1440, 1280, 1024, 960];
+  const haut = () => barre.locator("[data-agent]").first().evaluate((e) => e.getBoundingClientRect().top);
+  const hauts = [];
+  for (const largeur of LARGEURS) {
     await barre.setViewportSize({ width: largeur, height: 720 });
     await barre.waitForTimeout(100);
     const lignes = await barre.locator('.v2-jour-erreur > span').evaluateAll((l) => l.map((e) => {
@@ -76,6 +79,27 @@ try {
       return new Set([...plage.getClientRects()].map((r) => Math.round(r.top))).size;
     }));
     check(lignes.length === 1 && lignes[0] === 1, `erreur du jour à ${largeur} px : ${lignes.join()} ligne`);
+    // Mesuré sur la place, pas sur la police : WebKit écrit plus large que Chromium.
+    const { dessous, entiers, debord } = await barre.evaluate(() => {
+      const r = (e) => e.getBoundingClientRect();
+      const erreur = document.querySelector(".v2-jour-erreur"), bloc = erreur.closest("section"), liste = bloc.querySelector(".rk-ciel-creneaux");
+      liste.scrollTop = 0;
+      const bas = Math.min(r(bloc).bottom, r(liste).bottom);
+      return {
+        dessous: r(erreur.querySelector("button")).top >= r(erreur.querySelector("span")).bottom,
+        entiers: [...liste.querySelectorAll("[data-creneau]")].filter((e) => r(e).top >= r(erreur).bottom - 1 && r(e).bottom <= bas + 1).length,
+        debord: bloc.scrollHeight - bloc.clientHeight,
+      };
+    });
+    check(dessous && entiers >= 2 && debord === 0, `erreur du jour à ${largeur} px : bouton ${dessous ? "dessous" : "à côté"}, ${entiers} rendez-vous entiers, ${debord} px de trop`);
+    hauts.push(await haut());
+  }
+  await barre.locator('[data-action="reessayer"]').click();
+  await barre.locator(".v2-jour-erreur").waitFor({ state: "detached" });
+  for (const [i, largeur] of LARGEURS.entries()) {
+    await barre.setViewportSize({ width: largeur, height: 720 });
+    await barre.waitForTimeout(100);
+    check((await haut()) === hauts[i], `à ${largeur} px, l'erreur ne pousse pas la liste (${hauts[i]} puis ${await haut()})`);
   }
   await barre.close();
 
