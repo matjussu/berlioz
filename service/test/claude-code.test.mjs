@@ -272,6 +272,20 @@ test("serveurs refuses : dans les reglages de l'agent ; illisibles, tous ceux qu
   assert.deepEqual(ecrits({ refuses: null }), ["ici", "plus-haut"]);
 });
 
+test("greffons refuses : eteints par leur nom ; illisibles, tous ceux que les reglages de l'utilisateur nomment", () => {
+  const l = neuf();
+  const [config, dossier] = [jetable(), jetable()];
+  fs.mkdirSync(path.join(dossier, ".claude"));
+  fs.writeFileSync(path.join(config, "settings.json"), JSON.stringify({ enabledPlugins: { "general@ici": true } }));
+  fs.writeFileSync(path.join(dossier, ".claude", "settings.json"), JSON.stringify({ enabledPlugins: { "projet@ici": true } }));
+  const cc = new ClaudeCode({ lieux: l, env: { BERLIOZ_CLAUDE: process.execPath, CLAUDE_CONFIG_DIR: config }, ouvrirTerminal: () => ({ pid: 1, vivant: true, fin: new Promise(() => {}) }) });
+  const ecrits = (options) => { fs.mkdirSync(l.agent("essai-1").dossier, { recursive: true }); cc.lancer({ nom: "essai-1", dossier, lancement: "x" }, null, options); return lireJson(l.agent("essai-1").reglages).enabledPlugins; };
+  assert.equal(ecrits({}), undefined);
+  assert.equal(ecrits({ greffonsRefuses: [] }), undefined);
+  assert.deepEqual(ecrits({ greffonsRefuses: ["un@ici"] }), { "un@ici": false });
+  assert.deepEqual(ecrits({ greffonsRefuses: null }), { "projet@ici": false, "general@ici": false });
+});
+
 test("envoi : le nom, et la reference qui choisit entre deux homonymes", () => {
   const vers = (to) => { const { vers: v, reference } = traduire({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_input: { to } }); return [v, reference]; };
   assert.deepEqual(vers("essai-1"), ["essai-1", undefined]);

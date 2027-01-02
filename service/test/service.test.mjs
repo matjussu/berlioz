@@ -250,15 +250,16 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
   const pousses = [];
   const g = gestesReglages(l, (e, p) => pousses.push([e, p.reglages.liens.length]));
   const { liens: departs, ...reste } = g["reglages.lire"]();
-  assert.deepEqual(reste, { dossier_projets: null, principal: null, projets: [], plein_ecran: true, reprise_limite: true, serveurs_refuses: [] });
+  assert.deepEqual(reste, { dossier_projets: null, principal: null, projets: [], plein_ecran: true, reprise_limite: true, serveurs_refuses: [], greffons_refuses: [] });
   assert.deepEqual(departs.map((x) => x.url), ["https://github.com", "https://vercel.com", "https://claude.ai"]);
   g["reglages.ecrire"]({ dossier_projets: l.dossier, apparence: { theme: "nuit" } });
   const liens = [{ nom: "Docs", url: "https://example.org" }];
-  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], plein_ecran: true, reprise_limite: true, serveurs_refuses: [], apparence: { theme: "nuit" } });
+  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], plein_ecran: true, reprise_limite: true, serveurs_refuses: [], greffons_refuses: [], apparence: { theme: "nuit" } });
   for (const faux of [
     { liens: [{ nom: "x", url: "javascript:alert(1)" }] }, { liens: "x" }, { dossier_projets: "projets" },
     { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "x".repeat(41) } }, { principal: { nom: 3 } }, { plein_ecran: "false" }, { reprise_limite: "non" },
     { serveurs_refuses: "un-serveur" }, { serveurs_refuses: [""] }, { serveurs_refuses: [3] }, { serveurs_refuses: null },
+    { greffons_refuses: "un@ici" }, { greffons_refuses: ["sans-place"] }, { greffons_refuses: [3] },
   ]) assert.throws(() => g["reglages.ecrire"](faux), undefined, JSON.stringify(faux));
   assert.deepEqual(g["reglages.lire"]().liens, liens);
   assert.deepEqual(g["reglages.ecrire"]({ liens: [] }).liens, []);
@@ -294,8 +295,9 @@ test("serveurs refuses : relus a chaque lancement, reprise comprise, et tous ref
   const notes = [];
   agents.noter = (m) => notes.push(m);
   const vu = () => h.lances.at(-1).options.refuses;
+  const greffons = () => h.lances.at(-1).options.greffonsRefuses;
   const { nom } = agents.ouvrir({ type: "travail" });
-  assert.deepEqual(vu(), []);
+  assert.deepEqual([vu(), greffons()], [[], []]);
   const relance = async (ecrit) => {
     fs.writeFileSync(l.reglages, ecrit);
     await agents.eteindre(nom);
@@ -310,6 +312,11 @@ test("serveurs refuses : relus a chaque lancement, reprise comprise, et tous ref
   assert.deepEqual(notes, []);
   for (const casse of ["{", "null", '{ "serveurs_refuses": "un-serveur" }']) assert.equal(await relance(casse), null, casse);
   assert.match(notes.join(), /damaged.*must be a list of server names/s);
+  // Les greffons, de meme ; une liste fausse n'emporte pas l'autre.
+  assert.deepEqual([await relance('{ "greffons_refuses": ["un@ici"] }'), greffons()], [[], ["un@ici"]]);
+  assert.deepEqual([await relance('{ "serveurs_refuses": ["un-serveur"], "greffons_refuses": ["un"] }'), greffons()], [["un-serveur"], null]);
+  assert.match(notes.at(-1), /plugin names with their marketplace/);
+  assert.deepEqual([await relance("{"), greffons()], [null, null]);
 });
 
 test("noms : l'identifiant est fabrique, le nom affiche est celui de l'utilisateur", async () => {
