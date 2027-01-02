@@ -66,7 +66,9 @@ const envFinder = { HOME: os.homedir(), USER, PATH: `${FAUX}:/usr/bin:/bin:/usr/
 const ouvrir = () => { const p = spawn(path.join(APPLICATION, "Contents", "MacOS", "berlioz-window"), [], { env: envFinder, stdio: "ignore" }); p.on("exit", (c, s) => { p.fin = c ?? s; }); return p; };
 const quitter = async (pid) => { execFileSync(OUTIL, ["quitter", String(pid)]); return attendre(() => !vit(pid), 8000); };
 
-const PILOTE = `
+// `attendu` : le debut de la derniere reponse, sans espaces. L'agent peut ajouter une phrase apres celle qu'on lui demande.
+const PILOTE = (attendu) => `
+const ATTENDU = ${JSON.stringify(attendu)};
 const q = new URLSearchParams(location.search);
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 const trouver = async (f) => { for (let i = 0; i < 60; i++) { const v = f(); if (v) return v; await dors(250); } return null; };
@@ -79,17 +81,11 @@ const noter = (o) => new Promise((ok) => {
   const carte = await trouver(() => document.querySelector("button.rk-flotte-ouvrir"));
   const accueil = document.body.innerText.length;
   carte?.click();
-  const lignes = await trouver(() => { const t = document.querySelector(".xterm-rows")?.textContent ?? ""; return /figue-/.test(t) && t; });
+  const lignes = await trouver(() => { const t = document.querySelector(".xterm-rows")?.textContent ?? ""; return t.replace(/\\s+/g, "").includes(ATTENDU) && t; });
   const borne = (p) => Promise.race([p, dors(3000).then(() => { throw "sans reponse"; })]);
   const essais = await Promise.all(["plugin:app|version", "plugin:path|resolve_directory", "plugin:shell|execute", "plugin:window|get_all_windows"]
     .map((c) => borne(window.__TAURI_INTERNALS__.invoke(c, {})).then(() => "REUSSI " + c, () => null)));
-  // Terminal vide : la page dessine-t-elle ? Un ecran eteint ou une fenetre couverte suspend le dessin.
-  let images = 0;
-  const compter = () => { images++; requestAnimationFrame(compter); };
-  requestAnimationFrame(compter);
-  await dors(1000);
-  const dessin = { visible: document.visibilityState, images, lignes: document.querySelectorAll(".xterm-rows").length, apres: (document.querySelector(".xterm-rows")?.textContent ?? "").trim().length };
-  await noter({ dessin, agent: carte?.getAttribute("aria-describedby"), accueil, police: document.fonts.check('12px "Space Mono"'), lu: /figue-41/.test(lignes ?? ""), terminal: (lignes ?? "").trim().slice(-120), essais: essais.filter(Boolean), interne: !!window.__TAURI_INTERNALS__ });
+  await noter({ agent: carte?.getAttribute("aria-describedby"), accueil, police: document.fonts.check('12px "Space Mono"'), lu: !!lignes, terminal: (lignes ?? "").trim().slice(-120), essais: essais.filter(Boolean), interne: !!window.__TAURI_INTERNALS__ });
   document.querySelector('button[title^="https://github.com"]')?.click();
   await dors(1500);
   location.href = "https://exemple.invalid/navigation";
@@ -195,7 +191,6 @@ async function jouer() {
   console.log("\n6. Un vrai agent dans la fenêtre");
   const page = path.join(RACINE, "page");
   fs.cpSync(path.join(BASE, "app", "fenetre"), page, { recursive: true });
-  fs.writeFileSync(path.join(page, "pilote.js"), PILOTE);
   const html = lire(path.join(page, "v2.html"));
   fs.writeFileSync(path.join(page, "v2.html"), html.replace("</body>", '<script src="/pilote.js"></script></body>'));
   fs.writeFileSync(CONF, lire(CONF).replace(/^BERLIOZ_WINDOW=.*$/m, `BERLIOZ_WINDOW=${page}`));
@@ -206,7 +201,9 @@ async function jouer() {
   const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: nommer("fenetre") });
   await f.attacher(nom);
   verifier(await b.attendrePret(f, nom), "un vrai agent allumé", nom);
-  verifier(await b.dire(f, nom, "Réponds seulement ce mot : figue-41"), "il a répondu");
+  const reponse = await b.dire(f, nom, "Réponds seulement ce mot : figue-41");
+  verifier(reponse, "il a répondu", reponse);
+  fs.writeFileSync(path.join(page, "pilote.js"), PILOTE(reponse.replace(/[\s*`_#]+/g, "").slice(0, 12)));
   const avant = programme(nom);
   c = ouvrir();
   let lu = null;
