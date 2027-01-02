@@ -182,6 +182,8 @@ export function useService(creer?: (adresse: string) => Prise) {
       } else if (event === "fichier.abime") {
         const neuf = params as unknown as Abime;
         setAbimes((l) => [...l.filter((a) => a.fichier !== neuf.fichier), neuf]);
+        // Ce qui est à l'écran n'est plus ce que le service tient : rien ne s'y coche ni ne s'y ajoute.
+        if (neuf.quoi === "notes") setNotes(null);
       } else if (event === "graphe.change") {
         setPosees((params.positions as Record<string, Pos> | undefined) ?? {});
       } else if (event === "notes.change") {

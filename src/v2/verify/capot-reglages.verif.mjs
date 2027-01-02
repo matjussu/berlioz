@@ -1,6 +1,7 @@
 // Vérifie « Sous le capot » et les réglages sur les données d'exemple : le dessin et les
 // gestes, jamais le service. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/capot-reglages.verif.mjs`.
+// Falsification : BERLIOZ_SABOTAGE=titres (les champs de création se calent en bas).
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -94,6 +95,9 @@ try {
   await creer.click();
   await bloc.getByRole("alert").waitFor();
   check((await page.locator('[data-agent^="the-one"]').count()) === 0, "un nom refusé dit pourquoi, et ne crée rien");
+  if (process.env.BERLIOZ_SABOTAGE === "titres") await page.addStyleTag({ content: ".v2-creer > .v2-reglage { align-self: flex-end !important; }" });
+  const cales = await bloc.locator(".v2-reglage").evaluateAll((l) => l.slice(0, 2).map((e) => [e.firstElementChild, e.lastElementChild].map((x) => x.getBoundingClientRect())).map(([t, c]) => [t.top, c.top, c.bottom].join()));
+  check(cales.length === 2 && cales[0] === cales[1], `« Name » et « Where it works » à la même hauteur (${cales.join(" | ")})`);
   await nom.fill("My Chief");
   await creer.click();
   await page.locator('[data-fiche="my-chief"]').waitFor();
