@@ -12,43 +12,77 @@ import { attendre } from "./outils.mjs";
 export const REPERES = { lien: 'nav[aria-label="Links"] button[title^="https://github.com"]', agent: "[data-agent] > button", fiche: ".v2-fiche", fermer: ".v2-fiche [data-fermer]" };
 
 // Tourne dans la page. Un element cache, recouvert ou encore en mouvement n'a pas de repere.
-function mesurer(selecteurs) {
+function mesurer(selecteurs, suivis) {
   const ouverte = Math.round(performance.timeOrigin);
   let liaison = null;
   const Vraie = window.WebSocket;
   window.WebSocket = class extends Vraie { constructor(...a) { super(...a); liaison = this; } };
-  const dire = (cle, x, y) => liaison?.readyState === 1 && (liaison.send(JSON.stringify({ id: "repere", method: "graphe.placer", params: { nom: `repere ${cle} ${ouverte}`, x, y } })), true);
+  const envoyer = (nom, x, y) => liaison?.readyState === 1 && (liaison.send(JSON.stringify({ id: "repere", method: "graphe.placer", params: { nom, x, y } })), true);
+
+  // Ce qui arrive, dans l'ordre : garde tant que la page n'a pas de liaison.
+  const journal = [];
+  let n = 0;
+  const noter = (genre, cle, valeur = "") => journal.push(`${genre} ${cle} ${ouverte} ${n++} ${String(valeur).slice(0, 400)}`);
+  const vider = () => { while (journal.length && envoyer(journal[0], 0, 0)) journal.shift(); };
+
   const vu = {};
   const dit = {};
   setInterval(() => {
+    vider();
     for (const [cle, selecteur] of Object.entries(selecteurs)) {
       const e = document.querySelector(selecteur);
       const r = e?.getBoundingClientRect();
       const [x, y] = r ? [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] : [-1, -1];
       const ici = r?.width && e.contains(document.elementFromPoint(x, y)) ? [x, y] : [-1, -1];
-      if (String(ici) === String(vu[cle]) && String(ici) !== String(dit[cle]) && dire(cle, ...ici)) dit[cle] = ici;
+      if (String(ici) === String(vu[cle]) && String(ici) !== String(dit[cle]) && envoyer(`repere ${cle} ${ouverte}`, ...ici)) dit[cle] = ici;
       vu[cle] = ici;
     }
   }, 150);
-  addEventListener("click", (c) => { for (const [cle, s] of Object.entries(selecteurs)) if (c.isTrusted && c.target.closest(s)) dire(`clic-${cle}`, c.clientX, c.clientY); }, true);
+  addEventListener("click", (c) => { for (const [cle, s] of Object.entries(selecteurs)) if (c.isTrusted && c.target.closest(s)) noter("clic", cle); vider(); }, true);
+
+  // Un etat peut ne durer qu'un instant : suivi a chaque changement de la page, pas a la cadence des reperes.
+  const dernier = {};
+  new MutationObserver(() => {
+    for (const [cle, [selecteur, ...attributs]] of Object.entries(suivis)) {
+      const e = document.querySelector(selecteur);
+      const valeur = !e ? "" : attributs.length ? attributs.map((a) => e.getAttribute(a) ?? "-").join("/") : e.textContent;
+      if (valeur !== (dernier[cle] ?? "")) noter("suivi", cle, dernier[cle] = valeur);
+    }
+  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+
+  // En capture : un fichier qui ne se charge pas ne remonte pas jusqu'a la fenetre.
+  addEventListener("error", (e) => noter("erreur", "page", e.message || `${e.target?.tagName} ${e.target?.src ?? e.target?.href}`), true);
+  addEventListener("unhandledrejection", (e) => noter("erreur", "promesse", e.reason?.message ?? e.reason));
+  addEventListener("securitypolicyviolation", (e) => noter("erreur", "politique", `${e.violatedDirective} ${e.blockedURI}`), true);
+  const dire = console.error;
+  console.error = (...a) => { noter("erreur", "console", a.map(String).join(" ")); dire.apply(console, a); };
 }
 
-/** Ajoute les reperes, `{ cle: selecteur }`, a une page d'essai : une copie, jamais la fenetre construite. */
-export function poserReperes(dossier, selecteurs = REPERES) {
+/** Ajoute les reperes, `{ cle: selecteur }`, a une page d'essai : une copie, jamais la fenetre construite.
+ *  `suivis` : `{ cle: [selecteur, ...attributs] }`, le texte sans attribut. `plus` : du script en plus, pour un sabotage. */
+export function poserReperes(dossier, selecteurs = REPERES, suivis = {}, plus = "") {
   const page = path.join(dossier, "v2.html");
   const html = fs.readFileSync(page, "utf8");
   // Avant les scripts de la page : il doit voir passer sa liaison.
+  const balise = '<head><script src="/reperes.js"></script>';
   if (!html.includes("<head>")) throw new Error(`${page} : pas de <head> ou poser les reperes`);
-  fs.writeFileSync(page, html.replace("<head>", '<head><script src="/reperes.js"></script>'));
-  fs.writeFileSync(path.join(dossier, "reperes.js"), `(${mesurer})(${JSON.stringify(selecteurs)});`);
+  if (!html.includes(balise)) fs.writeFileSync(page, html.replace("<head>", balise));
+  fs.writeFileSync(path.join(dossier, "reperes.js"), `(${mesurer})(${JSON.stringify(selecteurs)}, ${JSON.stringify(suivis)});\n${plus}`);
 }
+
+const places = (f) => f.evenements.findLast((e) => e.event === "graphe.change")?.params.positions ?? {};
+
+/** Ce que la page ouverte apres `depuis` a note, dans l'ordre : `clic`, `suivi` ou `erreur`. */
+export const journal = (f, genre, depuis, cle = null) => Object.keys(places(f)).map((nom) => /^(\S+) (\S+) (\d+) (\d+) (.*)$/s.exec(nom))
+  .filter((m) => m && m[1] === genre && Number(m[3]) >= depuis && (!cle || m[2] === cle))
+  .sort((a, b) => a[3] - b[3] || a[4] - b[4]).map((m) => (cle ? m[5] : `${m[2]} : ${m[5]}`));
 
 /** La place d'un repere a l'instant, [x, y], dans la page ouverte apres `depuis` ; `null` s'il ne se montre pas. */
 export const ici = (f, cle, depuis) => {
-  const places = f.evenements.findLast((e) => e.event === "graphe.change")?.params.positions ?? {};
+  const la = places(f);
   const debut = `repere ${cle} `;
-  const [nom] = Object.keys(places).filter((n) => n.startsWith(debut) && Number(n.slice(debut.length)) >= depuis).sort().reverse();
-  return nom && places[nom].x >= 0 ? [places[nom].x, places[nom].y] : null;
+  const [nom] = Object.keys(la).filter((n) => n.startsWith(debut) && Number(n.slice(debut.length)) >= depuis).sort().reverse();
+  return nom && la[nom].x >= 0 ? [la[nom].x, la[nom].y] : null;
 };
 export const repere = (f, cle, depuis, ms = 8000) => attendre(() => ici(f, cle, depuis), ms);
 
@@ -56,8 +90,9 @@ export const repere = (f, cle, depuis, ms = 8000) => attendre(() => ici(f, cle, 
 export async function toucher(f, cle, depuis) {
   const place = await repere(f, cle, depuis);
   if (!place) return null;
+  const avant = journal(f, "clic", depuis, cle).length;
   cliquer(vues("Berlioz")[0], ...place);
-  return await repere(f, `clic-${cle}`, depuis, 3000) && place;
+  return await attendre(() => journal(f, "clic", depuis, cle).length > avant, 3000) && place;
 }
 
 /** L'agent ouvert d'un clic sur sa ligne. La page retient la fiche d'une ouverture a l'autre : deja la, le clic ne prouverait rien. */
