@@ -229,6 +229,9 @@
   .rk-chip-sq { width: 7px; height: 7px; flex: none; background: currentColor; }
   .rk-chip-sqh { width: 7px; height: 7px; flex: none; border: 1px solid currentColor; }
   /* ---------- Le ciel de l'accueil (couleurs : lib/ciel.ts) ---------- */
+  /* Rien de ce qui reste à l'écran n'anime sans fin `transform` ni `opacity` : WebKitGTK redessine alors la fenêtre soixante
+   * fois par seconde, même par pas, et sans carte graphique un cœur entier y passe (mesure du 02/01/2027, 104 %
+   * au repos). Une autre propriété, par pas, ne redessine qu'à chaque pas. Contrôle : service/recette/repos.mjs. */
   .rk-ciel {
     position: relative;
     flex: none;
@@ -256,8 +259,7 @@
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='30' y='28' width='24' height='6'/%3E%3Crect x='36' y='24' width='10' height='4'/%3E%3Crect x='78' y='8' width='16' height='4'/%3E%3Crect x='82' y='6' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
     -webkit-mask-size: 288px 120px;
     mask-size: 288px 120px;
-    right: -288px;
-    animation: rk-ciel-derive-2 140s linear infinite;
+    animation: rk-ciel-derive-2 160s steps(96) infinite;
   }
   .rk-ciel-nuages-1 {
     background-color: var(--ciel-nuage-1);
@@ -265,11 +267,11 @@
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='10' y='16' width='28' height='8'/%3E%3Crect x='14' y='12' width='10' height='4'/%3E%3Crect x='26' y='10' width='8' height='6'/%3E%3Crect x='16' y='8' width='6' height='4'/%3E%3Crect x='60' y='26' width='22' height='6'/%3E%3Crect x='64' y='22' width='8' height='4'/%3E%3Crect x='74' y='24' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
     -webkit-mask-size: 432px 180px;
     mask-size: 432px 180px;
-    left: -432px;
-    animation: rk-ciel-derive-1 90s linear infinite;
+    animation: rk-ciel-derive-1 90s steps(108) infinite;
   }
-  @keyframes rk-ciel-derive-1 { to { transform: translateX(432px); } }
-  @keyframes rk-ciel-derive-2 { to { transform: translateX(-288px); } }
+  /* Des pixels entiers, 4 et 3 ; le pas lointain tombe avec un pas proche sur deux, en un seul dessin. */
+  @keyframes rk-ciel-derive-1 { from { -webkit-mask-position-x: 186px; mask-position-x: 186px; } to { -webkit-mask-position-x: 618px; mask-position-x: 618px; } }
+  @keyframes rk-ciel-derive-2 { from { -webkit-mask-position-x: 0; mask-position-x: 0; } to { -webkit-mask-position-x: -288px; mask-position-x: -288px; } }
   .rk-ciel[data-cache] .rk-ciel-couche { animation-play-state: paused; }
   .rk-ciel-rangee {
     position: relative;
@@ -594,16 +596,17 @@
     width: 4px;
     height: 28px;
     background: var(--rk-rule);
-    transform: scaleY(.43);
+    clip-path: inset(28.5% 0);
     animation: rk-sismo-eq-a .8s steps(2, jump-none) infinite;
   }
-  .rk-sismo-onde i:nth-child(2) { animation-name: rk-sismo-eq-b; animation-delay: .15s; }
-  .rk-sismo-onde i:nth-child(3) { animation-delay: .3s; }
-  .rk-sismo-onde i:nth-child(4) { animation-name: rk-sismo-eq-b; animation-delay: .45s; }
-  .rk-sismo-onde i:nth-child(5) { background: var(--rk-accent); animation-name: rk-sismo-eq-c; animation-delay: .6s; }
-  @keyframes rk-sismo-eq-a { 0%, 100% { transform: scaleY(.21); } 50% { transform: scaleY(.86); } }
-  @keyframes rk-sismo-eq-b { 0%, 100% { transform: scaleY(.57); } 50% { transform: scaleY(.29); } }
-  @keyframes rk-sismo-eq-c { 0%, 100% { transform: scaleY(.36); } 50% { transform: scaleY(1); } }
+  /* Des retards d'un même pas : les cinq barres changent ensemble, cinq dessins par seconde au lieu de douze. */
+  .rk-sismo-onde i:nth-child(2) { animation-name: rk-sismo-eq-b; animation-delay: .2s; }
+  .rk-sismo-onde i:nth-child(3) { animation-delay: .4s; }
+  .rk-sismo-onde i:nth-child(4) { animation-name: rk-sismo-eq-b; animation-delay: .6s; }
+  .rk-sismo-onde i:nth-child(5) { background: var(--rk-accent); animation-name: rk-sismo-eq-c; animation-delay: .8s; }
+  @keyframes rk-sismo-eq-a { 0%, 100% { clip-path: inset(39.5% 0); } 50% { clip-path: inset(7% 0); } }
+  @keyframes rk-sismo-eq-b { 0%, 100% { clip-path: inset(21.5% 0); } 50% { clip-path: inset(35.5% 0); } }
+  @keyframes rk-sismo-eq-c { 0%, 100% { clip-path: inset(32% 0); } 50% { clip-path: inset(0); } }
   .rk-sismo-pouls { position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1px; overflow: hidden; }
   .rk-sismo-pouls::after {
     content: "";
