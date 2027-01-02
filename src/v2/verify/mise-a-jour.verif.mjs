@@ -54,7 +54,7 @@ async function installer(commit) {
   fs.writeFileSync(path.join(app, "version"), `version=0.1.0\ncommit=${commit}\n`);
   await new Promise((ok, non) => {
     service = spawn(process.execPath, [path.join(app, "service", "bin", "berlioz-service.mjs")], {
-      env: { PATH: process.env.PATH, HOME: racine, BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: String(PORT), BERLIOZ_CLAUDE: faux, BERLIOZ_FENETRE: path.join(app, "fenetre") },
+      env: { PATH: process.env.PATH, HOME: racine, BERLIOZ_HOME: dossier, BERLIOZ_PORT: String(PORT), BERLIOZ_CLAUDE: faux, BERLIOZ_WINDOW: path.join(app, "fenetre") },
     });
     service.once("exit", (code) => non(new Error(`le service s'est arrêté (${code})`)));
     service.stdout.on("data", (d) => /ws:\/\//.test(d) && ok());

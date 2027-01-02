@@ -60,7 +60,7 @@ const FICHES = (): FicheAgent[] => [
 const PERSISTANTS = (): FicheAgent[] => [
   fiche("communication", { nom_affiche: "Communication", type: "persistant", dossier: "/home/example/agents/communication", etat: "travaille", depuis: ilYA(6), activite: gestes([5.8, L], [5.1, L], [4.2, E], [2.4, L], [1.1, E]) }),
   fiche("production", { nom_affiche: "Production", type: "persistant", dossier: "/home/example/agents/production", depuis: ilYA(52), activite: [] }),
-  fiche("personal", { nom_affiche: "Personal", type: "persistant", dossier: "/home/example/Berlioz/persistants/personal", etat: "eteint", depuis: ilYA(1500), jauge: null }),
+  fiche("personal", { nom_affiche: "Personal", type: "persistant", dossier: "/home/example/Berlioz/permanent/personal", etat: "eteint", depuis: ilYA(1500), jauge: null }),
 ];
 const COURRIER_PERSISTANTS = (): LigneCourrier[] => [
   { heure: ilYA(55), de: "communication", vers: "production", ...ecrit("Is the new home page live? I'd like to announce it this afternoon."), refuse: false, remis: true },
@@ -83,7 +83,7 @@ const EXAMEN = (dossier: string): Examen => ({
 const heureLocale = (min: number) => {
   const d = new Date(Date.now() - min * 60_000);
   const n = (x: number) => String(x).padStart(2, "0");
-  return `${n(d.getDate())}/${n(d.getMonth() + 1)} ${n(d.getHours())}h${n(d.getMinutes())}`;
+  return `${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())} ${n(d.getHours())}:${n(d.getMinutes())}`;
 };
 
 function mission(agent: string, projet: string | null, min: number, s: Partial<Sections>, equipiers: [string, string, string][] = []): Mission {
@@ -152,11 +152,11 @@ const MISSIONS = (): Record<string, Mission> => ({
     objectif: "The catalog can be filtered by price and by availability.",
     taches: [{ etat: "fait", texte: "Filter by price" }, { etat: "fait", texte: "Filter by availability" }],
     compte_rendu: {
-      "Ce que tu voulais": "Find an item without going through the whole catalog.",
-      "Ce qui est fait": "- Both filters work together\n- A chosen filter stays when you go back",
-      "Ce qui reste": "- Rebuild the checkout\n- Sort by newest",
-      "Les difficultés": "None.",
-      "Les règles à revoir": "Nothing.",
+      "What you wanted": "Find an item without going through the whole catalog.",
+      "What is done": "- Both filters work together\n- A chosen filter stays when you go back",
+      "What is left": "- Rebuild the checkout\n- Sort by newest",
+      "Difficulties": "None.",
+      "Rules to review": "Nothing.",
     },
   }), 3180),
 });
@@ -181,7 +181,7 @@ const PROJETS = (): Projet[] => {
         { date: jourDate(3), texte: "The catalog is filtered, not browsed." },
         { date: null, texte: "All prices include taxes." },
       ],
-      artefacts: [["Checkout flow.md", "texte"], ["cart-mockup.html", "page"], ["home.png", "image"], ["test screenshots", "dossier"]].map(([nom, type]) => ({ nom, type, chemin: `/home/example/projects/shop/.berlioz/artefacts/${nom}` })),
+      artefacts: [["Checkout flow.md", "texte"], ["cart-mockup.html", "page"], ["home.png", "image"], ["test screenshots", "dossier"]].map(([nom, type]) => ({ nom, type, chemin: `/home/example/projects/shop/.berlioz/artifacts/${nom}` })),
       description: "The online shop: catalog, cart, payment.",
       liens: [{ nom: "GitHub repository", url: "https://github.com" }, { nom: "Mockups", url: "https://example.invalid/mockups" }],
       documents: ["README.md", "CLAUDE.md", "docs/DELIVERY.md", "docs/.draft.md"].map((d) => ({ nom: d.split("/").pop()!, chemin: `/home/example/projects/shop/${d}` })),
@@ -261,7 +261,7 @@ const AUJOURDHUI = (): Aujourdhui => ({
 /** Un carré orange, pour voir une image s'ouvrir. */
 const IMAGE = "R0lGODdhAQABAIAAAP9KAAAAACwAAAAAAQABAAACAkQBADs=";
 
-const MAQUETTES = `Both mockups are ready, screenshots in artefacts/. Before you choose, here is what changes from one to the other.
+const MAQUETTES = `Both mockups are ready, screenshots in artifacts/. Before you choose, here is what changes from one to the other.
 
 The first one shows the total, delivery included, from the very first screen. It is longer: on a small phone you scroll once before the button. The second one keeps the total for the end, and takes one more click.
 
@@ -325,9 +325,9 @@ const capot = (nom: string): Capot => {
     constate: !neuf,
     harnais: { nom: "claude-code", version: "2.1.358" },
     lance: ilYA(320),
-    commande: ["/usr/local/bin/claude", "--name", nom, "--settings", `/home/example/Berlioz/agents/${nom}/reglages.json`, "--append-system-prompt", consigne],
+    commande: ["/usr/local/bin/claude", "--name", nom, "--settings", `/home/example/Berlioz/agents/${nom}/settings.json`, "--append-system-prompt", consigne],
     consigne,
-    reglages: { fichier: `/home/example/Berlioz/agents/${nom}/reglages.json`, signaux: ["SessionStart", "PreToolUse", "Stop"], permissions: ["Edit(mission.md)", "Bash(berlioz teammate *)"] },
+    reglages: { fichier: `/home/example/Berlioz/agents/${nom}/settings.json`, signaux: ["SessionStart", "PreToolUse", "Stop"], permissions: ["Edit(mission.md)", "Bash(berlioz teammate *)"] },
     fichiers: [
       { chemin: "/home/example/.claude/CLAUDE.md", type: "User", taille: 4300 },
       { chemin: "/home/example/projects/shop/CLAUDE.md", type: "Project", taille: 31000 },
@@ -511,11 +511,11 @@ export function priseExemple(): Prise {
         poserMission(nom, { ...m, faits: { ...m.faits!, etat: "en-cloture" } });
         setTimeout(() => {
           const compte_rendu = {
-            "Ce que tu voulais": m.sections.objectif,
-            "Ce qui est fait": "- The mockup in three steps\n- The cart page, with delivery costs",
-            "Ce qui reste": "- Address and delivery\n- Payment",
-            "Les difficultés": "The total changed afterwards: the costs came in too late.",
-            "Les règles à revoir": "Nothing.",
+            "What you wanted": m.sections.objectif,
+            "What is done": "- The mockup in three steps\n- The cart page, with delivery costs",
+            "What is left": "- Address and delivery\n- Payment",
+            "Difficulties": "The total changed afterwards: the costs came in too late.",
+            "Rules to review": "Nothing.",
           };
           poserMission(nom, { ...m, faits: { ...m.faits!, etat: "close", close: ilYA(0) }, sections: { ...m.sections, compte_rendu } });
           for (const a of agents.filter((x) => x.nom === nom || x.parent === nom)) {
@@ -558,7 +558,7 @@ export function priseExemple(): Prise {
         if (p.type === "principal") {
           const nom_affiche = reglages.principal?.nom || "main";
           const id = nom_affiche.toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
-          const neuf = fiche(id === "main" ? PRINCIPAL : id, { nom_affiche, type: "principal", dossier: reglages.principal?.dossier || `/home/example/Berlioz/persistants/${id}`, etat: "demarre", depuis: ilYA(0), jauge: null });
+          const neuf = fiche(id === "main" ? PRINCIPAL : id, { nom_affiche, type: "principal", dossier: reglages.principal?.dossier || `/home/example/Berlioz/permanent/${id}`, etat: "demarre", depuis: ilYA(0), jauge: null });
           agents = [neuf, ...agents];
           return neuf;
         }
@@ -567,7 +567,7 @@ export function priseExemple(): Prise {
           if (nom_affiche.length > 40) return refuser("This name is too long. Keep it under 41 characters.");
           if (agents.some((a) => a.nom_affiche.toLowerCase() === nom_affiche.toLowerCase())) return refuser(`Another agent is already called ${nom_affiche}. Choose another name.`);
           const id = nom_affiche.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-          const neuf = fiche(id, { nom_affiche, type: "persistant", dossier: String(p.dossier ?? `/home/example/Berlioz/persistants/${id}`), etat: "demarre", depuis: ilYA(0), jauge: null });
+          const neuf = fiche(id, { nom_affiche, type: "persistant", dossier: String(p.dossier ?? `/home/example/Berlioz/permanent/${id}`), etat: "demarre", depuis: ilYA(0), jauge: null });
           agents = [...agents, neuf];
           return { ...neuf, avertissement: depart.avertissement ?? null };
         }

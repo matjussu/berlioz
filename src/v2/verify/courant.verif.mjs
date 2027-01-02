@@ -223,7 +223,7 @@ try {
   await ouvrir(() => ({ agents: (l) => l.map((a) => (a.type === "principal" ? { ...a, nom_affiche: "The-one-who-follows-all-of-my-missions-ok" } : a)) }));
   if (sabotage === "nom") await page.addStyleTag({ content: ".v2-regler { white-space: nowrap !important; max-width: none !important; }" });
   await annoncer(ABIMEES);
-  await annoncer({ quoi: "automatisation", nom: "morning", fichier: "/home/example/Berlioz/automatisations/morning.json", message: "Damaged." });
+  await annoncer({ quoi: "automatisation", nom: "morning", fichier: "/home/example/Berlioz/automations/morning.json", message: "Damaged." });
   await page.locator('[data-abimes] [data-action="reparer"]').waitFor();
   for (const largeur of [1440, 1280, 1024, 960, 720]) {
     await page.setViewportSize({ width: largeur, height: 800 });
@@ -250,7 +250,7 @@ try {
     await alerte.locator('[data-action="suivre-alerte"]').click();
   };
   const alerter = (nom, type, plus = {}) => () => page.evaluate((a) => window.berliozExemple.alerter(...a), [nom, type, plus]);
-  await suite(alerter("app-1", "compte-rendu-incomplet", { manque: ["Ce qui reste"] }), "app-1 didn't finish its report.", "open app-1");
+  await suite(alerter("app-1", "compte-rendu-incomplet", { manque: ["What is left"] }), "app-1 didn't finish its report.", "open app-1");
   await page.locator('[data-fiche="app-1"] [role="tab"][aria-selected="true"]', { hasText: /mission/i }).waitFor();
   check((await alerte.count()) === 0, "elle ouvre la mission, et s'en va");
   await page.locator('[data-fiche="app-1"] [data-fermer]').click();
