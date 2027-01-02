@@ -258,6 +258,7 @@ export function FicheAgent({
   demande,
   onOuvrir,
   onFermer,
+  onLue,
 }: {
   agent: Agent;
   demande: Demande | null;
@@ -265,6 +266,8 @@ export function FicheAgent({
   service: Service;
   onOuvrir: (nom: string) => void;
   onFermer: () => void;
+  /** Ce que la fiche montre, à chaque changement. */
+  onLue: (d: Demande) => void;
 }) {
   const [onglet, setOnglet] = useState<Onglet>("terminal");
   const [avec, setAvec] = useState<string | null>(null);
@@ -273,6 +276,7 @@ export function FicheAgent({
     setOnglet(demande.onglet);
     setAvec(demande.avec ?? null);
   }, [demande, agent.nom]);
+  useEffect(() => onLue({ nom: agent.nom, onglet, ...(avec ? { avec } : {}) }), [agent.nom, onglet, avec]);
   const [voirEquipiers, setVoirEquipiers] = useState(false);
   const [geste, setGeste] = useState(false);
   const [avis, setAvis] = useState<string | null>(null);

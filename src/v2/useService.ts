@@ -7,6 +7,7 @@ import { cleArete, type Pulse } from "./lib/pulse-graphe";
 import { conclure, poserFiche, poserGeste, poserJauge } from "./agents";
 import type { Alerte } from "./avis";
 import type { Pos } from "./graphe-calcul";
+import { suivreVersion } from "./reprise";
 import { libelleTitre, type Missions } from "./mission";
 import type { Abime, EtatService, FicheAgent, Geste, Harnais, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
 
@@ -52,6 +53,9 @@ export function useService(creer?: (adresse: string) => Prise) {
   const [reparations, setReparations] = useState<Record<string, string>>({});
   const [erreur, setErreur] = useState<string | null>(null);
   const [alerte, setAlerte] = useState<Alerte | null>(null);
+  /** Le service a été mis à jour depuis que cette page est ouverte. */
+  const [perimee, setPerimee] = useState(false);
+  const refVersion = useRef(suivreVersion());
   const [echanges, setEchanges] = useState<Echange[]>([]);
 
   const refCreer = useRef(creer);
@@ -204,6 +208,7 @@ export function useService(creer?: (adresse: string) => Prise) {
     () =>
       client.demander<EtatService>("service.etat").then(
         (e) => {
+          if (e) setPerimee(refVersion.current(e));
           setHarnaisRefuse(e?.harnais.find((h) => !h.convient) ?? null);
           setAbimes(e?.abimes ?? []);
         },
@@ -383,6 +388,9 @@ export function useService(creer?: (adresse: string) => Prise) {
     terminer,
     alerte,
     oublierAlerte: useCallback(() => setAlerte(null), []),
+    /** Une alerte d'avant le rechargement ne remplace pas une plus récente. */
+    rendreAlerte: useCallback((a: Alerte | null) => setAlerte((l) => l ?? a), []),
+    perimee,
     allumerEquipier: useCallback(
       (parent: string, role: string) => geste("agent.ouvrir", { type: "equipier", parent, role }),
       [geste],

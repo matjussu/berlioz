@@ -1,5 +1,6 @@
 // L'assemblage : la porte des signaux, les agents, les fenetres.
 import { randomBytes } from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { Abimes } from "./abimes.mjs";
 import { Agents } from "./agents.mjs";
@@ -22,6 +23,8 @@ import { ouvrirTerminal } from "./terminal.mjs";
 import { Trousseau } from "./trousseau.mjs";
 
 const VERSION = lireJson(new URL("../package.json", import.meta.url)).version;
+// Pose a l'installation ; `null` depuis les sources. Lu au demarrage : la mise a jour remplace ce fichier.
+const COMMIT = (() => { try { return /^commit=(.*)$/m.exec(fs.readFileSync(new URL("../../version", import.meta.url), "utf8"))?.[1] ?? null; } catch { return null; } })();
 
 export async function demarrerService({ dossier, port, noter = console.log, sabotage = process.env.BERLIOZ_SABOTAGE ?? "", fenetre = process.env.BERLIOZ_FENETRE || undefined }) {
   const l = lieux(path.resolve(dossier));
@@ -59,7 +62,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
     return abimes.lister();
   };
   const etat = async () => ({
-    version: VERSION, dossier: l.dossier, abimes: abimesDuMoment(),
+    version: VERSION, commit: COMMIT, dossier: l.dossier, abimes: abimesDuMoment(),
     harnais: await Promise.all(Object.values(harnais).map(async (h) => ({ nom: h.nom, ...(await h.exigence()) }))),
   });
 

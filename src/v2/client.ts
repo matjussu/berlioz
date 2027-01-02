@@ -107,6 +107,11 @@ export class ClientService {
     });
   }
 
+  /** Une réponse est attendue : recharger la page la perdrait. */
+  get occupe(): boolean {
+    return this.attentes.size > 0;
+  }
+
   private poserLiaison(l: Liaison): void {
     if (this.liaison === l) return;
     this.liaison = l;
