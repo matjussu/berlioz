@@ -1,7 +1,7 @@
 // L'icône d'un agent. Son cadre dit la même chose que la puce ; l'accueil s'en passe,
 // l'état y est déjà écrit sur la ligne.
 
-import { iconeAgent } from "./icone";
+import { iconeAgent } from "./iconeAgent";
 import { attendReprise } from "./agents";
 import type { EtatAgent, FicheAgent } from "./types";
 

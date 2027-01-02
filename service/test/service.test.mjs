@@ -51,7 +51,7 @@ test("accord de confiance : celui du dossier reel ou l'agent a parle, jamais cel
   (await accepte(lien)).dire("allume");
   assert.deepEqual([(await accepte(lien)).dit, (await accepte(ici)).dit], [ici, ici], "le dossier reel, par son lien ou non");
   assert.equal((await accepte(la)).dit, null, "fiche changee");
-  fs.rmSync(lien);
+  fs.unlinkSync(lien); // `rmSync` refuse un lien vers un dossier sous Node 24.8 (Mac, 02/01/2027)
   fs.symlinkSync(la, lien);
   assert.equal((await accepte(lien)).dit, null, "lien change");
   (await accepte(la)).dire("allume");

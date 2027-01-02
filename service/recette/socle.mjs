@@ -114,7 +114,7 @@ async function jouer() {
   f.evenements.length = 0;
   process.kill(JSON.parse(fs.readFileSync(programme, "utf8")).pid, "SIGKILL");
   verifier(await f.attendreEtat(nom, "interrompu", 5000), "état interrompu");
-  verifier(f.evenements.some((e) => e.event === "alerte" && e.params.agent.nom === nom), "alerte reçue");
+  verifier(await attendre(() => f.evenements.some((e) => e.event === "alerte" && e.params.agent.nom === nom), 2000), "alerte reçue");
   const pourquoi = (await f.demander("agents.lister"))[0].interruption;
   verifier(pourquoi?.cause === "programme-arrete" && pourquoi.signal === 9 && Date.now() - Date.parse(pourquoi.quand) < 10_000, "la raison est dite", JSON.stringify(pourquoi));
 

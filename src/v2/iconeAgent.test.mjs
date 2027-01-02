@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { avatarAgent } from "./lib/agentAvatar.ts";
-import { iconeAgent, sansCouleur } from "./icone.ts";
+import { iconeAgent, sansCouleur } from "./iconeAgent.ts";
 
 const noms = ["main", "website-2", ...["app", "shop", "work", "report", "site"].flatMap((p) => Array.from({ length: 60 }, (_, i) => `${p}-${i}`))];
 const formes = (svg) => svg.replace(/#[0-9a-f]{6}/gi, "#");

@@ -424,7 +424,7 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
 - S'il a déjà choisi, Berlioz ne pose rien : `tui` dans ses réglages Claude Code ou ceux du projet, `CLAUDE_CODE_NO_FLICKER` ou `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` dans son environnement ou dans la clé `env` de ces réglages.
 - La souris est alors à Claude Code : un clic sur un choix de permission vaut réponse, aussitôt (mesuré le 29/12). Maj+glisser garde la sélection du terminal.
 - En plein écran, un programme ne redessine que ce qui change, et efface tout en sortant. Le service rejoue donc une photo de l'écran : à une fenêtre qui s'attache quand le début de son tampon a été jeté, et pour un agent éteint, qui montre sa dernière page, sans l'historique au-dessus.
-- Affichage en préversion chez Anthropic, déjà d'office pour qui a commencé Claude Code à partir du 6 mai 2026, d'après sa documentation lue le 29/12. Mac : pas essayé.
+- Affichage en préversion chez Anthropic, déjà d'office pour qui a commencé Claude Code à partir du 6 mai 2026, d'après sa documentation lue le 29/12. Mac Intel : **prouvé** le 02/01/2027 (`recette/socle.mjs`, `recette/missions.mjs`).
 
 **L'installation** (`packaging/`). Tout est sous `~/.local/share/berlioz/` :
 
@@ -457,7 +457,7 @@ L'application n'est pas signée : Gatekeeper la refuserait si elle portait la ma
 - `sh install.sh ARCHIVE` : un fichier, une adresse `https`, ou l'adresse d'une version publiée (`…/releases/latest/download`, l'archive « with-node » du système y est prise). Une archive téléchargée est comparée à son `.sha256`. Tout ce qui manque est dit d'un coup, et rien n'est posé. Jamais de `sudo`.
 - Une deuxième installation est une mise à jour : service arrêté, `app/` remplacé, service relancé s'il tournait. Agents, réglages et corrections de `launcher.conf` restent ; seule une valeur qui ne marche plus est refaite. Si la nouvelle version ne démarre pas, l'ancienne revient.
 - `berlioz uninstall` enlève ce qui est listé plus haut et dit ce qui reste : le dossier de Berlioz, les `.berlioz/` des projets, la mémoire de la fenêtre (`eu.berlioz.window` dans les données et le cache de l'utilisateur), les accès du trousseau.
-- L'installation n'écrit ni dans `~/.claude`, ni dans le dossier de Berlioz. **Prouvé** le 29/12 : Linux (`recette/installation.mjs`), Mac Intel (`recette/installation-mac.mjs`). Apple Silicon : rien n'a été fabriqué ni essayé.
+- L'installation n'écrit ni dans `~/.claude`, ni dans le dossier de Berlioz. **Prouvé** le 29/12 : Linux (`recette/installation.mjs`), Mac Intel (`recette/installation-mac.mjs`, rejouée le 02/01/2027 avec les noms anglais). Apple Silicon : rien n'a été fabriqué ni essayé.
 
 **L'accès à distance de Claude Code**. Berlioz ne change pas ce réglage. S'il est actif pour toutes les sessions (`/config`, ou `remoteControlAtStartup` dans les réglages de l'utilisateur), chaque agent de Berlioz apparaît dans l'application Claude de l'utilisateur, sous son nom Berlioz (celui de `--name`), et seulement pour son compte. Un `false` dans les réglages d'un projet l'en retire. C'est ce que dit la documentation de Claude Code, lue le 29/12.
 
