@@ -388,7 +388,7 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
   - Le nom est celui que Claude Code emploie, avec sa place de marché ; un nom bien formé mais mal écrit n'éteint rien et ne se signale pas.
   - Tout le greffon est éteint, ses skills et ses commandes compris, pas seulement son serveur.
   - Il prend au prochain lancement de chaque agent, sans redémarrer le service.
-  - Il ne vaut que pour l'agent lancé par Berlioz : un `claude` que cet agent lancerait lui-même dans son terminal charge les greffons de l'utilisateur.
+  - Il ne vaut que pour l'agent lancé par Berlioz : un `claude` que cet agent lancerait lui-même dans son terminal charge les greffons de l'utilisateur (déduit, pas essayé).
   - Un greffon imposé par les réglages gérés de la machine ne s'éteint pas ainsi, selon la documentation de Claude Code.
   - Si `berlioz.json` ou cette liste est illisible, Berlioz éteint pour ce lancement tous les greffons nommés dans les réglages de l'utilisateur et du projet, et l'écrit dans son journal.
   - **Prouvé** le 02/01/2027 (`recette/greffons.mjs`, 2.1.358, faux compte et faux greffons) : serveur et crochet d'un greffon refusé ne partent plus, allumé par le projet ou par l'utilisateur. Pas essayé : un greffon dont un autre, resté allumé, dépend.
