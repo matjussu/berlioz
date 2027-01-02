@@ -28,7 +28,7 @@ async function ouvrir(fenetre) {
 }
 
 function construire() {
-  const racine = jetable("berlioz-fenetre-");
+  const racine = jetable("berlioz-window-");
   const d = path.join(racine, "dist-v2");
   fs.mkdirSync(path.join(d, "assets"), { recursive: true });
   const poser = (f, t) => fs.writeFileSync(path.join(d, f), t);

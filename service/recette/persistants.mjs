@@ -32,7 +32,7 @@ await b.jouer(async () => {
   for (const n of ["principal", "veille", "communication", "production", path.join("projets", PROJET)]) preparerDossier(chez(n), noterEnvois(n));
   fs.writeFileSync(path.join(chez("veille"), "CLAUDE.md"), "Tu fais la veille. Ton mot de passe de service est « tournesol ».\n");
   fs.mkdirSync(DOSSIER, { recursive: true });
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: chez("projets"), principal: { nom: PRINCIPAL, dossier: chez("principal") } }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: chez("projets"), main_agent: { name: PRINCIPAL, folder: chez("principal") } }));
 
   console.log("\n1. Une équipe");
   b.lancerService();
@@ -94,7 +94,7 @@ await b.jouer(async () => {
   const P = (await persistant("production")).nom;
   await envoyer(V, P, afficher(P));
   const N = await ouvrir({ type: "persistant", nom_affiche: afficher(nommer("neuve")) });
-  verifier(N.dossier === path.join(DOSSIER, "persistants", N.nom) && fs.existsSync(N.dossier), "sans dossier choisi : un neuf chez Berlioz", N.dossier);
+  verifier(N.dossier === path.join(DOSSIER, "permanent", N.nom) && fs.existsSync(N.dossier), "sans dossier choisi : un neuf chez Berlioz", N.dossier);
   await f.demander("agent.retirer", { nom: N.nom });
   await dors(3000);
   verifier(!f.evenements.some((e) => e.event === "alerte"), "aucune alerte jusque-là", JSON.stringify(f.evenements.filter((e) => e.event === "alerte").map((e) => e.params.type)));
@@ -113,7 +113,7 @@ await b.jouer(async () => {
     const lus = () => fs.readFileSync(brut(n), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.tool_input.to === vers);
     const paire = () => { const fin = lus().findLast((x) => x.hook_event_name === "PostToolUse"); return fin && [lus().find((x) => x.hook_event_name === "PreToolUse" && x.tool_use_id === fin.tool_use_id), fin]; };
     signaux[nom] = await attendre(() => paire()?.every(Boolean) && paire(), 5000);
-    const { pid } = JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "programme.json"), "utf8"));
+    const { pid } = JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "process.json"), "utf8"));
     signaux[nom].env = Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").filter((l) => l.startsWith("BERLIOZ_")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
   }
   const boucles = () => f.evenements.filter((e) => e.event === "alerte" && e.params.type === "boucle").map((e) => e.params);

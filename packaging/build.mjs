@@ -1,5 +1,5 @@
-// Fabrique l'archive que `installer.sh` pose, pour le systeme de cette machine.
-//   node paquet/construire.mjs [--avec-node] [--sortie DOSSIER]
+// Fabrique l'archive que `install.sh` pose, pour le systeme de cette machine.
+//   node packaging/build.mjs [--with-node] [--output FOLDER]
 // La page et la coque sont construites, le service garde ses seules dependances d'execution, puis l'archive
 // est fouillee : rien de la machine qui l'a fabriquee ne doit y rester.
 import { execFileSync } from "node:child_process";
@@ -13,8 +13,8 @@ import { VERSION_MIN } from "../service/src/harnais/claude-code.mjs";
 
 const DEPOT = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const options = process.argv.slice(2);
-const avecNode = options.includes("--avec-node");
-const sortie = path.resolve(options.includes("--sortie") ? options[options.indexOf("--sortie") + 1] : path.join(DEPOT, "paquet", "sortie"));
+const avecNode = options.includes("--with-node");
+const sortie = path.resolve(options.includes("--output") ? options[options.indexOf("--output") + 1] : path.join(DEPOT, "packaging", "out"));
 const lancer = (c, a, o = {}) => execFileSync(c, a, { cwd: DEPOT, stdio: ["ignore", "inherit", "inherit"], ...o });
 const lire = (c, a) => { try { return execFileSync(c, a, { cwd: DEPOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
 
@@ -22,16 +22,16 @@ const { version } = JSON.parse(fs.readFileSync(path.join(DEPOT, "service", "pack
 const systeme = `${process.platform}-${process.arch}`;
 const MAC = process.platform === "darwin";
 // Sans la version, qui est dedans : l'adresse de la derniere version publiee reste la meme.
-const nom = `berlioz-${systeme}${avecNode ? "-avec-node" : ""}`;
+const nom = `berlioz-${systeme}${avecNode ? "-with-node" : ""}`;
 const atelier = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-paquet-"));
 const app = path.join(atelier, "app");
 
 function assembler() {
-  console.log("1. La page");
+  console.log("1. The page");
   lancer(path.join(DEPOT, "node_modules", ".bin", "tsc"), []);
   lancer(path.join(DEPOT, "node_modules", ".bin", "vite"), ["build", "--mode", "v2", "--logLevel", "warn"]);
 
-  console.log("2. La coque");
+  console.log("2. The window");
   // Rust garde dans le programme le chemin de chaque fichier source : on les remplace.
   const cible = path.join(DEPOT, "coque", "target", "paquet");
   const cargo = process.env.CARGO_HOME || path.join(os.homedir(), ".cargo");
@@ -39,7 +39,7 @@ function assembler() {
     env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: [`--remap-path-prefix=${cargo}=/cargo`, `--remap-path-prefix=${DEPOT}=/berlioz`].join("\x1f") },
   });
 
-  console.log("3. Le service et ses dépendances d'exécution");
+  console.log("3. The service and what it needs to run");
   const service = path.join(app, "service");
   fs.mkdirSync(service, { recursive: true });
   for (const f of ["bin", "src", "package.json", "pnpm-lock.yaml"]) fs.cpSync(path.join(DEPOT, "service", f), path.join(service, f), { recursive: true });
@@ -47,7 +47,7 @@ function assembler() {
   // Les notes de pnpm sur cette machine, et ce qui ne sert qu'a installer.
   for (const f of ["node_modules/.modules.yaml", "node_modules/.pnpm-workspace-state-v1.json", "node_modules/.pnpm", "node_modules/.bin", "pnpm-lock.yaml"]) fs.rmSync(path.join(service, f), { recursive: true, force: true });
 
-  console.log("4. Le reste");
+  console.log("4. The rest");
   fs.cpSync(path.join(DEPOT, "dist-v2"), path.join(app, "fenetre"), { recursive: true });
   const coque = path.join(cible, "release", "berlioz");
   // Sur un Mac, la fenetre est une application : `Berlioz.app`, que l'installation copie dans ~/Applications.
@@ -56,23 +56,23 @@ function assembler() {
     for (const d of ["MacOS", "Resources"]) fs.mkdirSync(path.join(app, contenu, d), { recursive: true });
     fs.writeFileSync(path.join(app, contenu, "Info.plist"), infoPlist());
   }
-  for (const [de, vers, mode] of [["paquet/berlioz", "berlioz", 0o755], ["paquet/retirer.sh", "retirer.sh", 0o644],
-    ...(MAC ? [[coque, `${contenu}/MacOS/berlioz-fenetre`, 0o755], ["coque/icons/icon.icns", `${contenu}/Resources/icone.icns`, 0o644]]
-      : [[coque, "berlioz-fenetre", 0o755], ["coque/icons/128x128@2x.png", "icone.png", 0o644]])]) {
+  for (const [de, vers, mode] of [["packaging/berlioz", "berlioz", 0o755], ["packaging/uninstall.sh", "uninstall.sh", 0o644],
+    ...(MAC ? [[coque, `${contenu}/MacOS/berlioz-window`, 0o755], ["coque/icons/icon.icns", `${contenu}/Resources/icone.icns`, 0o644]]
+      : [[coque, "berlioz-window", 0o755], ["coque/icons/128x128@2x.png", "icone.png", 0o644]])]) {
     fs.copyFileSync(path.resolve(DEPOT, de), path.join(app, vers));
     fs.chmodSync(path.join(app, vers), mode);
   }
   if (avecNode) {
     // Celui de Homebrew ne marche qu'avec les bibliotheques de Homebrew : une quinzaine, vues le 29/12/2026.
     const ailleurs = MAC ? lire("otool", ["-L", process.execPath]).split("\n").slice(1).map((l) => l.trim().split(" ")[0]).filter((l) => !/^\/(usr\/lib|System)\//.test(l)) : [];
-    if (ailleurs.length) throw new Error(`ce Node (${process.execPath}) a besoin de bibliothèques de cette machine, il ne marcherait pas ailleurs : ${ailleurs.slice(0, 3).join(", ")}… Lance ce script avec celui de https://nodejs.org.`);
+    if (ailleurs.length) throw new Error(`this Node (${process.execPath}) needs libraries of this computer and would not run elsewhere: ${ailleurs.slice(0, 3).join(", ")}… Run this script with the one from https://nodejs.org.`);
     const racine = path.dirname(path.dirname(process.execPath));
     fs.mkdirSync(path.join(app, "node", "bin"), { recursive: true });
     fs.copyFileSync(process.execPath, path.join(app, "node", "bin", "node"));
     fs.chmodSync(path.join(app, "node", "bin", "node"), 0o755);
     fs.copyFileSync(path.join(racine, "LICENSE"), path.join(app, "node", "LICENSE"));
   }
-  const modifie = lire("git", ["status", "--porcelain"]) ? "-modifie" : "";
+  const modifie = lire("git", ["status", "--porcelain"]) ? "-modified" : "";
   fs.writeFileSync(path.join(app, "version"), [`version=${version}`, `commit=${lire("git", ["rev-parse", "--short", "HEAD"])}${modifie}`, `systeme=${systeme}`, `node=${NODE_MIN}`, `node_fourni=${avecNode ? process.versions.node : "non"}`, `claude=${VERSION_MIN}`, ""].join("\n"));
 }
 
@@ -82,9 +82,9 @@ const infoPlist = () => `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleIdentifier</key><string>eu.berlioz.fenetre</string>
+  <key>CFBundleIdentifier</key><string>eu.berlioz.window</string>
   <key>CFBundleName</key><string>Berlioz</string>
-  <key>CFBundleExecutable</key><string>berlioz-fenetre</string>
+  <key>CFBundleExecutable</key><string>berlioz-window</string>
   <key>CFBundleIconFile</key><string>icone</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${version}</string>
@@ -130,7 +130,7 @@ function fouiller(archive) {
 
 try {
   assembler();
-  console.log("5. La fouille");
+  console.log("5. The search for traces");
   const tar = path.join(atelier, "a.tar");
   // Temoin : une trace de chaque sorte, posee expres, est trouvee.
   const temoin = path.join(app, "temoin.txt");
@@ -140,25 +140,25 @@ try {
   const trouvees = fouiller(tar).map((x) => x.trace);
   const vues = posees.filter((t) => trouvees.includes(t)).length;
   fs.rmSync(temoin);
-  if (vues !== posees.length) throw new Error(`la fouille est aveugle : ${vues} traces vues sur ${posees.length} posées`);
+  if (vues !== posees.length) throw new Error(`the search is blind: it found ${vues} of the ${posees.length} traces put there on purpose`);
   empaqueter(tar);
   const restes = fouiller(tar);
-  console.log(`   ${posees.length} sortes de traces cherchées dans ${(fs.statSync(tar).size / 1e6).toFixed(1)} Mo ; témoin : ${vues} sur ${posees.length} trouvées ; archive : ${restes.length}`);
-  if (restes.length) throw new Error(`l'archive garde des traces de cette machine :\n${restes.map((r) => `  « ${r.trace} » dans ${r.ou.slice(0, 5).join(", ") || "les entêtes"}${r.ou.length > 5 ? ` et ${r.ou.length - 5} autres` : ""}`).join("\n")}`);
+  console.log(`   ${posees.length} kinds of traces searched for in ${(fs.statSync(tar).size / 1e6).toFixed(1)} MB; control: ${vues} of ${posees.length} found; archive: ${restes.length}`);
+  if (restes.length) throw new Error(`the archive keeps traces of this computer:\n${restes.map((r) => `  "${r.trace}" in ${r.ou.slice(0, 5).join(", ") || "the headers"}${r.ou.length > 5 ? ` and ${r.ou.length - 5} more` : ""}`).join("\n")}`);
 
   fs.mkdirSync(sortie, { recursive: true });
   const archive = path.join(sortie, `${nom}.tar.xz`);
   // A cote, puis a sa place : une fabrication coupee ne laisse pas une archive tronquee.
   fs.rmSync(archive, { force: true });
-  comprimer(tar, `${archive}.partiel`);
-  fs.renameSync(`${archive}.partiel`, archive);
+  comprimer(tar, `${archive}.partial`);
+  fs.renameSync(`${archive}.partial`, archive);
   const empreinte = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
   fs.writeFileSync(`${archive}.sha256`, `${empreinte}  ${nom}.tar.xz\n`);
-  fs.copyFileSync(path.join(DEPOT, "paquet", "installer.sh"), path.join(sortie, "installer.sh"));
-  const mo = (f) => `${(f / 1e6).toFixed(1)} Mo`;
-  console.log(`${archive}\n   ${mo(fs.statSync(archive).size)} à télécharger, ${mo(fs.statSync(tar).size)} une fois posée, sha256 ${empreinte}`);
+  fs.copyFileSync(path.join(DEPOT, "packaging", "install.sh"), path.join(sortie, "install.sh"));
+  const mo = (f) => `${(f / 1e6).toFixed(1)} MB`;
+  console.log(`${archive}\n   ${mo(fs.statSync(archive).size)} to download, ${mo(fs.statSync(tar).size)} once installed, sha256 ${empreinte}`);
 } catch (e) {
-  console.error(`Paquet : ${e.message}`);
+  console.error(`Build: ${e.message}`);
   process.exitCode = 1;
 } finally {
   fs.rmSync(atelier, { recursive: true, force: true });

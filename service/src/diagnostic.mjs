@@ -8,11 +8,12 @@ import { lieux } from "./fichiers.mjs";
 import { enMarche } from "./gestes.mjs";
 import { ClaudeCode } from "./harnais/claude-code.mjs";
 import { FENETRE } from "./servir.mjs";
+import { clesInconnues, direInconnue } from "./reglages.mjs";
 import { gestesSession } from "./session.mjs";
 import { Trousseau } from "./trousseau.mjs";
 
 export const NODE_MIN = 22;
-const FIGEES = ["HOME", "PATH", "CLAUDE_CONFIG_DIR", "BERLIOZ_DOSSIER", "BERLIOZ_PORT", "BERLIOZ_NODE", "BERLIOZ_SERVICE", "BERLIOZ_FENETRE"];
+const FIGEES = ["HOME", "PATH", "CLAUDE_CONFIG_DIR", "BERLIOZ_HOME", "BERLIOZ_PORT", "BERLIOZ_NODE", "BERLIOZ_SERVICE", "BERLIOZ_WINDOW"];
 
 // { code, dit } ; code null si le programme n'a pas pu etre lance.
 const executer = (c, a) => new Promise((ok) => execFile(c, a, { timeout: 15_000 }, (e, sortie, erreurs) =>
@@ -54,10 +55,11 @@ export async function diagnostic({ dossier, port, env = process.env }) {
   const s = await enMarche(l);
   dire("service", s ? `running (process ${s.pid}, port ${s.port})` : `stopped, will use port ${port}`);
   dire("Berlioz folder", fs.existsSync(l.dossier) ? "there" : "not created yet");
-  const page = env.BERLIOZ_FENETRE || FENETRE;
+  try { for (const c of clesInconnues(l)) dire("settings", direInconnue(c)); } catch (e) { juger("settings", false, e.message); }
+  const page = env.BERLIOZ_WINDOW || FENETRE;
   juger("window page", fs.existsSync(path.join(page, "v2.html")), page);
   if (app) {
-    const coque = path.join(app, process.platform === "darwin" ? "Berlioz.app/Contents/MacOS/berlioz-fenetre" : "berlioz-fenetre");
+    const coque = path.join(app, process.platform === "darwin" ? "Berlioz.app/Contents/MacOS/berlioz-window" : "berlioz-window");
     const { code, dit } = process.platform === "linux" ? await executer("ldd", [coque]) : { code: 0, dit: "" };
     const manque = [...new Set(dit.split("\n").filter((x) => x.includes("not found")).map((x) => x.trim()))];
     juger("window program", fs.existsSync(coque) && !manque.length, manque.length ? `it lacks ${manque.join("; ")}`

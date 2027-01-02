@@ -1,9 +1,9 @@
 #!/bin/sh
 # Installe Berlioz, ou le met a jour. Ne demande jamais `sudo`.
-#   sh installer.sh ARCHIVE [--bureau DOSSIER]
+#   sh install.sh ARCHIVE [--desktop FOLDER]
 # ARCHIVE : un fichier berlioz-<systeme>.tar.xz, son adresse https, ou l'adresse d'une version publiee
 # (l'archive de ce systeme, Node compris, y est alors prise).
-# --bureau : le dossier de donnees du bureau (defaut ~/.local/share), quand le bureau de l'utilisateur
+# --desktop : le dossier de donnees du bureau (defaut ~/.local/share), quand le bureau de l'utilisateur
 # n'a pas le meme dossier personnel que son terminal. Sans objet sur un Mac, ou Berlioz est une application
 # posee dans ~/Applications.
 set -eu
@@ -45,7 +45,7 @@ remettre() {
 # D'une adresse : l'archive et son empreinte. L'empreinte dit un telechargement abime, pas une archive
 # remplacee : les deux viennent du meme endroit.
 telecharger() {
-  case $1 in *.tar.xz) adresse=$1 ;; *) adresse=${1%/}/berlioz-$ici-avec-node.tar.xz ;; esac
+  case $1 in *.tar.xz) adresse=$1 ;; *) adresse=${1%/}/berlioz-$ici-with-node.tar.xz ;; esac
   dire "Downloading $adresse"
   for f in "" .sha256; do
     if command -v curl > /dev/null; then curl -fsSL -o "$base/depot/archive$f" "$adresse$f"
@@ -81,7 +81,7 @@ Exec="$commande"
 Icon=$icone
 Terminal=false
 Categories=Development;
-StartupWMClass=berlioz-fenetre
+StartupWMClass=berlioz-window
 FIN
 }
 
@@ -96,13 +96,13 @@ principal() {
   archive= bureau=
   while [ $# -gt 0 ]; do
     case $1 in
-      --bureau) [ $# -gt 1 ] || arreter "--bureau needs a folder."; bureau=$2; shift ;;
+      --desktop) [ $# -gt 1 ] || arreter "--desktop needs a folder."; bureau=$2; shift ;;
       -*) arreter "Unknown option: $1" ;;
       *) archive=$1 ;;
     esac
     shift
   done
-  [ -n "$archive" ] || arreter "Which archive? sh installer.sh berlioz-<system>.tar.xz"
+  [ -n "$archive" ] || arreter "Which archive? sh install.sh berlioz-<system>.tar.xz"
   distante=
   # Sans https, seulement sur cette machine.
   case $archive in
@@ -111,16 +111,16 @@ principal() {
   esac
   ici="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')"
   mac=
-  case $ici in darwin-*) mac=oui; [ -z "$bureau" ] || arreter "--bureau has no use on a Mac: the application goes to ~/Applications." ;; esac
+  case $ici in darwin-*) mac=oui; [ -z "$bureau" ] || arreter "--desktop has no use on a Mac: the application goes to ~/Applications." ;; esac
   [ "$(id -u)" != 0 ] || arreter "Run this without sudo: Berlioz installs into your home folder."
   case ${HOME:-} in /*) [ -d "$HOME" ] || arreter "The home folder $HOME doesn't exist." ;; *) arreter "HOME isn't set." ;; esac
 
   donnees=$HOME/.local/share
   case ${XDG_DATA_HOME:-} in /*) donnees=$XDG_DATA_HOME ;; esac
-  base=$donnees/berlioz app=$donnees/berlioz/app neuf=$donnees/berlioz/depot/app conf=$donnees/berlioz/lanceur.conf
+  base=$donnees/berlioz app=$donnees/berlioz/app neuf=$donnees/berlioz/depot/app conf=$donnees/berlioz/launcher.conf
   bureau=${bureau:-$donnees}
-  case $bureau in /*) ;; *) arreter "--bureau needs a full path." ;; esac
-  lien=$HOME/.local/bin/berlioz entree=$bureau/applications/eu.berlioz.fenetre.desktop unite=$base/berlioz.service
+  case $bureau in /*) ;; *) arreter "--desktop needs a full path." ;; esac
+  lien=$HOME/.local/bin/berlioz entree=$bureau/applications/eu.berlioz.window.desktop unite=$base/berlioz.service
   [ -z "$mac" ] || entree=$HOME/Applications/Berlioz.app
   case "$HOME$base$PATH$bureau" in *"
 "*) arreter "One of your paths holds a line break. Berlioz can't work with that." ;; esac
@@ -161,14 +161,14 @@ principal() {
     node_convenable "$neuf/node/bin/node" || noter "The Node that comes with this archive doesn't run on this system."
   else
     node=$(ancienne BERLIOZ_NODE)
-    # Celui d'un paquet « avec Node » disparait avec lui.
+    # Celui d'un paquet « with-node » disparait avec lui.
     case $node in "$base"/*) node= ;; esac
     node_convenable "$node" || node=$(trouver "$PATH" node)
-    if [ -z "$node" ]; then noter "Node is missing. Install Node $node_min or later from https://nodejs.org, or take the Berlioz archive named avec-node."
-    elif ! node_convenable "$node"; then noter "Node $(version_node "$node") is too old ($node). Install Node $node_min or later from https://nodejs.org, or take the Berlioz archive named avec-node."; fi
+    if [ -z "$node" ]; then noter "Node is missing. Install Node $node_min or later from https://nodejs.org, or take the Berlioz archive named with-node."
+    elif ! node_convenable "$node"; then noter "Node $(version_node "$node") is too old ($node). Install Node $node_min or later from https://nodejs.org, or take the Berlioz archive named with-node."; fi
   fi
   if command -v ldd > /dev/null; then
-    absentes=$(ldd "$neuf/berlioz-fenetre" 2>&1 | grep 'not found' | sed 's/^[[:space:]]*//; s/ => not found.*//' | sort -u || true)
+    absentes=$(ldd "$neuf/berlioz-window" 2>&1 | grep 'not found' | sed 's/^[[:space:]]*//; s/ => not found.*//' | sort -u || true)
     case $absentes in
       '') ;;
       *GLIBC*) noter "This system is too old for this archive, which needs $(dire "$absentes" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -n 1)." ;;
@@ -194,27 +194,27 @@ principal() {
     if tenu_par_session; then par_session=oui; fi
     "$app/berlioz" stop || arreter "Berlioz is running and won't stop. Nothing was changed."
   fi
-  dossier=$(ancienne BERLIOZ_DOSSIER) port=$(ancienne BERLIOZ_PORT)
-  dossier=${dossier:-${BERLIOZ_DOSSIER:-$maison/Berlioz}} port=${port:-${BERLIOZ_PORT:-8791}}
+  dossier=$(ancienne BERLIOZ_HOME) port=$(ancienne BERLIOZ_PORT)
+  dossier=${dossier:-${BERLIOZ_HOME:-$maison/Berlioz}} port=${port:-${BERLIOZ_PORT:-8791}}
   {
     dire "# What Berlioz needs to start from anywhere. Written by its installer. You can edit it."
     dire "# NAME=value up to the end of the line, without quotes. Run berlioz diagnostic to see what no longer works."
     dire "HOME=$maison"
     dire "PATH=$chemins"
     [ -z "$reglages" ] || dire "CLAUDE_CONFIG_DIR=$reglages"
-    dire "BERLIOZ_DOSSIER=$dossier"
+    dire "BERLIOZ_HOME=$dossier"
     dire "BERLIOZ_PORT=$port"
     dire "BERLIOZ_NODE=$node"
     dire "BERLIOZ_SERVICE=$app/service/bin/berlioz-service.mjs"
-    dire "BERLIOZ_FENETRE=$app/fenetre"
+    dire "BERLIOZ_WINDOW=$app/fenetre"
     # Ce que l'utilisateur a ajoute.
-    [ ! -r "$conf" ] || grep -E '^[A-Z][A-Z0-9_]*=' "$conf" | grep -vE '^(HOME|PATH|CLAUDE_CONFIG_DIR|BERLIOZ_(DOSSIER|PORT|NODE|SERVICE|FENETRE))=' || true
-  } > "$base/depot/lanceur.conf"
+    [ ! -r "$conf" ] || grep -E '^[A-Z][A-Z0-9_]*=' "$conf" | grep -vE '^(HOME|PATH|CLAUDE_CONFIG_DIR|BERLIOZ_(HOME|PORT|NODE|SERVICE|WINDOW))=' || true
+  } > "$base/depot/launcher.conf"
 
   avant=$(sed -n 's/^version=//p' "$app/version" 2> /dev/null || true)
   if [ -d "$app" ]; then mv "$app" "$base/depot/ancien"; [ ! -r "$conf" ] || mv "$conf" "$base/depot/ancien.conf"; fi
   mv "$neuf" "$app"
-  mv "$base/depot/lanceur.conf" "$conf"
+  mv "$base/depot/launcher.conf" "$conf"
   # Un service que l'ancienne commande ne savait plus voir, son Node ayant bouge.
   if [ -z "$marchait" ] && [ -n "$avant" ] && "$app/berlioz" status > /dev/null 2>&1; then marchait=oui; "$app/berlioz" stop; fi
   repartir() {
@@ -270,7 +270,7 @@ principal() {
   du_compte=$(getent passwd "$(id -u)" 2> /dev/null | cut -d : -f 6 || true)
   if [ -n "$du_compte" ] && [ "$du_compte" != "$HOME" ] && [ "$bureau" = "$donnees" ]; then
     dire "Your account has another home folder than this terminal ($du_compte), so your desktop may not show Berlioz in its menu."
-    dire "If so, run this again with --bureau \"$du_compte/.local/share\"."
+    dire "If so, run this again with --desktop \"$du_compte/.local/share\"."
   fi
   if [ ! -e "$unite" ]; then dire "To make it start when you log in (it doesn't by default): berlioz session install"; fi
   dire "To remove it: berlioz uninstall"

@@ -2,7 +2,7 @@
 // service, ouvre la page, se ferme sans rien arreter, se rouvre ; la page ne peut rien demander a la machine, sauf l'image du presse-papiers (celui de l'ecran virtuel).
 //
 //   (cd coque && cargo build --release) ; pnpm build
-//   RECETTE_X=<dossier> BERLIOZ_FENETRE=<dist-v2> node service/recette/fenetre.mjs
+//   RECETTE_X=<dossier> BERLIOZ_WINDOW=<dist-v2> node service/recette/fenetre.mjs
 //
 // RECETTE_X : voir ecran.mjs.
 // RECETTE_COQUE_TEMOIN : la meme coque construite avec des droits, pour montrer que l'essai sait reussir :
@@ -25,7 +25,7 @@ const DOSSIER = path.join(RACINE, "berlioz");
 const CAPTURES = path.join(RACINE, "captures");
 const COQUE = fileURLToPath(new URL("../../coque/target/release/berlioz", import.meta.url));
 const PAGE = path.join(RACINE, "page"); // FENETRE, et ses reperes
-const FENETRE = process.env.BERLIOZ_FENETRE || fileURLToPath(new URL("../../dist-v2", import.meta.url));
+const FENETRE = process.env.BERLIOZ_WINDOW || fileURLToPath(new URL("../../dist-v2", import.meta.url));
 
 const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
 const { verifier } = b;
@@ -34,9 +34,9 @@ const capturer = (nom) => capture(CAPTURES, nom);
 
 // Ses propres reglages et caches : rien de la recette ne va dans le dossier personnel.
 const envCoque = (plus = {}) => ({
-  ...envX, PATH: `${path.join(RACINE, "bin")}:${process.env.PATH}`, BERLIOZ_DOSSIER: DOSSIER,
+  ...envX, PATH: `${path.join(RACINE, "bin")}:${process.env.PATH}`, BERLIOZ_HOME: DOSSIER,
   BERLIOZ_COMMANDE: poserLanceur(path.join(RACINE, "pose"), {
-    BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_PORT: PORT, BERLIOZ_FENETRE: PAGE,
+    BERLIOZ_HOME: DOSSIER, BERLIOZ_PORT: PORT, BERLIOZ_WINDOW: PAGE,
     BERLIOZ_CLAUDE_ARGS: JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", "auto"]), ...plus,
   }),
   XDG_DATA_HOME: path.join(RACINE, "xdg", "data"), XDG_CACHE_HOME: path.join(RACINE, "xdg", "cache"),
@@ -45,7 +45,7 @@ const envCoque = (plus = {}) => ({
 const ouvrirCoque = (plus, programme = COQUE) => lancer("/usr/bin/dbus-run-session", ["--dbus-daemon=/usr/bin/dbus-daemon", "--", programme], envCoque(plus), "coque");
 const geste = (nom, plus) => { const r = spawnSync(envCoque(plus).BERLIOZ_COMMANDE, [nom], { encoding: "utf8" }); return (r.stdout + r.stderr).trim(); };
 const service = () => { try { return JSON.parse(fs.readFileSync(path.join(DOSSIER, "service.json"), "utf8")); } catch { return null; } };
-const pidAgent = (nom) => JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "programme.json"), "utf8")).pid;
+const pidAgent = (nom) => JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "process.json"), "utf8")).pid;
 async function fermer() {
   await fermerFenetres();
   return attendre(() => lances.every((p) => p.marque !== "coque" || p.exitCode !== null), 8000);
@@ -57,7 +57,7 @@ async function jouer() {
   fs.cpSync(fs.realpathSync(FENETRE), PAGE, { recursive: true });
   poserReperes(PAGE);
   preparerDossier(path.join(RACINE, "projets", nommer("fenetre")));
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
   // Le navigateur de l'utilisateur : un faux, qui note l'adresse.
   const dehors = path.join(RACINE, "dehors.txt");
   fs.writeFileSync(path.join(RACINE, "bin", "xdg-open"), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${dehors}'\n`, { mode: 0o755 });
@@ -134,7 +134,7 @@ async function jouer() {
   fs.writeFileSync(path.join(sonde, "sonde.js"), SONDE);
   const essayer = async (coque) => {
     for (const n of await f2.demander("notes.lister")) await f2.demander("notes.retirer", { id: n.id });
-    ouvrirCoque({ BERLIOZ_FENETRE: sonde }, coque);
+    ouvrirCoque({ BERLIOZ_WINDOW: sonde }, coque);
     let lu = null;
     for (const limite = Date.now() + 20_000; !lu && Date.now() < limite; await dors(300)) lu = (await f2.demander("notes.lister")).find((n) => n.texte.startsWith("sonde "));
     await fermer();
@@ -143,7 +143,7 @@ async function jouer() {
   f.ws.close();
   geste("stop");
   // Le service sert alors la sonde a la place de la fenetre.
-  geste("start", { BERLIOZ_FENETRE: sonde });
+  geste("start", { BERLIOZ_WINDOW: sonde });
   const f2 = await b.ouvrirFenetre();
   const lus = await essayer(COQUE);
   verifier(lus?.interne && lus.essais.length >= 8 && lus.essais.every((e) => !e.reussi), "toute autre commande est refusée", JSON.stringify(lus));
@@ -155,7 +155,7 @@ async function jouer() {
   console.log("\n7. Coller une image : la coque la lit, la page l'envoie");
   await f2.attacher(nom);
   verifier(await attendre(() => f2.etats(nom).at(-1) === "libre", 20_000), "l'agent est revenu", nom);
-  ouvrirCoque({ BERLIOZ_FENETRE: sonde });
+  ouvrirCoque({ BERLIOZ_WINDOW: sonde });
   verifier(await attendre(() => branchees() >= 1, 15_000), "la page est ouverte");
   await coller({ f: f2, nom, racine: RACINE, verifier, vit: () => vues("Berlioz").length === 1 && branchees() >= 1 });
   verifier(await fermer(), "fenêtre fermée");
@@ -167,7 +167,7 @@ async function jouer() {
     ["service-introuvable", { BERLIOZ_SERVICE: "/absent/berlioz-service.mjs" }],
     ["node-introuvable", { BERLIOZ_NODE: "/absent/node" }],
     ["claude-introuvable", { BERLIOZ_CLAUDE: "/usr/bin/false" }],
-    ["fenetre-pas-construite", { BERLIOZ_FENETRE: path.join(RACINE, "plus-tard") }],
+    ["fenetre-pas-construite", { BERLIOZ_WINDOW: path.join(RACINE, "plus-tard") }],
   ]) {
     // Jamais celle d'avant : une fenetre qui n'etait pas la avant d'ouvrir.
     const avant = vues("Berlioz");

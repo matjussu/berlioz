@@ -16,7 +16,7 @@ export function porteOccupee(chemin) {
 // `recevoir(enveloppe)` rend ce que l'agent doit lire en reponse, ou null.
 export async function ouvrirPorte(chemin, recevoir, noter = () => {}) {
   if (Buffer.byteLength(chemin) > 100) {
-    throw new Error(`The path of the Berlioz folder is too long: ${chemin} must fit in 100 characters. Choose a shorter folder with BERLIOZ_DOSSIER.`);
+    throw new Error(`The path of the Berlioz folder is too long: ${chemin} must fit in 100 characters. Choose a shorter folder with BERLIOZ_HOME.`);
   }
   fs.rmSync(chemin, { force: true });
   const serveur = net.createServer((prise) => {

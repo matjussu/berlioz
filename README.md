@@ -58,8 +58,8 @@ No prebuilt archive is published yet. Build one from this repository, then insta
 ```sh
 pnpm install
 (cd service && pnpm install)
-node paquet/construire.mjs --avec-node        # builds the window and writes paquet/sortie/
-sh paquet/sortie/installer.sh paquet/sortie/berlioz-linux-x64-avec-node.tar.xz
+node packaging/build.mjs --with-node        # builds the window and writes packaging/out/
+sh packaging/out/install.sh packaging/out/berlioz-linux-x64-with-node.tar.xz
 ```
 
 Building the window needs Rust and the [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/).
@@ -76,15 +76,15 @@ berlioz session install  # start when you log in (off by default)
 berlioz uninstall
 ```
 
-Berlioz keeps its own data in `~/Berlioz/` (set `BERLIOZ_DOSSIER` when you install to choose another folder).
+Berlioz keeps its own data in `~/Berlioz/` (set `BERLIOZ_HOME` when you install to choose another folder).
 
 ## Your Claude Code setup stays yours
 
 An agent started by Berlioz is a Claude Code session like any other of yours: it loads your user settings, your plugins, your MCP servers, your `CLAUDE.md` files, and it uses your account.
 
 - **Trust.** The first time an agent opens in a folder, Claude Code asks whether you trust that folder. You answer in the terminal; Berlioz never answers for you.
-- **MCP servers from a `.mcp.json`.** Claude Code asks which ones to start. To refuse one for every Berlioz agent, list it in `~/Berlioz/berlioz.json`: `"serveurs_refuses": ["server-name"]`.
-- **Plugins.** To turn one off for every Berlioz agent, without changing your other sessions: `"greffons_refuses": ["plugin@marketplace"]`. Useful for a plugin that must run in one place only, such as a chat bridge.
+- **MCP servers from a `.mcp.json`.** Claude Code asks which ones to start. To refuse one for every Berlioz agent, list it in `~/Berlioz/berlioz.json`: `"disabled_mcp_servers": ["server-name"]`.
+- **Plugins.** To turn one off for every Berlioz agent, without changing your other sessions: `"disabled_plugins": ["plugin@marketplace"]`. Useful for a plugin that must run in one place only, such as a chat bridge. `berlioz diagnostic` lists any key it doesn't know in that file, in case of a typo.
 - **Remote access.** If your account turns it on for every session, each Berlioz agent also shows up in the Claude app under its name. Berlioz does not change that setting.
 
 ## Development
@@ -92,9 +92,9 @@ An agent started by Berlioz is a Claude Code session like any other of yours: it
 ```sh
 pnpm install && (cd service && pnpm install)
 
-node service/bin/berlioz-service.mjs     # the service, in the foreground (BERLIOZ_DOSSIER, BERLIOZ_PORT)
+node service/bin/berlioz-service.mjs     # the service, in the foreground (BERLIOZ_HOME, BERLIOZ_PORT)
 pnpm dev:v2                              # the window in a browser, on port 1421
-pnpm build:fenetre                       # the native window
+pnpm build:window                        # the native window
 
 (cd service && npm test)                 # unit tests of the service
 pnpm test:v2                             # unit tests of the window
@@ -104,7 +104,7 @@ pnpm test:v2                             # unit tests of the window
 
 The contract between the window, the service and the agents is in [`docs/v2/CONTRAT.md`](docs/v2/CONTRAT.md): file formats, signals, verbs, and for each mechanism whether it was tried or only read in the documentation. The framing of version 1 is in [`docs/v2/CADRAGE.md`](docs/v2/CADRAGE.md).
 
-A note on language: the interface is in English. The code, its comments, the contract and, for now, the mission sheet template and the messages Berlioz types to agents are in French.
+A note on language: the interface is in English. So are the files you edit, the headings of the mission sheet and the messages Berlioz types to agents; agents write and answer in your language. The code, its comments, the contract and the end-to-end checks are in French.
 
 ## What is proven and what is not
 

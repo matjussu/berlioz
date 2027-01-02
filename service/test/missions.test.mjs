@@ -14,43 +14,49 @@ import { attendre, monter } from "./faux.mjs";
 
 const FICHE = `# Mission
 
-## Objectif
+## Goal
 Fusionner a.txt
 et b.txt.
 
-## Tâches
+## Tasks
 - [x] lire
 - [~] fusionner
 - [?] choisir un nom
 - [ ] ranger
 
-## Attente
-Attente : une réponse de l'utilisateur : « Quel nom ? »
+## Waiting for
+Waiting for: an answer from the user: "Quel nom ?"
 
-## Journal
-- 29/12 20h00 : début
+## Log
+- 2026-12-29 20:00: début
 
-## Compte rendu
-### Ce que tu voulais
+## Final report
+### What you wanted
 Un fichier.
-### Ce qui est fait
-Ce qui est fait tient en une ligne.
-**Ce qui reste**
+### What is done
+What is done tient en une ligne.
+**What is left**
 - [ ] ranger les vieux fichiers
 2. prévenir Alix
-Les difficultés : aucune
-## Les règles à revoir
+Difficulties: aucune
+## Rules to review
 Rien.
 `;
+
+test("journal : une ligne sans heure compte comme les autres, et se rend telle quelle", () => {
+  const { journal } = lireMission("## Log\n- 2027-01-02 11:08: avec l'heure\n- 2027-01-02: sans l'heure\n\n## Final report\n");
+  assert.deepEqual(journal, ["2027-01-02 11:08: avec l'heure", "2027-01-02: sans l'heure"]);
+  assert.match(GABARIT, /never make one up/);
+});
 
 test("lecture d'une fiche remplie", () => {
   const m = lireMission(FICHE);
   assert.equal(m.objectif, "Fusionner a.txt et b.txt.");
   assert.deepEqual(m.taches.map((t) => t.etat), ["fait", "en-cours", "t-attend", "a-faire"]);
   assert.deepEqual(m.attente, { type: "reponse", question: "Quel nom ?" });
-  assert.deepEqual(m.journal, ["29/12 20h00 : début"]);
+  assert.deepEqual(m.journal, ["2026-12-29 20:00: début"]);
   assert.deepEqual(titresManquants(m), []);
-  assert.equal(m.compte_rendu["Ce qui est fait"], "Ce qui est fait tient en une ligne.");
+  assert.equal(m.compte_rendu["What is done"], "What is done tient en une ligne.");
   assert.deepEqual(resteAFaire(m), ["ranger les vieux fichiers", "prévenir Alix"]);
 });
 
@@ -58,41 +64,45 @@ test("le gabarit est vide, et ses exemples ne passent pas pour du contenu", () =
   const m = lireMission(GABARIT);
   assert.deepEqual([m.objectif, m.taches, m.attente, m.journal], ["", [], null, []]);
   assert.deepEqual(titresManquants(m), TITRES_COMPTE_RENDU);
-  assert.match(rappelFiche(m, "/f"), /objectif.*Attente/s);
+  assert.match(rappelFiche(m, "/f"), /Goal.*Waiting for/s);
   assert.equal(rappelFiche(lireMission(FICHE), "/f"), null);
 });
 
-test("ligne Attente : formes rencontrees, derniere ligne retenue", () => {
-  const lire = (t) => lireMission(`## Attente\n${t}\n`).attente;
-  assert.deepEqual(lire("Attente : un ordre"), { type: "ordre", question: null });
-  assert.deepEqual(lire("**Attente :** une réponse de l'utilisateur : on garde ?"), { type: "reponse", question: "on garde ?" });
-  assert.deepEqual(lire("- Attente : la réponse de l’utilisateur"), { type: "reponse", question: "la réponse de l’utilisateur" });
-  assert.equal(lire("Attente : une réponse : « a »\nAttente : un ordre").type, "ordre");
-  // La question va jusqu'au dernier guillemet fermant : elle en cite parfois d'autres (vu le 02/01/2027).
+test("ligne « Waiting for » : formes rencontrees, derniere ligne retenue", () => {
+  const lire = (t) => lireMission(`## Waiting for\n${t}\n`).attente;
+  assert.deepEqual(lire("Waiting for: instructions"), { type: "ordre", question: null });
+  assert.deepEqual(lire("Waiting for: the next instructions from the user"), { type: "ordre", question: null });
+  assert.deepEqual(lire("**Waiting for:** an answer from the user: on garde ?"), { type: "reponse", question: "on garde ?" });
+  assert.deepEqual(lire("- Waiting for: the user’s answer"), { type: "reponse", question: "the user’s answer" });
+  assert.deepEqual(lire('waiting for: the user: "Which one?"'), { type: "reponse", question: "Which one?" });
+  assert.equal(lire('Waiting for: an answer: "a"\nWaiting for: instructions').type, "ordre");
+  // La question va jusqu'au dernier guillemet fermant : elle en cite parfois d'autres (vu le 02/01/2027). Elle est dans la
+  // langue de l'utilisateur, ses guillemets aussi.
   for (const [t, question] of [
-    ["une réponse de l'utilisateur : « quel titre : « Le port » ou « La houle » ? »", "quel titre : « Le port » ou « La houle » ?"],
-    ["une réponse de l'utilisateur : « On garde « Le port » »", "On garde « Le port »"],
-    ["une réponse de l'utilisateur : « On garde ? » (les deux vont)", "On garde ?"],
-    ["une réponse de l'utilisateur : « On garde ? », sinon « La houle » ira", "On garde ? », sinon « La houle"],
-  ]) assert.deepEqual(lire(`Attente : ${t}`), { type: "reponse", question }, t);
-  // Un autre agent, sous toutes les formes ; la premiere a ete ecrite par un vrai agent le 29/12/2026.
-  for (const t of ["une réponse de work-3.relecteur-1", "un agent : work-3.relecteur-1", "la réponse de l'équipier work-3.relecteur-1 : « ma fiche est-elle claire ? »", "**work-3.relecteur-1**"]) {
-    assert.deepEqual(lire(`Attente : ${t}`), { type: "agent", question: null, agent: "work-3.relecteur-1" }, t);
+    ['an answer from the user: "which title: "The Harbour" or "The Swell"?"', 'which title: "The Harbour" or "The Swell"?'],
+    ["an answer from the user: “Keep “The Harbour””", "Keep “The Harbour”"],
+    ["an answer from the user: « On garde « Le port » ? »", "On garde « Le port » ?"],
+    ['an answer from the user: "On garde « Le port » ?"', "On garde « Le port » ?"],
+    ['an answer from the user: "Keep it?" (both are fine)', "Keep it?"],
+  ]) assert.deepEqual(lire(`Waiting for: ${t}`), { type: "reponse", question }, t);
+  // Un autre agent, sous toutes les formes.
+  for (const t of ["an answer from work-3.reviewer-1", "an agent: work-3.reviewer-1", "another agent: work-3.reviewer-1", "work-3.reviewer-1's answer", 'the answer of the teammate work-3.reviewer-1: "is my sheet clear?"', "**work-3.reviewer-1**"]) {
+    assert.deepEqual(lire(`Waiting for: ${t}`), { type: "agent", question: null, agent: "work-3.reviewer-1" }, t);
   }
-  assert.deepEqual(lire("Attente : le retour de mon sous-agent"), { type: "agent", question: null, agent: null, sous_agent: true });
-  assert.equal(lire("Attente : un agent : scout").agent, "scout");
-  assert.equal(lire("Attente : un agent : relecteur (pas encore allumé)").agent, "relecteur");
+  assert.deepEqual(lire("Waiting for: my subagent to come back"), { type: "agent", question: null, agent: null, sous_agent: true });
+  assert.equal(lire("Waiting for: an agent: scout").agent, "scout");
+  assert.equal(lire("Waiting for: an agent: reviewer (not started yet)").agent, "reviewer");
   // La question a l'utilisateur peut parler d'un agent : c'est toujours lui qu'on attend.
-  for (const t of ["une réponse de l'utilisateur : « j'éteins l'équipier work-3.relecteur-1 ? »", "une réponse : « un autre agent ? »", "une réponse de l'utilisateur sur work-3.relecteur-1"]) {
-    assert.equal(lire(`Attente : ${t}`).type, "reponse", t);
+  for (const t of ['an answer from the user: "shall I turn off the teammate work-3.reviewer-1?"', 'an answer: "another agent?"', "the user's answer about work-3.reviewer-1"]) {
+    assert.equal(lire(`Waiting for: ${t}`).type, "reponse", t);
   }
-  assert.equal(lireMission("## Journal\nAttente : un ordre\n").attente.type, "ordre");
+  assert.equal(lireMission("## Log\nWaiting for: instructions\n").attente.type, "ordre");
 });
 
-test("« Rien » n'est pas une chose a faire", () => {
-  const reste = (t) => resteAFaire({ compte_rendu: { "Ce qui reste": t } });
-  for (const t of ["Rien.", "- Rien à signaler", "Aucune", ""]) assert.deepEqual(reste(t), [], t);
-  assert.deepEqual(reste("- Rien n'est testé sur Mac, le faire avant la sortie"), ["Rien n'est testé sur Mac, le faire avant la sortie"]);
+test("« Nothing » n'est pas une chose a faire", () => {
+  const reste = (t) => resteAFaire({ compte_rendu: { "What is left": t } });
+  for (const t of ["Nothing.", "- Nothing to report", "None", "Rien.", "- Rien à signaler", "Aucune", ""]) assert.deepEqual(reste(t), [], t);
+  for (const t of ["Nothing was tested on a Mac, do it before the release", "None of the tests pass"]) assert.deepEqual(reste(`- ${t}`), [t]);
 });
 
 test("regle du courrier, tout le tableau du contrat", () => {
@@ -105,8 +115,8 @@ test("regle du courrier, tout le tableau du contrat", () => {
   const permis = tous.slice(0, -1).map((de) => [de.nom, tous.filter((x) => !refusCourrier(de, x, { nomVers: x?.nom ?? "Autre session", persistants })).map((x) => x.nom).join(" ")]);
   assert.deepEqual(permis, [["p", "v c a b"], ["v", "p c a b"], ["c", "p v a b"], ["a", "p v c a.e"], ["b", "p v c b.e"], ["a.e", "a"], ["b.e", "b"]]);
   // Le refus donne la liste du moment, sans celui qui ecrit, avec les noms que l'utilisateur emploie.
-  assert.match(refusCourrier(v, null, { nomVers: "Agent c", persistants }), /permis : les agents permanents p, c \(« Agent c »\) et les agents de travail\./);
-  assert.match(refusCourrier(a, b, { nomVers: "b", persistants: [] }), /permis : tes équipiers\./);
+  assert.match(refusCourrier(v, null, { nomVers: "Agent c", persistants }), /can write to: the permanent agents p, c \("Agent c"\) and work agents\./);
+  assert.match(refusCourrier(a, b, { nomVers: "b", persistants: [] }), /can write to: your teammates\./);
 });
 
 test("courrier : le nom affiche d'un agent permis est refuse avec la bonne adresse, celui d'un autre sans", () => {
@@ -117,10 +127,10 @@ test("courrier : le nom affiche d'un agent permis est refuse avec la bonne adres
   const a = m.ouvrir({ type: "travail", nom_affiche: "Rapport A" });
   const b = m.ouvrir({ type: "travail", nom_affiche: "Rapport B" });
   const refus = (de, vers) => m.dire("outil", { outil: "SendMessage", vers, debut: "x", appel: "t1", adresse_vers: "uds:/x/1.sock" }, de.t);
-  assert.match(refus(a, "community manager"), /est le nom affiché de l'agent « community-manager »\. Renvoie-lui ton message avec to = "community-manager"/);
+  assert.match(refus(a, "community manager"), /is the display name of the agent "community-manager"\. Send your message again with to = "community-manager"/);
   assert.equal(refus(a, "community-manager"), null);
-  assert.match(refus(a, "Rapport B"), /tu ne peux pas écrire à « Rapport B »\. Destinataires permis : les agents permanents community-manager \(« Community Manager »\) et tes équipiers/);
-  assert.ok(b.t.consigne.includes("community-manager (« Community Manager »)"));
+  assert.match(refus(a, "Rapport B"), /you can't write to "Rapport B"\. You can write to: the permanent agents community-manager \("Community Manager"\) and your teammates/);
+  assert.ok(b.t.consigne.includes('community-manager ("Community Manager")'));
 });
 
 test("boucle : douze reponses de suite entre deux agents alertent, une fois, sans rien bloquer", () => {
@@ -166,7 +176,7 @@ function monterRegles({ projet = false, l, patience = 200 } = {}) {
     const dossier = path.join(m.l.dossier, "projets", "essai");
     fs.mkdirSync(dossier, { recursive: true });
     execFileSync("git", ["init", "-q"], { cwd: dossier });
-    ecrireJson(m.l.reglages, { dossier_projets: path.join(m.l.dossier, "projets") });
+    ecrireJson(m.l.reglages, { projects_folder: path.join(m.l.dossier, "projets") });
     m.projet = dossier;
   }
   m.regles = new Regles({ lieux: m.l, agents: m.agents, emettre: (e, p) => m.evenements.push([e, p]), patience });
@@ -187,7 +197,7 @@ test("ouverture : fiche au gabarit, faits, exclusion de git une seule fois", () 
   const a = m.ouvrir({ type: "travail", projet: "essai" });
   assert.match(a.f.mission, /essai\/\.berlioz\/missions\/\d{4}-\d\d-\d\d-essai-1$/);
   assert.equal(fs.readFileSync(a.md, "utf8"), GABARIT);
-  const faits = lireJson(path.join(a.f.mission, "faits.json"));
+  const faits = lireJson(path.join(a.f.mission, "facts.json"));
   assert.deepEqual([faits.titre, faits.etat, faits.agent], [null, "ouverte", "essai-1"]);
   assert.ok(a.t.consigne.includes(a.md));
   const exclusion = path.join(m.projet, ".git/info/exclude");
@@ -197,12 +207,12 @@ test("ouverture : fiche au gabarit, faits, exclusion de git une seule fois", () 
   assert.equal(fs.readFileSync(exclusion, "utf8"), "");
 });
 
-test("fin de tour : refusee une fois, puis l'etat vient de la ligne Attente", async () => {
+test("fin de tour : refusee une fois, puis l'etat vient de la ligne « Waiting for »", async () => {
   const m = monterRegles();
   const p = m.ouvrir({ type: "principal" });
   const a = m.ouvrir({ type: "travail" });
   a.dire("message", { auteur: "utilisateur" });
-  assert.match(a.dire("fin-de-tour", { relance: false }), /incomplète/);
+  assert.match(a.dire("fin-de-tour", { relance: false }), /incomplete/);
   assert.equal(a.etat().etat, "travaille");
   assert.equal(a.dire("fin-de-tour", { relance: true }), null);
   assert.equal(a.etat().etat, "libre");
@@ -211,26 +221,26 @@ test("fin de tour : refusee une fois, puis l'etat vient de la ligne Attente", as
   assert.equal(a.dire("fin-de-tour", { relance: false }), null);
   assert.deepEqual([a.etat().etat, a.etat().question], ["t-attend", "Quel nom ?"]);
   await attendre(() => p.t.tape);
-  assert.equal(p.t.tape, `[Berlioz] Mission ouverte : work-1 sans projet. Objectif : Fusionner a.txt et b.txt. Fiche : ${a.md}`);
+  assert.equal(p.t.tape, `[Berlioz] Mission opened: work-1 without a project. Goal: Fusionner a.txt et b.txt. Mission sheet: ${a.md}`);
   m.regles.veiller();
   a.dire("fin-de-tour", { relance: false });
   await new Promise((r) => setTimeout(r, 150));
-  assert.equal(p.t.tape.match(/Mission ouverte/g).length, 1);
+  assert.equal(p.t.tape.match(/Mission opened/g).length, 1);
   assert.equal(p.dire("fin-de-tour", { relance: false }), null);
 });
 
-test("fin de tour : une question que la ligne Attente ne dit pas est reclamee une fois", () => {
+test("fin de tour : une question que la ligne « Waiting for » ne dit pas est reclamee une fois", () => {
   const m = monterRegles();
   const a = m.ouvrir({ type: "travail" });
-  const attente = (t) => fs.writeFileSync(a.md, FICHE.replace(/^Attente : .*$/m, `Attente : ${t}`));
+  const attente = (t) => fs.writeFileSync(a.md, FICHE.replace(/^Waiting for: .*$/m, `Waiting for: ${t}`));
   const finir = (reponse, relance = false) => a.dire("fin-de-tour", traduire({ hook_event_name: "Stop", last_assistant_message: reponse, stop_hook_active: relance }));
-  attente("un ordre");
+  attente("instructions");
   assert.equal(finir("C'est fait."), null);
   assert.equal(finir("Que faire ? J'ai choisi b."), null);
-  for (const q of ["On garde ce mot ?", "Fait.\n\n**On garde « ce mot ? »**\n"]) assert.match(finir(q), /finit par une question/, q);
+  for (const q of ["On garde ce mot ?", "Fait.\n\n**On garde « ce mot ? »**\n"]) assert.match(finir(q), /ends with a question/, q);
   assert.equal(finir("On garde ce mot ?", true), null);
   assert.equal(a.etat().etat, "libre");
-  attente("une réponse de l'utilisateur : « On garde ce mot ? »");
+  attente('an answer from the user: "On garde ce mot ?"');
   assert.equal(finir("On garde ce mot ?"), null);
   assert.deepEqual([a.etat().etat, a.etat().question], ["t-attend", "On garde ce mot ?"]);
 });
@@ -240,7 +250,7 @@ test("service coupe pendant un tour : l'agent est prevenu une fois, les autres n
   const ouvrir = () => { const a = m.ouvrir({ type: "travail" }); fs.writeFileSync(a.md, FICHE); return a; };
   const [travaille, libre, question, permission] = [ouvrir(), ouvrir(), ouvrir(), ouvrir()];
   for (const a of [travaille, question, permission]) a.dire("message", { auteur: "utilisateur", debut: "x" });
-  fs.writeFileSync(question.md, FICHE.replace(/^Attente : .*$/m, "Attente : une réponse de l'utilisateur : « Rouge ? »"));
+  fs.writeFileSync(question.md, FICHE.replace(/^Waiting for: .*$/m, 'Waiting for: an answer from the user: "Rouge ?"'));
   question.dire("fin-de-tour", { reponse: "Rouge ?" });
   permission.dire("demande", { cle: "k", question: "Lancer make ?" });
   assert.deepEqual([travaille, libre, question, permission].map((a) => a.etat().etat), ["travaille", "libre", "t-attend", "t-attend"]);
@@ -266,12 +276,12 @@ test("service coupe pendant un tour : l'agent est prevenu une fois, les autres n
     assert.ok(Date.now() - Date.parse(coupures(a)[0].reprise) < 5000);
   }
   assert.deepEqual([coupures(libre), coupures(question)], [[], []]);
-  assert.match(un.tapes[0], /^\[Berlioz\] Le service a redémarré pendant ton tour\. Reprends où tu en étais\..*vérifie.*journal/);
+  assert.match(un.tapes[0], /^\[Berlioz\] The service restarted during your turn\. Pick up where you left off\..*check.*log/);
   assert.equal(un.tapes[0].match(/\[Berlioz\]/g).length, 1);
   assert.deepEqual([un.tapes[1], un.tapes[2]], ["", ""]);
   assert.equal(un.n.agents.fiche(question.nom).question, "Rouge ?");
   // Une permission jamais repondue est un tour coupe : sans cela, sa question disparaitrait.
-  assert.match(un.tapes[3], /Reprends/);
+  assert.match(un.tapes[3], /Pick up/);
 
   // Coupe de nouveau juste apres : pas de relance en boucle. Dix minutes plus tard, si.
   un.n.dire("message", { auteur: "berlioz" }, un.n.h.lances[0]);
@@ -287,14 +297,14 @@ test("service coupe pendant un tour : l'agent est prevenu une fois, les autres n
   assert.equal(trois.tapes[0], "");
   assert.deepEqual([coupures(travaille).length, coupures(travaille)[2]], [3, { heure: null, reprise: null, cause: "service" }]);
   ecrireJson(programme, { ...lireJson(programme), tour: true, relance: "2026-01-01T00:00:00+01:00" });
-  assert.match((await revenir()).tapes[0], /Reprends/);
+  assert.match((await revenir()).tapes[0], /Pick up/);
 });
 
 test("coupure : l'heure de l'arret quand le service l'a notee, meme si l'agent ne revient pas", async () => {
   const m = monterRegles();
   const a = m.ouvrir({ type: "travail" });
   // Une mission d'avant ce fait n'en a pas la liste.
-  const faits = path.join(a.etat().mission, "faits.json");
+  const faits = path.join(a.etat().mission, "facts.json");
   const { coupures: _, ...ancien } = lireJson(faits);
   ecrireJson(faits, ancien);
   assert.deepEqual(m.regles.lireFiche(a.nom).faits.coupures, []);
@@ -332,8 +342,8 @@ test("agent coupe : jamais libre avant sa relance, et rien ne lui est remis avan
   // Un message de Berlioz deja en file, et une automatisation : tous deux attendent la relance.
   const un = await revenir({ pendant: (n, nom) => { n.regles.prevenir(nom, "[Berlioz] Un courrier"); n.agents.ecrire(nom, "Une automatisation", { sansQuestion: true, patience: 10_000 }); } });
   await attendre(() => /courrier/.test(un.t.tape) && /automatisation/.test(un.t.tape));
-  assert.match(un.t.tape, /^\[Berlioz\] Le service a redémarré/);
-  assert.equal(un.t.tape.match(/Le service a redémarré/g).length, 1);
+  assert.match(un.t.tape, /^\[Berlioz\] The service restarted/);
+  assert.equal(un.t.tape.match(/The service restarted/g).length, 1);
   un.n.dire("message", { auteur: "berlioz" }, un.t);
   assert.deepEqual(un.etats(), ["demarre", "travaille"]);
   un.n.dire("fin-de-tour", { relance: true }, un.t);
@@ -361,33 +371,33 @@ test("cloture : compte rendu reclame, controle, recopie ; agent et equipier etei
   const p = m.ouvrir({ type: "principal" });
   const a = m.ouvrir({ type: "travail", projet: "essai" });
   const e = m.ouvrir({ type: "equipier", parent: a.nom, role: "relire" });
-  assert.match(e.t.consigne, /Ton rôle : relire\./);
-  fs.writeFileSync(a.md, FICHE.replace(/### Ce que tu voulais[\s\S]*/, ""));
+  assert.match(e.t.consigne, /Your role: relire\./);
+  fs.writeFileSync(a.md, FICHE.replace(/### What you wanted[\s\S]*/, ""));
   await m.regles.terminer(a.nom);
-  await attendre(() => a.t.tape.includes("Les règles à revoir"));
+  await attendre(() => a.t.tape.includes("Rules to review"));
   a.dire("message", { auteur: "berlioz" });
-  assert.match(a.dire("fin-de-tour", { relance: false }), /Ce que tu voulais.*Les règles à revoir/);
+  assert.match(a.dire("fin-de-tour", { relance: false }), /What you wanted.*Rules to review/);
   fs.writeFileSync(a.md, FICHE);
-  const etat = path.join(m.projet, ".berlioz", "ou-en-est-on.md");
+  const etat = path.join(m.projet, ".berlioz", "status.md");
   assert.ok(a.t.tape.includes(etat));
   // Ni absent, ni laisse par une mission passee, ni ecrit par une autre mission en cours.
   const manque = () => a.dire("fin-de-tour", { relance: false }) ?? "";
-  assert.match(manque(), /Pour le projet, réécris .*ou-en-est-on\.md.*, essai-1 »/);
-  assert.doesNotMatch(manque(), /Ce que tu voulais/);
+  assert.match(manque(), /For the project, rewrite .*status\.md.*, essai-1"/);
+  assert.doesNotMatch(manque(), /What you wanted/);
   fs.writeFileSync(etat, "Tout reste à faire.\n2026-12-01, essai-1\n");
   fs.utimesSync(etat, 1e9, 1e9);
-  assert.match(manque(), /ou-en-est-on/);
+  assert.match(manque(), /status/);
   fs.writeFileSync(etat, "Rien.\n2026-12-29, essai-7\n");
-  assert.match(manque(), /ou-en-est-on/);
+  assert.match(manque(), /status/);
   fs.writeFileSync(etat, "Fusion faite, à relire.\n2026-12-29, essai-1\n");
   assert.equal(a.dire("fin-de-tour", { relance: true }), null);
   await attendre(() => a.etat().etat === "eteint" && e.etat().etat === "eteint");
-  const faits = lireJson(path.join(a.f.mission, "faits.json"));
+  const faits = lireJson(path.join(a.f.mission, "facts.json"));
   assert.equal(faits.etat, "close");
   assert.ok(faits.close);
   assert.deepEqual(faits.equipiers, [{ nom: "essai-1.relire-1", role: "relire", etat: "rendu" }]);
-  assert.equal(fs.readFileSync(path.join(m.projet, ".berlioz/reste-a-faire.md"), "utf8"), "# Reste à faire\n\n- ranger les vieux fichiers\n- prévenir Alix\n");
-  await attendre(() => p.t.tape.includes(`[Berlioz] Mission close : essai-1 sur essai. Compte rendu : ${a.md}`));
+  assert.equal(fs.readFileSync(path.join(m.projet, ".berlioz/todo.md"), "utf8"), "# To do\n\n- ranger les vieux fichiers\n- prévenir Alix\n");
+  await attendre(() => p.t.tape.includes(`[Berlioz] Mission closed: essai-1 on essai. Final report: ${a.md}`));
   await assert.rejects(m.agents.rallumer(a.nom), /closed/);
   assert.deepEqual(m.alertes(), []);
 });
@@ -414,7 +424,7 @@ test("cloture sans compte rendu : la mission reste ouverte, l'utilisateur est al
   await m.agents.eteindre(a.nom);
   assert.equal(m.regles.faits(a.etat()).etat, "ouverte");
   assert.equal(m.alertes().filter((t) => t === "compte-rendu-incomplet").length, 2);
-  const faits = path.join(a.f.mission, "faits.json");
+  const faits = path.join(a.f.mission, "facts.json");
   ecrireJson(faits, { ...lireJson(faits), etat: "en-cloture" });
   new Regles({ lieux: m.l, agents: m.agents, emettre: () => {} }).auDemarrage();
   assert.equal(m.regles.faits(a.etat()).etat, "ouverte");
@@ -425,7 +435,7 @@ test("mort d'un agent : mission interrompue, principal prevenu, rouverte s'il es
   const p = m.ouvrir({ type: "principal" });
   const a = m.ouvrir({ type: "travail" });
   a.t.tuer();
-  await attendre(() => p.t.tape.includes("[Berlioz] Mission interrompue : work-1 sans projet."));
+  await attendre(() => p.t.tape.includes("[Berlioz] Mission interrupted: work-1 without a project."));
   assert.equal(m.regles.faits(a.etat()).etat, "interrompue");
   await m.agents.rallumer(a.nom);
   m.dire("allume", { source: "resume" });
@@ -446,8 +456,8 @@ test("courrier : refus, registre, et l'utilisateur qui ecrit a un equipier", asy
     return refus;
   };
   assert.equal(envoyer(e, a.nom), null);
-  assert.match(envoyer(e, p.nom), /Destinataires permis : ton agent de travail/);
-  assert.match(envoyer(e, "Autre session"), /ne peux pas écrire/);
+  assert.match(envoyer(e, p.nom), /can write to: your work agent/);
+  assert.match(envoyer(e, "Autre session"), /you can't write to/);
   assert.equal(e.dire("outil", { outil: "SendMessage", vers: "main", debut: "x", sous_agent: true }), null);
   assert.equal(envoyer(a, e.nom), null);
   const envoi = { outil: "SendMessage", vers: e.nom, debut: "x" };
@@ -455,7 +465,7 @@ test("courrier : refus, registre, et l'utilisateur qui ecrit a un equipier", asy
   const reference = a.dire("outil", { ...envoi, reference: true, adresse_vers: "uds:/a/1.sock" });
   assert.match(reference, /to = "uds:\/a\/1\.sock"/);
   assert.doesNotMatch(reference, /plusieurs|s'appellent/);
-  assert.match(a.dire("outil", { ...envoi, adresse_vers: null }), /pas encore joignable/);
+  assert.match(a.dire("outil", { ...envoi, adresse_vers: null }), /can't be reached yet/);
   const lignes = () => m.regles.courrier.lister().map((l) => [l.refuse, l.remis]);
   const avant = lignes().length;
   assert.equal(envoyer(a, e.nom, false), null);
@@ -467,11 +477,11 @@ test("courrier : refus, registre, et l'utilisateur qui ecrit a un equipier", asy
   assert.deepEqual(lignes().slice(avant), [[false, false], [false, false]]);
   // Ses propres sous-agents : ni regle, ni registre.
   assert.equal(a.dire("outil", { outil: "SendMessage", vers: "a170a39312687bd6e", debut: "x", appel: "s", a_lui: true }), null);
-  assert.match(a.dire("outil", { outil: "SendMessage", vers: "a170a39312687bd6e", debut: "x", appel: "s" }), /ne peux pas écrire/);
+  assert.match(a.dire("outil", { outil: "SendMessage", vers: "a170a39312687bd6e", debut: "x", appel: "s" }), /you can't write to/);
   assert.match(a.dire("outil", { outil: "mcp__claude-peers__send_message" }), /SendMessage/);
   assert.equal(a.dire("outil", { outil: "mcp__claude-peers__list_peers" }), null);
   await m.agents.eteindre(e.nom);
-  assert.match(envoyer(a, e.nom), /éteint/);
+  assert.match(envoyer(a, e.nom), /is off/);
   assert.deepEqual(m.regles.courrier.lister().map((l) => l.refuse), [false, true, true, false, true, true, false, false, true, true]);
   assert.equal(m.regles.courrier.lister({ agent: p.nom }).length, 1);
   assert.deepEqual(m.regles.courrier.lister({ depuis: "2100-01-01" }), []);
@@ -480,7 +490,7 @@ test("courrier : refus, registre, et l'utilisateur qui ecrit a un equipier", asy
   m.dire("message", { auteur: a.nom, debut: "rien" });
   m.dire("message", { auteur: "utilisateur", debut: "Relis\naussi b" });
   await attendre(() => a.t.tape);
-  assert.equal(a.t.tape, `[Berlioz] L'utilisateur a écrit à ${e.nom} : « Relis aussi b »`);
+  assert.equal(a.t.tape, `[Berlioz] The user wrote to ${e.nom}: "Relis aussi b"`);
 });
 
 const LONG = `Voici la liste, dans l'ordre :\n\n- une première chose, ${"expliquée ".repeat(30)}\n- une deuxième\n\n\tPuis un dernier paragraphe.\n`;
@@ -510,23 +520,24 @@ test("courrier : chaque message est garde en entier, et seulement au courrier", 
   assert.equal(m.regles.courrier.lister().at(-1).texte, LONG);
   const pousses = m.evenements.filter(([ev]) => ev === "courrier.nouveau").map(([, p]) => p.ligne);
   assert.deepEqual(pousses, m.regles.courrier.lister());
+  // Le fichier, que l'agent principal lit, est en anglais.
+  const ecrite = JSON.parse(fs.readFileSync(m.l.courrier, "utf8").trim().split("\n").at(-1));
+  assert.deepEqual(Object.keys(ecrite).filter((k) => !["time", "from", "to", "start", "text", "truncated", "refused", "delivered"].includes(k)), []);
+  assert.deepEqual([ecrite.from, ecrite.text, ecrite.delivered], [pousses.at(-1).de, pousses.at(-1).texte, pousses.at(-1).remis]);
   assert.equal(pousses.length, 5);
   const journal = fs.readdirSync(m.l.signaux).map((f) => fs.readFileSync(path.join(m.l.signaux, f), "utf8")).join("");
   assert.match(journal, /Voici la liste/);
   assert.doesNotMatch(journal, /dernier paragraphe|"texte"/);
 });
 
-test("courrier : un message s'arrete a la borne et le dit ; une ligne d'avant ce champ reste lisible", () => {
+test("courrier : un message s'arrete a la borne et le dit", () => {
   assert.deepEqual(borner("x".repeat(TEXTE_MAX)), { texte: "x".repeat(TEXTE_MAX) });
   assert.deepEqual(borner("x".repeat(TEXTE_MAX + 1)), { texte: "x".repeat(TEXTE_MAX), coupe: true });
   assert.deepEqual(borner(`${"x".repeat(TEXTE_MAX - 1)}\u{1F600}`), { texte: "x".repeat(TEXTE_MAX - 1), coupe: true });
   const m = monterRegles();
   const a = m.ouvrir({ type: "travail" });
-  const vieille = { heure: "2026-12-29T10:00:00+01:00", de: "autre", vers: a.nom, debut: "Bonjour", refuse: false, remis: true };
-  fs.writeFileSync(m.l.courrier, `${JSON.stringify(vieille)}\n`);
   a.dire("outil", { outil: "SendMessage", vers: "Autre session", debut: "x", texte: "x".repeat(TEXTE_MAX + 1), appel: "t" });
-  const [avant, neuve] = m.regles.courrier.lister({ agent: a.nom });
-  assert.deepEqual(avant, vieille);
+  const [neuve] = m.regles.courrier.lister({ agent: a.nom });
   assert.deepEqual([neuve.texte.length, neuve.coupe], [TEXTE_MAX, true]);
 });
 
@@ -551,34 +562,34 @@ test("un agent de travail demande un equipier, lui seul", async () => {
   m.dire("allume", { source: "startup" }, m.h.lances.at(-1));
   const r = await attente;
   assert.equal(r.ok, true);
-  assert.match(r.texte, /Équipier allumé : work-1\.relecteur-1\. .*to = "work-1\.relecteur-1"/);
+  assert.match(r.texte, /Teammate started: work-1\.relecteur-1\. .*to = "work-1\.relecteur-1"/);
   const e = m.h.lances.at(-1);
   assert.equal(m.agents.fiche("work-1.relecteur-1").parent, a.nom);
   // Il attend cet equipier : il travaille encore, jusqu'a ce que l'equipier s'eteigne.
-  fs.writeFileSync(a.md, FICHE.replace(/^Attente : .*$/m, "Attente : une réponse de work-1.relecteur-1"));
+  fs.writeFileSync(a.md, FICHE.replace(/^Waiting for: .*$/m, "Waiting for: an answer from work-1.relecteur-1"));
   a.dire("message", { auteur: "utilisateur", debut: "x" });
   a.dire("fin-de-tour", { reponse: "ok" });
   assert.deepEqual([a.etat().etat, a.etat().question, a.etat().attend], ["travaille", null, "work-1.relecteur-1"]);
   // `attend` ne vaut qu'une fois le tour fini, et pour un agent connu et allume.
   const finir = (attente) => {
     a.dire("message", { auteur: "utilisateur", debut: "x" });
-    fs.writeFileSync(a.md, FICHE.replace(/^Attente : .*$/m, `Attente : ${attente}`));
+    fs.writeFileSync(a.md, FICHE.replace(/^Waiting for: .*$/m, `Waiting for: ${attente}`));
     const pendant = a.etat().attend;
     a.dire("fin-de-tour", { reponse: "ok" });
     return [pendant, a.etat().etat, a.etat().attend];
   };
   const NOM = "work-1.relecteur-1";
-  assert.deepEqual(["un agent : relecteur-1", "un agent : relecteur (déjà allumé)", "un agent : correcteur (pas encore allumé)", "un agent : work-9", "un agent : work-1", "le retour de mon sous-agent", "mon équipier", "un ordre", `un agent : ${NOM}`].map(finir), [
+  assert.deepEqual(["an agent: relecteur-1", "an agent: relecteur (already started)", "an agent: correcteur (not started yet)", "an agent: work-9", "an agent: work-1", "my subagent to come back", "my teammate", "instructions", `an agent: ${NOM}`].map(finir), [
     [null, "travaille", NOM], [null, "travaille", NOM], [null, "libre", null], [null, "libre", null], [null, "libre", null],
     [null, "travaille", null], [null, "travaille", null], [null, "libre", null], [null, "travaille", NOM],
   ]);
   assert.equal(lireJson(m.l.agent(a.nom).fiche).attend, NOM);
   const autre = m.ouvrir({ type: "travail" });
   const rendre = (qui, nom) => demander(qui, { charge: { verbe: "rendre", nom } });
-  assert.match((await rendre(autre, "work-1.relecteur-1")).texte, /pas un de tes équipiers.*aucun/);
+  assert.match((await rendre(autre, "work-1.relecteur-1")).texte, /isn't one of your teammates.*none/);
   assert.equal((await rendre(a, autre.nom)).ok, false);
   assert.equal(m.agents.fiche("work-1.relecteur-1").etat, "libre");
-  assert.deepEqual(await rendre(a, "work-1.relecteur-1"), { ok: true, texte: "Équipier éteint : work-1.relecteur-1." });
+  assert.deepEqual(await rendre(a, "work-1.relecteur-1"), { ok: true, texte: "Teammate turned off: work-1.relecteur-1." });
   assert.equal(m.agents.fiche("work-1.relecteur-1").etat, "eteint");
   assert.deepEqual([a.etat().etat, a.etat().attend], ["libre", null]);
   const ouverts = () => m.agents.fiches().length;
@@ -587,7 +598,7 @@ test("un agent de travail demande un equipier, lui seul", async () => {
     assert.equal((await refus).ok, false);
   }
   await m.regles.terminer(a.nom);
-  assert.match((await demander(a)).texte, /se termine/);
+  assert.match((await demander(a)).texte, /is finishing/);
   assert.equal(ouverts(), avant);
 });
 
@@ -619,7 +630,7 @@ test("projets : creer, lister, lire", async () => {
   const a = m.ouvrir({ type: "travail", projet: "essai" });
   assert.equal(a.f.dossier, m.projet);
   fs.writeFileSync(a.md, FICHE);
-  fs.writeFileSync(path.join(m.projet, ".berlioz", "ou-en-est-on.md"), "- 2026-12-29 : fini (essai-1)\n");
+  fs.writeFileSync(path.join(m.projet, ".berlioz", "status.md"), "- 2026-12-29 : fini (essai-1)\n");
   await m.regles.terminer(a.nom);
   m.ouvrir({ type: "travail", projet: "essai" });
   assert.deepEqual(m.evenements.filter(([e]) => e === "projets.change").map(([, x]) => x.projets.find((y) => y.nom === "essai").missions_ouvertes), [1, 0, 1]);
@@ -638,7 +649,7 @@ test("projets derriere un lien : le meme dossier est le meme projet", () => {
   const g = gestesProjets(m.l, () => {});
   const lien = path.join(m.l.dossier, "lien");
   fs.symlinkSync(path.dirname(m.projet), lien);
-  ecrireJson(m.l.reglages, { dossier_projets: lien });
+  ecrireJson(m.l.reglages, { projects_folder: lien });
   // L'explorateur de la fenetre rend le chemin reel.
   assert.equal(g["projet.creer"]({ dossier: m.projet }).dossier, path.join(lien, "essai"));
   assert.deepEqual([g["projets.lister"]().length, lireJson(m.l.reglages).projets ?? []], [1, []]);
@@ -669,24 +680,29 @@ test("projet : decisions, artefacts, ou en est-on ; un document hors du projet n
   const vide = await g["projet.lire"]({ nom: "essai" });
   assert.deepEqual([vide.ou_en_est_on, vide.decisions, vide.artefacts], [null, [], []]);
   const b = path.join(m.projet, ".berlioz");
-  fs.mkdirSync(path.join(b, "artefacts", "maquette"), { recursive: true });
-  fs.writeFileSync(path.join(b, "artefacts", "ecran.PNG"), "x");
-  fs.utimesSync(path.join(b, "artefacts", "ecran.PNG"), 1e9, 1e9);
-  fs.writeFileSync(path.join(b, "ou-en-est-on.md"), "# Où en est-on\n\nÇa avance.\n");
+  fs.mkdirSync(path.join(b, "artifacts", "maquette"), { recursive: true });
+  fs.writeFileSync(path.join(b, "artifacts", "ecran.PNG"), "x");
+  fs.utimesSync(path.join(b, "artifacts", "ecran.PNG"), 1e9, 1e9);
+  fs.writeFileSync(path.join(b, "status.md"), "# Où en est-on\n\nÇa avance.\n");
   fs.writeFileSync(path.join(m.l.dossier, "secret.md"), "x");
-  ecrireJson(path.join(b, "projet.json"), { documents: ["../../secret.md", "/etc/passwd", ".berlioz/ou-en-est-on.md"] });
+  ecrireJson(path.join(b, "project.json"), { documents: ["../../secret.md", "/etc/passwd", ".berlioz/status.md"] });
   const p = await g["projet.lire"]({ nom: "essai" });
   assert.equal(p.ou_en_est_on.texte, "Ça avance.");
   assert.ok(Date.parse(p.ou_en_est_on.heure));
   assert.deepEqual(p.artefacts.map((x) => [x.nom, x.type]), [["maquette", "dossier"], ["ecran.PNG", "image"]]);
-  assert.deepEqual(p.documents.map((d) => d.nom), ["ou-en-est-on.md"]);
+  assert.deepEqual(p.documents.map((d) => d.nom), ["status.md"]);
+  // `project.json` se complete a la main, en anglais ; la fenetre garde ses champs.
+  const neuf = (x) => { ecrireJson(path.join(b, "project.json"), x); return g["projet.lire"]({ nom: "essai" }); };
+  const { description, etat, liens } = await neuf({ name: "essai", description: "Un port", status: "active", links: [{ name: "Site", url: "https://example.org" }] });
+  assert.deepEqual([description, etat, liens], ["Un port", "actif", [{ nom: "Site", url: "https://example.org" }]]);
+  assert.equal((await neuf({ status: "paused" })).etat, "paused");
 });
 
 test("titre d'une mission : l'objectif entier", () => {
   const m = monterRegles();
   const a = m.ouvrir({ type: "travail" });
   const objectif = "Compter les lignes ".repeat(20).trim();
-  fs.writeFileSync(a.md, `# Mission\n\n## Objectif\n${objectif}\n`);
+  fs.writeFileSync(a.md, `# Mission\n\n## Goal\n${objectif}\n`);
   m.regles.veiller();
   assert.equal(m.regles.faits(a.f).titre, objectif);
 });
@@ -705,7 +721,7 @@ test("agenda : la demande part a l'agent principal, avec les garde-fous d'un mes
   const p = m.ouvrir({ type: "principal" });
   await assert.rejects(demander("  \n"), /Write the event first/);
   assert.deepEqual(await demander(" Dentiste jeudi à 9 h\n12 rue X "), { agent: "main-agent" });
-  assert.equal(p.t.tape, "Ajoute cet événement à mon agenda, avec tes propres accès : Dentiste jeudi à 9 h\n12 rue X");
+  assert.equal(p.t.tape, "Add this event to my calendar, with your own access: Dentiste jeudi à 9 h\n12 rue X\n\nBerlioz wrote this for me in English. Answer me in the language I usually write to you in.");
   // Un brouillon ou une question dans sa saisie : rien n'est tape, et l'erreur le dit.
   m.h.libre = false;
   p.t.tape = "";
@@ -728,12 +744,12 @@ test("fichier abime : la reparation est demandee au principal, pour un fichier s
   for (const f of [notes, "/etc/passwd", `${fiche} `, path.dirname(fiche)]) await assert.rejects(reparer(f), /isn't damaged/);
   assert.ok(!p.t.tape, "rien n'est tape pour un fichier sain");
   assert.deepEqual(await reparer(fiche), { agent: "main-agent" });
-  assert.ok(p.t.tape.includes(`${fiche}\n`) && /redémarrer Berlioz/.test(p.t.tape) && !p.t.tape.startsWith("[Berlioz]"), p.t.tape);
+  assert.ok(p.t.tape.includes(`${fiche}\n`) && /restart Berlioz/.test(p.t.tape) && !p.t.tape.startsWith("[Berlioz]"), p.t.tape);
   // Les notes sont relues a chaque demande : rien a redemarrer.
   abimes.signaler("notes", "notes", notes, "x");
   p.t.tape = "";
   await reparer(notes);
-  assert.ok(p.t.tape.includes(notes) && !/redémarrer/.test(p.t.tape), p.t.tape);
+  assert.ok(p.t.tape.includes(notes) && !/restart/.test(p.t.tape), p.t.tape);
   m.h.libre = false;
   p.t.tape = "";
   await assert.rejects(reparer(fiche, { patience: 50 }), /There is a draft or a question in the terminal of main/);
@@ -785,7 +801,7 @@ test("limite d'usage : jamais libre, reprise prevue, une relance a la fois, note
   await m.agents.reprendreLimites(retour + 3_600_000);
   assert.deepEqual([un.etat().etat, trois.etat().etat], ["travaille", "interrompu"]);
   await attendre(() => /courrier/.test(un.t.tape));
-  assert.match(un.t.tape, /^\[Berlioz\] La limite d'usage avait coupé ton tour\. Reprends.*\[Berlioz\] Un courrier/);
+  assert.match(un.t.tape, /^\[Berlioz\] The usage limit had cut your turn short\. Pick up.*\[Berlioz\] Un courrier/);
   un.dire("message", { auteur: "berlioz" });
   assert.deepEqual([faits(un).etat, un.etat().interruption], ["ouverte", null]);
   assert.ok(Date.now() - Date.parse(faits(un).coupures[0].reprise) < 5000);
@@ -794,11 +810,11 @@ test("limite d'usage : jamais libre, reprise prevue, une relance a la fois, note
   await m.agents.reprendreLimites(retour + 3_620_000);
   assert.equal(trois.etat().etat, "travaille");
   for (let i = 1; i < 5; i++) await m.agents.reprendreLimites(retour + 3_700_000 + i * 60_000);
-  assert.equal(un.t.tape.match(/Reprends/g).length, 1);
+  assert.equal(un.t.tape.match(/Pick up/g).length, 1);
   assert.equal(panne.etat().etat, "interrompu");
   // A la main, la panne aussi se reprend.
   await m.agents.rallumer(panne.nom);
-  await attendre(() => /Une erreur de Claude avait coupé ton tour/.test(panne.t.tape));
+  await attendre(() => /A Claude error had cut your turn short/.test(panne.t.tape));
 
   // Coupe de nouveau juste apres : pas de relance avant dix minutes.
   couper(un, { usage: true, retour: Date.now() + 5000 });
@@ -823,20 +839,20 @@ test("limite d'usage : sans heure de retour ou reglage coupe, rien ne repart seu
   assert.match(muette.erreur, /doesn't say when/);
   // Un refus passager n'est pas la limite du compte.
   assert.equal((await couper({ usage: false, retour: null })).cause, "fournisseur");
-  ecrireJson(m.l.reglages, { reprise_limite: false });
+  ecrireJson(m.l.reglages, { auto_resume: false });
   const coupee = await couper({ usage: true, retour });
   assert.deepEqual([Date.parse(coupee.retour), coupee.reprise_prevue], [retour, null]);
   ecrireJson(m.l.reglages, {});
   m.agents.replanifier();
   assert.equal(Date.parse(a.etat().interruption.reprise_prevue), retour + 60_000);
   // Coupe a la main dans le fichier, sans que personne ne previenne le service.
-  ecrireJson(m.l.reglages, { reprise_limite: false });
+  ecrireJson(m.l.reglages, { auto_resume: false });
   await m.agents.reprendreLimites(retour + 70_000);
   assert.deepEqual([a.etat().etat, a.etat().interruption.reprise_prevue, a.t.tape], ["interrompu", null, ""]);
   ecrireJson(m.l.reglages, {});
   m.agents.replanifier();
   // Illisible : ce que l'utilisateur a choisi n'est plus connu.
-  fs.writeFileSync(m.l.reglages, '{"reprise_lim');
+  fs.writeFileSync(m.l.reglages, '{"auto_resu');
   await m.agents.reprendreLimites(retour + 100_000);
   assert.deepEqual([a.etat().etat, a.etat().interruption.reprise_prevue, a.t.tape], ["interrompu", null, ""]);
   ecrireJson(m.l.reglages, {});
@@ -851,7 +867,7 @@ test("limite d'usage : sans heure de retour ou reglage coupe, rien ne repart seu
   assert.equal(n.h.lances[0].mode, "reprendre");
   n.dire("allume", { source: "resume" });
   assert.equal(n.agents.fiche(a.nom).etat, "travaille");
-  await attendre(() => /La limite d'usage avait coupé ton tour/.test(n.h.lances[0].tape));
+  await attendre(() => /The usage limit had cut your turn short/.test(n.h.lances[0].tape));
 
   // Eteint alors que son programme n'est deja plus la : il ne repart pas non plus.
   const b = n.ouvrir({ type: "travail" });
@@ -883,10 +899,10 @@ function monterPanne() {
     a.coupures = () => m.regles.lireFiche(a.nom).faits.coupures;
     // A l'heure prevue, Berlioz lui ecrit.
     a.relancer = async () => {
-      const dits = a.t.tape.split("Une erreur de Claude").length;
+      const dits = a.t.tape.split("A Claude error").length;
       await m.agents.reprendreLimites(Date.parse(a.etat().interruption.reprise_prevue) + n.decalage++ * 60 * MIN); // l'heure de l'essai avance toujours
       assert.equal(a.etat().etat, "travaille");
-      await attendre(() => a.t.tape.split("Une erreur de Claude").length === dits + 1);
+      await attendre(() => a.t.tape.split("A Claude error").length === dits + 1);
       await new Promise((ok) => setTimeout(ok, 30)); // le temps que le service sache son message parti
       a.dire("message", { auteur: "berlioz" });
     };
@@ -914,15 +930,15 @@ test("panne de Claude : trois essais a 5, 15 et 45 minutes, puis Berlioz renonce
   assert.match(a.etat().interruption.erreur, /after 3 tries, so Berlioz stopped trying\. Turn this agent on again/);
   // Aucun essai prevu, trois joues : la fenetre n'a rien a lire dans la phrase.
   assert.deepEqual([a.essai(), m.alertes()], [[null, 3, null], 2]);
-  for (const reprise_limite of [false, true]) {
-    ecrireJson(m.l.reglages, { reprise_limite });
+  for (const auto_resume of [false, true]) {
+    ecrireJson(m.l.reglages, { auto_resume });
     m.agents.replanifier();
     assert.deepEqual(a.essai(), [null, 3, null]);
   }
   assert.deepEqual(a.coupures(), [{ heure: debut, reprise: null, cause: "fournisseur" }]);
   // Un collegue lui ecrit pendant la panne : ni essai de plus, ni alerte de plus.
   // Le reglage coupe n'y change rien : les trois essais ont bien ete joues.
-  ecrireJson(m.l.reglages, { reprise_limite: false });
+  ecrireJson(m.l.reglages, { auto_resume: false });
   a.dire("message", { auteur: "main-agent" });
   a.couper();
   assert.deepEqual([a.essai(), m.alertes(), a.coupures().length], [[null, 3, null], 2, 1]);
@@ -933,7 +949,7 @@ test("panne de Claude : trois essais a 5, 15 et 45 minutes, puis Berlioz renonce
   // « Turn on » : trois essais neufs, la meme coupure, et l'utilisateur sait que cela rate encore.
   await m.agents.rallumer(a.nom);
   assert.equal(a.etat().interruption?.essais ?? null, null);
-  await attendre(() => a.t.tape.split("Une erreur de Claude").length === 5);
+  await attendre(() => a.t.tape.split("A Claude error").length === 5);
   a.dire("message", { auteur: "berlioz" });
   t.mock.timers.tick(3 * MIN);
   assert.equal(a.couper().quand, debut);
@@ -993,11 +1009,11 @@ test("panne de Claude : memes garde-fous que la limite d'usage", async () => {
   await attendre(() => deux.etat().etat === "eteint");
   await m.agents.reprendreLimites(Date.now() + 20 * MIN);
   assert.deepEqual([un, deux, compte].map((a) => a.etat().etat), ["travaille", "eteint", "interrompu"]);
-  await attendre(() => /Une erreur/.test(un.t.tape));
+  await attendre(() => /A Claude error/.test(un.t.tape));
   un.dire("message", { auteur: "berlioz" });
   un.couper();
   // Le reglage, coupe puis rendu.
-  ecrireJson(m.l.reglages, { reprise_limite: false });
+  ecrireJson(m.l.reglages, { auto_resume: false });
   m.agents.replanifier();
   assert.deepEqual([un, limite].map((a) => a.essai()), [[null, null, null], [null, null, null]]);
   ecrireJson(m.l.reglages, {});
@@ -1013,7 +1029,7 @@ test("panne de Claude : memes garde-fous que la limite d'usage", async () => {
   await n.agents.reprendreLimites(heurePrevue + 1000);
   assert.equal(n.h.lances.at(-1).agent.nom, un.nom);
   n.dire("allume", { source: "resume" });
-  await attendre(() => /Une erreur/.test(n.h.lances.at(-1).tape));
+  await attendre(() => /A Claude error/.test(n.h.lances.at(-1).tape));
   n.dire("message", { auteur: "berlioz" });
   n.dire("tour-coupe", { cause: "fournisseur", passagere: true, raison: "x" });
   assert.equal(n.agents.fiche(un.nom).interruption.essai, 3);
@@ -1077,5 +1093,5 @@ test("interruption expliquee : fausse au signal, vraie une fois expliquee, jamai
 test("consigne : un agent de travail sait que sa fiche existe, et l'ouvre sans commande", () => {
   const a = monterRegles({ projet: true }).ouvrir({ type: "travail", projet: "essai" });
   assert.ok(fs.existsSync(a.md));
-  assert.match(a.t.consigne, /Elle existe déjà.*avec Read.*avec Edit, jamais par une commande/);
+  assert.match(a.t.consigne, /It already exists.*with Read.*with Edit, never with a command/);
 });

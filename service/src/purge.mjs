@@ -29,16 +29,16 @@ export function purger({ lieux, tenu, noter, maintenant = Date.now() }) {
   const essayer = (quoi, f) => { try { f(); } catch (e) { noter(`cleanup skipped ${quoi}: ${e.message}`); } };
 
   const premier = jour(new Date(maintenant - SIGNAUX_JOURS * JOUR_MS));
-  essayer("signaux", () => {
+  essayer("signals", () => {
     for (const n of fs.readdirSync(lieux.signaux).filter((x) => JOUR_DE_SIGNAUX.test(x) && x.slice(0, 10) < premier)) {
       essayer(n, () => elaguer(path.join(lieux.signaux, n), (l) => !!l && tenu(l.agent)));
     }
   });
 
   const seuil = maintenant - COURRIER_JOURS * JOUR_MS;
-  essayer("courrier.jsonl", () => {
+  essayer("messages.jsonl", () => {
     // Une ligne sans date lisible reste : son age n'est pas connu.
-    if (ordinaire(lieux.courrier)) elaguer(lieux.courrier, (l) => !(Date.parse(l?.heure) < seuil) || tenu(l.de) || tenu(l.vers));
+    if (ordinaire(lieux.courrier)) elaguer(lieux.courrier, (l) => !(Date.parse(l?.time) < seuil) || tenu(l.from) || tenu(l.to));
   });
 
   essayer("service.log", () => {

@@ -15,12 +15,12 @@ const PASSAGES = 20;
 const SCHEMA = {
   type: "object", additionalProperties: false, required: ["nom", "horaire", "cible", "texte", "doute"],
   properties: {
-    nom: { type: "string", description: "deux à quatre mots" },
+    nom: { type: "string", description: "two to four words" },
     horaire: {
       type: "object", additionalProperties: false, required: ["type"],
       properties: {
         type: { enum: ["interval", "daily", "weekly"] }, minutes: { type: "integer" },
-        heure: { type: "string", description: "HH:MM sur 24 heures" }, jours: { type: "array", items: { enum: JOURS } },
+        heure: { type: "string", description: "HH:MM, 24-hour clock" }, jours: { type: "array", description: "dim is Sunday, lun Monday, mar Tuesday, mer Wednesday, jeu Thursday, ven Friday, sam Saturday", items: { enum: JOURS } },
       },
     },
     cible: {
@@ -32,17 +32,19 @@ const SCHEMA = {
   },
 };
 
-const consigne = (phrase, agents, projets) => `Traduis une phrase de l'utilisateur en automatisation. Tu ne l'exécutes pas.
+// Le texte et le nom restent dans la langue de la phrase : c'est l'utilisateur qui les relit.
+const consigne = (phrase, agents, projets) => `Turn a sentence from the user into an automation. You do not carry it out.
 
-- horaire : « interval » avec minutes, « daily » avec heure, ou « weekly » avec heure et jours. « De semaine » veut dire du lundi au vendredi.
-- cible : « agent » avec son nom exact s'il est dans la liste (« le principal » est celui de type principal), ou « nouvel_agent » si l'utilisateur veut un agent neuf, avec projet s'il en nomme un.
-- texte : le message que l'agent recevra, à l'impératif, adressé à lui, sans l'horaire. C'est l'agent qui fait et qui répond : « demande-lui combien il y en a » devient « Dis-moi combien il y en a », « demande à X de ranger » devient « Range » ; le texte ne commence jamais par « Demande ». Garde les mots de l'utilisateur, surtout les mots à double sens : « la veille » peut être une veille d'actualité et non le jour d'avant, « la veille du jour » s'écrit « la veille du jour ».
-- doute : null, sauf si le moment ou le destinataire manque, n'est pas dans les listes, ou se comprend de deux façons ; pose alors la question à l'utilisateur, en anglais simple, quinze mots au plus, sans dire ce que tu as rempli ou laissé vide. N'invente ni heure ni destinataire sans le dire ici. L'heure est toujours celle de la machine, et l'agent comprendra seul le reste du message : n'en dis rien.
+- nom: in the language of the sentence.
+- horaire: "interval" with minutes, "daily" with heure, or "weekly" with heure and jours. "Weekdays" means Monday to Friday.
+- cible: "agent" with its exact name if it is in the list ("the main agent" is the one of type principal), or "nouvel_agent" if the user wants a new agent, with projet if they name one.
+- texte: the message the agent will receive, in the language of the sentence, in the imperative, addressed to the agent, without the schedule. It is the agent that does the work and answers: "ask it how many there are" becomes "Tell me how many there are", "ask X to tidy up" becomes "Tidy up"; the text never starts with "Ask" (in French, « Demande »). Keep the user's words, above all those with a double meaning: in French, « la veille » can be a news watch and not the day before, and « la veille du jour » stays « la veille du jour ».
+- doute: null, unless the time or the recipient is missing, isn't in the lists, or can be understood in two ways; then ask the user the question, in plain English, fifteen words at most, without saying what you filled in or left empty. Don't make up a time or a recipient without saying so here. The time is always that of the computer, and the agent will understand the rest of the message by itself: say nothing about it.
 
-Agents : ${agents.map((f) => `${f.nom} (${f.type}${f.projet ? `, projet ${f.projet}` : ""})`).join(" ; ") || "aucun"}
-Projets : ${projets.join(", ") || "aucun"}
+Agents: ${agents.map((f) => `${f.nom} (${f.type}${f.projet ? `, project ${f.projet}` : ""})`).join("; ") || "none"}
+Projects: ${projets.join(", ") || "none"}
 
-Phrase : ${JSON.stringify(phrase)}`;
+Sentence: ${JSON.stringify(phrase)}`;
 
 export class Automatisations {
   #toutes = new Map();
@@ -188,7 +190,7 @@ export class Automatisations {
 
   creer(p) {
     const phrase = typeof p.phrase === "string" ? p.phrase : "";
-    const racine = enNom(p.nom || phrase || "automatisation").slice(0, 40).replace(/-+$/, "") || "automatisation";
+    const racine = enNom(p.nom || phrase || "automation").slice(0, 40).replace(/-+$/, "") || "automation";
     let slug = racine;
     for (let n = 2; this.#toutes.has(slug); n++) slug = `${racine}-${n}`;
     const a = {

@@ -40,7 +40,7 @@ export async function demarrer({ dossier, port }) {
   const sortie = fs.openSync(journal, "a", 0o600);
   const avant = fs.fstatSync(sortie).size;
   const enfant = spawn(process.execPath, [PROGRAMME], {
-    cwd: l.dossier, detached: true, stdio: ["ignore", sortie, sortie], env: { ...process.env, BERLIOZ_DOSSIER: l.dossier, BERLIOZ_PORT: String(port) },
+    cwd: l.dossier, detached: true, stdio: ["ignore", sortie, sortie], env: { ...process.env, BERLIOZ_HOME: l.dossier, BERLIOZ_PORT: String(port) },
   });
   fs.closeSync(sortie);
   let fini = false;
@@ -86,6 +86,14 @@ export async function etat({ dossier }) {
       ...fiches.map((f) => `  ${f.nom}${f.nom_affiche === f.nom ? "" : ` (${f.nom_affiche})`}: ${ETATS[f.etat] ?? f.etat}${f.question ? `, “${f.question}”` : ""}`)].join("\n"),
   };
 }
+
+const TYPES = { principal: "main", persistant: "permanent", travail: "work", equipier: "teammate" };
+// Ce que rend `status --json`, pour un script de l'utilisateur.
+export const enJson = ({ marche, dossier, pid, port, version, harnais, agents }) => ({
+  running: marche, folder: dossier, pid, port, version,
+  harness: harnais?.map((h) => ({ name: h.nom, version: h.version, minimum: h.minimum, supported: h.convient })),
+  agents: agents?.map((f) => ({ name: f.nom, display_name: f.nom_affiche, type: TYPES[f.type], state: ETATS[f.etat] === "waiting for you" ? "waiting" : ETATS[f.etat], question: f.question })),
+});
 
 function demander({ port, jeton }, method) {
   return new Promise((ok, non) => {

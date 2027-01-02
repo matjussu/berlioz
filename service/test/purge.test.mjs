@@ -24,7 +24,7 @@ function remplir(l) {
     attente: l.attente, autre: path.join(l.signaux, "2020-01-01.txt"),
   };
   for (const x of [f.attente, f.autre]) fs.writeFileSync(x, "a garder\n");
-  const mot = (jours, de, vers) => JSON.stringify({ heure: heure(il_y_a(jours)), de, vers, debut: "x" });
+  const mot = (jours, de, vers) => JSON.stringify({ time: heure(il_y_a(jours)), from: de, to: vers, start: "x" });
   fs.writeFileSync(l.courrier, [mot(COURRIER_JOURS + 1, "fini-1", "main-agent"), mot(COURRIER_JOURS + 1, "ouvert-1", "main-agent"),
     mot(COURRIER_JOURS + 1, "main-agent", "ouvert-1"), "pas une ligne lisible", mot(COURRIER_JOURS - 1, "fini-1", "main-agent")].join("\n") + "\n");
   return f;
@@ -38,7 +38,7 @@ test("purge : les durees, ce qu'une mission ouverte garde, et rien d'autre", () 
   passer();
   assert.deepEqual(Object.entries(f).filter(([, x]) => !fs.existsSync(x)).map(([n]) => n), ["vieux"]);
   assert.deepEqual(lire(f.mele).map((x) => x.agent), ["ouvert-1"]);
-  assert.deepEqual(lire(l.courrier).map((x) => (typeof x === "string" ? x : [x.de, x.vers])),
+  assert.deepEqual(lire(l.courrier).map((x) => (typeof x === "string" ? x : [x.from, x.to])),
     [["ouvert-1", "main-agent"], ["main-agent", "ouvert-1"], "pas une ligne lisible", ["fini-1", "main-agent"]]);
   assert.equal(fs.statSync(l.courrier).mode & 0o777, 0o600);
   // Rien a enlever : rien n'est reecrit.
@@ -71,7 +71,7 @@ test("purge : ce qui resiste est dit, et le reste est fait", (t) => {
   t.mock.method(fs, "renameSync", (de, vers) => { if (vers === l.courrier) throw new Error("ENOSPC"); return renameSync(de, vers); });
   const notes = [];
   purger({ lieux: l, tenu: () => false, noter: (x) => notes.push(x) });
-  assert.deepEqual(notes, [`cleanup skipped ${path.basename(f.vieux)}: EBUSY`, "cleanup skipped courrier.jsonl: ENOSPC"]);
+  assert.deepEqual(notes, [`cleanup skipped ${path.basename(f.vieux)}: EBUSY`, "cleanup skipped messages.jsonl: ENOSPC"]);
   assert.deepEqual([fs.existsSync(f.mele), lire(l.courrier).length, fs.statSync(l.journal).size], [false, 5, 0]);
 });
 
@@ -92,7 +92,7 @@ test("purge : tenus, les agents d'une mission ouverte, leurs equipiers, et ce qu
   const principal = ouvrir({ type: "principal" });
   const [ouverte, close, illisible] = [1, 2, 3].map(() => ouvrir({ type: "travail" }));
   const equipier = ouvrir({ type: "equipier", parent: ouverte, role: "relecteur" });
-  const faits = (nom) => path.join(m.agents.fiche(nom).mission, "faits.json");
+  const faits = (nom) => path.join(m.agents.fiche(nom).mission, "facts.json");
   ecrireJson(faits(close), { ...JSON.parse(fs.readFileSync(faits(close), "utf8")), etat: "close" });
   fs.writeFileSync(faits(illisible), "{");
   assert.deepEqual([...m.agents.regles.tenusParMission()].sort(), [equipier, illisible, ouverte, "perdu"].sort());

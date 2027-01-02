@@ -48,7 +48,7 @@ async function jouer() {
   for (const p of projets) preparerDossier(path.join(RACINE, "projets", p));
   const confiance = Object.fromEntries(projets.map((p) => [fs.realpathSync(path.join(RACINE, "projets", p)), { hasTrustDialogAccepted: true }]));
   fs.writeFileSync(path.join(config, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true, theme: "dark", projects: confiance }));
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
   const env = {
     HOME: maison, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-essai-faux", ANTHROPIC_BASE_URL: `http://127.0.0.1:${FOURNISSEUR}`,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", CLAUDE_CODE_MAX_RETRIES: "1",
@@ -97,7 +97,7 @@ async function jouer() {
   console.log("\n2. Le retour de la limite");
   faux.mode = "limite";
   const n = signaux().length;
-  const relances = () => signaux().slice(n).filter((s) => s.signal === "message" && s.auteur === "berlioz" && s.debut.includes("La limite d'usage"));
+  const relances = () => signaux().slice(n).filter((s) => s.signal === "message" && s.auteur === "berlioz" && s.debut.includes("The usage limit"));
   verifier(await attendre(() => relances().length >= 2, prevues[2] - Date.now() + 30_000), "les deux autres sont relancés seuls", relances().map((s) => `${s.agent} ${s.heure.slice(11, 19)}`).join(", "));
   const [r1, r2] = relances().map((s) => Date.parse(s.heure));
   verifier(r1 >= prevues[0] && r1 < prevues[0] + 10_000 && r2 - r1 >= 15_000, "à l'heure prévue, pas dans la même seconde", `${(r2 - r1) / 1000} s d'écart`);
@@ -123,7 +123,7 @@ async function jouer() {
   await fermerFournisseur();
   f.evenements.length = 0;
   const alertes = (nom) => f.evenements.filter((e) => e.event === "alerte" && e.params.type === "interrompu" && e.params.agent.nom === nom).length;
-  const essais = (nom) => signaux(nom).filter((s) => s.signal === "message" && s.auteur === "berlioz" && s.debut.includes("Une erreur de Claude"));
+  const essais = (nom) => signaux(nom).filter((s) => s.signal === "message" && s.auteur === "berlioz" && s.debut.includes("A Claude error"));
   for (const nom of [quatre, deux]) await dire(nom, "Travaille.");
   for (const nom of [quatre, deux]) verifier(await attendre(() => alertes(nom) === 1, 30_000), `${nom} : interrompu, une alerte`);
   const pannes = (await Promise.all([quatre, deux].map(fiche))).map((x) => x.interruption);

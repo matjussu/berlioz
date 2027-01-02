@@ -24,7 +24,7 @@ if (!["", "annonces"].includes(SABOTAGE)) throw new Error("RECETTE_SABOTAGE : an
 const DOSSIER = path.join(RACINE, "berlioz");
 const CAPTURES = path.resolve(process.env.RECETTE_CAPTURES || path.join(RACINE, "captures"));
 const PAGE = path.join(RACINE, "page");
-const FENETRE = process.env.BERLIOZ_FENETRE || fileURLToPath(new URL("../../dist-v2", import.meta.url));
+const FENETRE = process.env.BERLIOZ_WINDOW || fileURLToPath(new URL("../../dist-v2", import.meta.url));
 const [PROJET, AUTRE] = ["site", "poeme"].map(nommer);
 const [P, A, B] = [nommer("principal"), `${PROJET}-1`, `${AUTRE}-1`];
 const E = `${A}.relecteur-1`;
@@ -65,7 +65,7 @@ async function jouer() {
   for (const d of [DOSSIER, CAPTURES]) fs.mkdirSync(d, { recursive: true });
   preparerDossier(path.join(RACINE, "principal"));
   projets.forEach(poserProjet);
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets"), principal: { nom: P, dossier: path.join(RACINE, "principal") } }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets"), main_agent: { name: P, folder: path.join(RACINE, "principal") } }));
   // Une mission finie, d'un agent qui n'est plus la : la page du projet a un passe.
   poserMission(projets[0], { agent: `${PROJET}-0`, titre: "Mettre les horaires à jour", taches: ["[x] Relever les horaires"], close: true });
   if (SANS_AGENT) {
@@ -76,14 +76,14 @@ async function jouer() {
     poserAgent(DOSSIER, { nom: B, type: "travail", dossier: projets[1], projet: AUTRE, mission: deux.mission, cree: deux.quand });
     poserAgent(DOSSIER, { nom: E, type: "equipier", dossier: projets[0], projet: PROJET, parent: A, cree: un.quand });
     const echange = [[P, A, "Sur quoi travailles-tu ?"], [A, P, "Je relis le README du site."], [A, E, "Peux-tu relire README.md ?"], [E, A, "Relu : la deuxième phrase manque d'un verbe."]];
-    fs.writeFileSync(path.join(DOSSIER, "courrier.jsonl"), echange.map(([de, vers, texte]) => `${JSON.stringify({ heure: new Date().toISOString(), de, vers, debut: texte, texte, refuse: false, remis: true })}\n`).join(""));
+    fs.writeFileSync(path.join(DOSSIER, "messages.jsonl"), echange.map(([de, vers, texte]) => `${JSON.stringify({ time: new Date().toISOString(), from: de, to: vers, start: texte, text: texte, refused: false, delivered: true })}\n`).join(""));
   }
   fs.cpSync(fs.realpathSync(FENETRE), PAGE, { recursive: true });
   poserReperes(PAGE, REPERES, SUIVIS, SABOTAGE ? SOURDE : "");
 
   console.log("\n1. L'écran virtuel, l'agenda et les emails");
   await ouvrirEcran(verifier);
-  b.lancerService({ BERLIOZ_FENETRE: PAGE });
+  b.lancerService({ BERLIOZ_WINDOW: PAGE });
   const f = await b.ouvrirFenetre();
   for (const dossier of projets) await f.demander("projet.creer", { dossier });
   await f.demander("notes.ajouter", { texte: "Appeler le garage" });

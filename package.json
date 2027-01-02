@@ -10,7 +10,7 @@
     "images:v2": "node src/v2/images.mjs",
     "etats:v2": "node src/v2/etats.mjs",
     "build": "tsc && vite build",
-    "build:fenetre": "tsc && vite build && cargo build --release --manifest-path coque/Cargo.toml",
+    "build:window": "tsc && vite build && cargo build --release --manifest-path coque/Cargo.toml",
     "preview": "vite preview"
   },
   "dependencies": {

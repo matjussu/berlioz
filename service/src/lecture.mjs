@@ -13,7 +13,7 @@ const refuser = (m) => { throw new ErreurRequete(m); };
 const reel = (f) => { try { return fs.realpathSync(f); } catch { return null; } };
 export const dansDossier = (f, dossier) => f.startsWith(dossier + path.sep);
 
-// Un agent peut ecrire dans `projet.json`, poser un lien dans `artefacts/` ou importer un fichier dans
+// Un agent peut ecrire dans `project.json`, poser un lien dans `artifacts/` ou importer un fichier dans
 // un CLAUDE.md : etre designe ne suffit pas pour ces noms-la.
 const reserve = (f) => /^\.|^(?:settings|reglages|service|credentials)[^/]*\.json$|\.(?:pem|key|env)$/i.test(path.basename(f));
 
@@ -66,7 +66,7 @@ export function gestesLecture({ lieux, agents, abimes = () => [] }) {
       return { chemin, nom: path.basename(chemin), taille, texte: contenu, tronque };
     },
 
-    // Une image posee dans `artefacts/`, reconnue a ses premiers octets et non a son nom.
+    // Une image posee dans `artifacts/`, reconnue a ses premiers octets et non a son nom.
     "artefact.image": (p) => {
       const chemin = texte(p, "chemin");
       const { taille, octets } = lire(chemin, fichiersDesProjets(lieux).find((f) => f.artefact && f.fichier === chemin)?.dossier, IMAGE_MAX);

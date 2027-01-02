@@ -165,13 +165,13 @@ test("noms, equipiers et projets", () => {
   const { l, agents } = monter();
   assert.throws(() => agents.ouvrir({ type: "travail", projet: "mon Projet" }), /Choose your projects folder/);
   fs.mkdirSync(path.join(l.dossier, "p", "mon Projet"), { recursive: true });
-  ecrireJson(l.reglages, { dossier_projets: path.join(l.dossier, "p") });
+  ecrireJson(l.reglages, { projects_folder: path.join(l.dossier, "p") });
   assert.equal(agents.ouvrir({ type: "travail", projet: "mon Projet" }).nom, "mon-projet-1");
   const e = agents.ouvrir({ type: "equipier", parent: "mon-projet-1", role: "Vérif" });
   assert.deepEqual([e.nom, e.parent, e.projet], ["mon-projet-1.verif-1", "mon-projet-1", "mon Projet"]);
   for (const projet of ["../x", "/etc", "..", ".git"]) assert.throws(() => agents.ouvrir({ type: "travail", projet }), /without a path/);
   assert.throws(() => agents.ouvrir({ type: "equipier", parent: e.nom, role: "x" }), /can't have teammates/);
-  ecrireJson(l.reglages, { principal: { nom: "essai-principal", dossier: path.join(l.dossier, "p") } });
+  ecrireJson(l.reglages, { main_agent: { name: "essai-principal", folder: path.join(l.dossier, "p") } });
   const p = agents.ouvrir({ type: "principal" });
   assert.deepEqual([p.nom, p.dossier], ["essai-principal", path.join(l.dossier, "p")]);
   assert.throws(() => agents.ouvrir({ type: "principal" }), /already a main agent/);
@@ -252,14 +252,17 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
   const { liens: departs, ...reste } = g["reglages.lire"]();
   assert.deepEqual(reste, { dossier_projets: null, principal: null, projets: [], plein_ecran: true, reprise_limite: true, serveurs_refuses: [], greffons_refuses: [] });
   assert.deepEqual(departs.map((x) => x.url), ["https://github.com", "https://vercel.com", "https://claude.ai"]);
-  g["reglages.ecrire"]({ dossier_projets: l.dossier, apparence: { theme: "nuit" } });
+  ecrireJson(l.reglages, { a_moi: 1 });
+  g["reglages.ecrire"]({ dossier_projets: l.dossier, principal: { nom: "Chef", dossier: null } });
   const liens = [{ nom: "Docs", url: "https://example.org" }];
-  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], plein_ecran: true, reprise_limite: true, serveurs_refuses: [], greffons_refuses: [], apparence: { theme: "nuit" } });
+  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: { nom: "Chef", dossier: null }, liens, projets: [], plein_ecran: true, reprise_limite: true, serveurs_refuses: [], greffons_refuses: [] });
+  // Le fichier est en anglais, et ce que l'utilisateur y a mis d'autre y reste.
+  assert.deepEqual(JSON.parse(fs.readFileSync(l.reglages, "utf8")), { a_moi: 1, projects_folder: l.dossier, main_agent: { name: "Chef", folder: null }, links: [{ name: "Docs", url: "https://example.org" }] });
   for (const faux of [
     { liens: [{ nom: "x", url: "javascript:alert(1)" }] }, { liens: "x" }, { dossier_projets: "projets" },
     { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "x".repeat(41) } }, { principal: { nom: 3 } }, { plein_ecran: "false" }, { reprise_limite: "non" },
     { serveurs_refuses: "un-serveur" }, { serveurs_refuses: [""] }, { serveurs_refuses: [3] }, { serveurs_refuses: null },
-    { greffons_refuses: "un@ici" }, { greffons_refuses: ["sans-place"] }, { greffons_refuses: [3] },
+    { greffons_refuses: "un@ici" }, { greffons_refuses: ["sans-place"] }, { greffons_refuses: [3] }, { disabled_plugins: ["un@ici"] },
   ]) assert.throws(() => g["reglages.ecrire"](faux), undefined, JSON.stringify(faux));
   assert.deepEqual(g["reglages.lire"]().liens, liens);
   assert.deepEqual(g["reglages.ecrire"]({ liens: [] }).liens, []);
@@ -281,13 +284,36 @@ test("plein ecran : d'office, coupe par berlioz.json, et jamais bloque par un fi
   const { l, agents, h } = monter();
   const vu = () => { agents.ouvrir({ type: "travail" }); return h.lances.at(-1).options.pleinEcran; };
   assert.equal(vu(), true);
-  ecrireJson(l.reglages, { plein_ecran: false });
+  ecrireJson(l.reglages, { full_screen: false });
   assert.equal(vu(), false);
   const notes = [];
   agents.noter = (m) => notes.push(m);
   fs.writeFileSync(l.reglages, "{");
   assert.equal(vu(), true);
   assert.match(notes.join(), /damaged/);
+});
+
+test("reglages : une cle inconnue ne compte pas et se dit, une fois, au demarrage comme au lancement d'un agent", () => {
+  const { l, agents, h } = monter();
+  const notes = [];
+  agents.noter = (m) => notes.push(m);
+  const ecrire = (x) => ecrireJson(l.reglages, x);
+  ecrire({ disabled_plugin: ["un@ici"], serveurs_refuses: ["un-serveur"], main_agent: { nmae: "x" }, links: [{ name: "a", url: "https://a.fr", icon: 1 }], full_screen: false });
+  agents.signalerCles();
+  const dites = ["disabled_plugin", "serveurs_refuses", "main_agent.nmae", "links.icon"].map((c) => `Unknown key "${c}" in berlioz.json, ignored`);
+  assert.deepEqual(notes, dites);
+  agents.ouvrir({ type: "travail" });
+  const { refuses, greffonsRefuses, pleinEcran } = h.lances.at(-1).options;
+  assert.deepEqual([refuses, greffonsRefuses, pleinEcran, notes.length], [[], [], false, dites.length]);
+  // Ajoutee pendant que le service tourne.
+  ecrire({ disabled_mcp_server: ["un-serveur"] });
+  agents.ouvrir({ type: "travail" });
+  assert.deepEqual(notes.slice(dites.length), ['Unknown key "disabled_mcp_server" in berlioz.json, ignored']);
+  // Toutes les cles connues : rien a dire.
+  notes.length = 0;
+  ecrire({ projects_folder: l.dossier, projects: [], full_screen: true, auto_resume: true, disabled_mcp_servers: [], disabled_plugins: [], main_agent: { name: "a", folder: null }, links: [], connections: { calendar: true, emails: false } });
+  agents.signalerCles();
+  assert.deepEqual(notes, []);
 });
 
 test("serveurs refuses : relus a chaque lancement, reprise comprise, et tous refuses si la liste est illisible", async () => {
@@ -305,16 +331,16 @@ test("serveurs refuses : relus a chaque lancement, reprise comprise, et tous ref
     assert.equal(h.lances.at(-1).mode, "reprendre");
     return vu();
   };
-  assert.deepEqual(await relance('{ "serveurs_refuses": ["un-serveur"] }'), ["un-serveur"]);
+  assert.deepEqual(await relance('{ "disabled_mcp_servers": ["un-serveur"] }'), ["un-serveur"]);
   // Un autre reglage devenu faux n'annule pas les refus.
-  assert.deepEqual(await relance('{ "serveurs_refuses": ["un-serveur"], "dossier_projets": "/absent" }'), ["un-serveur"]);
-  assert.deepEqual(await relance('{ "serveurs_refuses": [] }'), []);
+  assert.deepEqual(await relance('{ "disabled_mcp_servers": ["un-serveur"], "projects_folder": "/absent" }'), ["un-serveur"]);
+  assert.deepEqual(await relance('{ "disabled_mcp_servers": [] }'), []);
   assert.deepEqual(notes, []);
-  for (const casse of ["{", "null", '{ "serveurs_refuses": "un-serveur" }']) assert.equal(await relance(casse), null, casse);
+  for (const casse of ["{", "null", '{ "disabled_mcp_servers": "un-serveur" }']) assert.equal(await relance(casse), null, casse);
   assert.match(notes.join(), /damaged.*must be a list of server names/s);
   // Les greffons, de meme ; une liste fausse n'emporte pas l'autre.
-  assert.deepEqual([await relance('{ "greffons_refuses": ["un@ici"] }'), greffons()], [[], ["un@ici"]]);
-  assert.deepEqual([await relance('{ "serveurs_refuses": ["un-serveur"], "greffons_refuses": ["un"] }'), greffons()], [["un-serveur"], null]);
+  assert.deepEqual([await relance('{ "disabled_plugins": ["un@ici"] }'), greffons()], [[], ["un@ici"]]);
+  assert.deepEqual([await relance('{ "disabled_mcp_servers": ["un-serveur"], "disabled_plugins": ["un"] }'), greffons()], [["un-serveur"], null]);
   assert.match(notes.at(-1), /plugin names with their marketplace/);
   assert.deepEqual([await relance("{"), greffons()], [null, null]);
 });
@@ -338,11 +364,11 @@ test("noms : l'identifiant est fabrique, le nom affiche est celui de l'utilisate
   assert.deepEqual(ouvrir("main agent"), ["main-agent-2", "main agent"]);
   for (const [nom, attendu] of [[null, ["main-agent", "main"]], ["Main", ["main-agent", "Main"]], ["日本", ["main-agent", "日本"]]]) {
     const x = monter();
-    ecrireJson(x.l.reglages, { principal: { nom } });
+    ecrireJson(x.l.reglages, { main_agent: { name: nom } });
     const f = x.agents.ouvrir({ type: "principal" });
     assert.deepEqual([f.nom, f.nom_affiche], attendu);
   }
-  ecrireJson(l.reglages, { principal: { nom: "Mon Chef" } });
+  ecrireJson(l.reglages, { main_agent: { name: "Mon Chef" } });
   const p = agents.ouvrir({ type: "principal" });
   assert.deepEqual([p.nom, p.nom_affiche], ["mon-chef", "Mon Chef"]);
 
@@ -396,7 +422,7 @@ test("persistant : un nom et un dossier a lui, ni mission, ni place pour deux", 
   assert.equal(agents.fiches().length, 2);
   // Un agent de travail peut partager le dossier, dans les deux ordres : l'utilisateur est prevenu.
   dossier("projets/essai");
-  ecrireJson(l.reglages, { dossier_projets: path.join(l.dossier, "projets") });
+  ecrireJson(l.reglages, { projects_folder: path.join(l.dossier, "projets") });
   const t = agents.ouvrir({ type: "travail", projet: "essai" });
   assert.equal(t.avertissement, null);
   assert.equal(agents.ouvrir({ type: "travail", projet: "essai" }).avertissement, null);
@@ -410,7 +436,7 @@ test("persistant sans dossier : un neuf, chez Berlioz et a son nom ; jamais un d
   const ouvrir = (nom_affiche) => agents.ouvrir({ type: "persistant", nom_affiche });
   const noms = () => fs.readdirSync(l.persistants).sort();
   const f = ouvrir("Community Manager");
-  assert.deepEqual([f.nom, f.dossier, h.lances[0].agent.dossier], ["community-manager", path.join(l.dossier, "persistants", "community-manager"), f.dossier]);
+  assert.deepEqual([f.nom, f.dossier, h.lances[0].agent.dossier], ["community-manager", path.join(l.dossier, "permanent", "community-manager"), f.dossier]);
   assert.deepEqual([fs.readdirSync(f.dossier), fs.statSync(f.dossier).mode & 0o777], [[], 0o700]);
   // Un nom ne sort pas du dossier de Berlioz, et un nom sans lettre latine a quand meme le sien.
   assert.deepEqual([ouvrir("../../Ailleurs").dossier, ouvrir("日本").dossier].map((d) => path.relative(l.persistants, d)), ["ailleurs", "agent-1"]);
@@ -451,7 +477,7 @@ test("principal : sans dossier choisi, un a lui comme les autres ; celui d'avant
   const autre = monter();
   const choisi = path.join(autre.l.dossier, "choisi");
   fs.mkdirSync(choisi);
-  ecrireJson(autre.l.reglages, { principal: { nom: "Chief", dossier: choisi } });
+  ecrireJson(autre.l.reglages, { main_agent: { name: "Chief", folder: choisi } });
   const c = autre.agents.ouvrir({ type: "principal" });
   assert.deepEqual([c.nom, c.dossier, fs.existsSync(autre.l.persistants)], ["chief", choisi, false]);
 });
@@ -653,7 +679,7 @@ test("fichier abime : le service demarre, chaque fenetre l'apprend avec le fichi
   // Un agent en etat, dont seule la mission est abimee.
   const mission = path.join(l.missions, "abimee");
   fs.mkdirSync(mission);
-  fs.writeFileSync(path.join(mission, "faits.json"), "\0\0\0");
+  fs.writeFileSync(path.join(mission, "facts.json"), "\0\0\0");
   fs.writeFileSync(path.join(mission, "mission.md"), "## Objectif\n");
   ecrireJson(l.agent(sain).fiche, { ...lireJson(l.agent(sain).fiche), mission, etat: "eteint" });
   const notes = [];
@@ -687,7 +713,7 @@ test("fichier abime : le service demarre, chaque fenetre l'apprend avec le fichi
     }
     assert.equal(notes.filter((n) => n.startsWith("damaged file")).length, 6);
     // Rien n'est ecrit par-dessus : le fichier reste a reparer.
-    assert.equal(fs.readFileSync(path.join(mission, "faits.json"), "utf8"), "\0\0\0");
+    assert.equal(fs.readFileSync(path.join(mission, "facts.json"), "utf8"), "\0\0\0");
   } finally {
     await s.arreter();
   }

@@ -6,13 +6,13 @@
 //   berlioz-service status [--json]      code 0 s'il tourne, 3 sinon
 //   berlioz-service session [install|remove|show]   demarrer avec la session de l'utilisateur
 //   berlioz-service diagnostic           ce qu'il lui faut et ce qu'il trouve ; code 1 si un point est a corriger
-// BERLIOZ_DOSSIER et BERLIOZ_PORT le deplacent ; BERLIOZ_FENETRE designe la fenetre construite, `dist-v2`
-// du depot par defaut. Installe, il se lance par la commande `berlioz` (paquet/berlioz), qui les fixe.
+// BERLIOZ_HOME et BERLIOZ_PORT le deplacent ; BERLIOZ_WINDOW designe la fenetre construite, `dist-v2`
+// du depot par defaut. Installe, il se lance par la commande `berlioz` (packaging/berlioz), qui les fixe.
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const dossier = process.env.BERLIOZ_DOSSIER || path.join(os.homedir(), "Berlioz");
+const dossier = process.env.BERLIOZ_HOME || path.join(os.homedir(), "Berlioz");
 const port = Number(process.env.BERLIOZ_PORT || 8791);
 const [geste, option] = process.argv.slice(2);
 
@@ -31,14 +31,15 @@ async function premierPlan() {
 }
 
 const session = async () => (await import("../src/session.mjs")).gestesSession({ dossier });
-const dire = (r) => console.log(option === "--json" ? JSON.stringify({ ...r, texte: undefined }) : r.texte);
+const dire = (r) => console.log(r.texte);
 
 const gestes = {
   start: async () => dire(await (await import("../src/gestes.mjs")).demarrer({ dossier, port })),
   stop: async () => dire(await (await import("../src/gestes.mjs")).arreter({ dossier })),
   async status() {
-    const r = await (await import("../src/gestes.mjs")).etat({ dossier });
-    dire(r);
+    const { enJson, etat } = await import("../src/gestes.mjs");
+    const r = await etat({ dossier });
+    console.log(option === "--json" ? JSON.stringify(enJson(r)) : r.texte);
     if (!r.marche) process.exitCode = 3;
   },
   async diagnostic() {

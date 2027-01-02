@@ -13,7 +13,7 @@ import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier } from "./out
 
 const RACINE = lieu("recette-automatisations");
 const DOSSIER = path.join(RACINE, "berlioz");
-const AUTOS = path.join(DOSSIER, "automatisations");
+const AUTOS = path.join(DOSSIER, "automations");
 const PROJETS = [nommer("allume"), nommer("eteint"), nommer("neuf")];
 const MOT = `ornithorynque${Math.floor(Math.random() * 900 + 100)}`;
 const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
@@ -23,7 +23,7 @@ await b.jouer(async () => {
   fs.rmSync(RACINE, { recursive: true, force: true });
   for (const p of PROJETS) preparerDossier(path.join(RACINE, "projets", p));
   fs.mkdirSync(DOSSIER, { recursive: true });
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
   const messages = (nom, motif) => b.signaux(nom).filter((s) => s.signal === "message" && s.auteur === "utilisateur" && motif.test(s.debut));
 
   console.log("\n1. Un agent allumé, un agent éteint");

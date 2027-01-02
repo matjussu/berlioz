@@ -2,13 +2,13 @@
 # Le demarrage avec la session, pour de vrai, dans un gestionnaire systemd a part : ses dossiers, ses unites.
 # Celui de l'utilisateur n'heberge que l'unite passagere `berlioz-essai-session`, arretee a la fin.
 # Aucun agent n'est allume.
-#   node paquet/construire.mjs ; sh service/recette/session.sh
+#   node packaging/build.mjs ; sh service/recette/session.sh
 set -u
 depot=$(cd "$(dirname "$0")/../.." && pwd)
 lieu=${RECETTE_DOSSIER:-/tmp/berlioz-essais-moteur}/recette-session
 port=${RECETTE_PORT:-8792}
-archive=$depot/paquet/sortie/berlioz-linux-x64.tar.xz
-installer=$depot/paquet/sortie/installer.sh
+archive=$depot/packaging/out/berlioz-linux-x64.tar.xz
+installer=$depot/packaging/out/install.sh
 gestion=berlioz-essai-session.service
 maison=$lieu/maison unites=$lieu/maison/.config/systemd/user b=$lieu/maison/.local/bin/berlioz
 rates=0

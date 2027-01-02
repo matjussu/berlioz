@@ -26,7 +26,7 @@ await b.jouer(async () => {
   fs.writeFileSync(path.join(PROJET, "outil.py"), "print('bonjour')\n");
   git("add", "README.md", "CLAUDE.md", "outil.py");
   git("commit", "-q", "-m", "premier commit");
-  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ projects_folder: path.join(RACINE, "projets") }));
 
   console.log("\n1. Créer un projet");
   b.lancerService();

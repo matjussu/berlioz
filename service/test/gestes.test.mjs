@@ -18,9 +18,9 @@ async function monter({ claude = true } = {}) {
   fs.mkdirSync(bin);
   // Le harnais le cherche aussi a cote de Node : absent du PATH ne suffit pas, celui-ci ne repond pas.
   fs.writeFileSync(path.join(bin, "claude"), claude ? "#!/bin/sh\necho 9.9.9\n" : "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: racine, BERLIOZ_DOSSIER: path.join(racine, "berlioz"), BERLIOZ_PORT: String(await portLibre()) };
+  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: racine, BERLIOZ_HOME: path.join(racine, "berlioz"), BERLIOZ_PORT: String(await portLibre()) };
   const geste = (...a) => { const r = spawnSync(process.execPath, [PROGRAMME, ...a], { env, encoding: "utf8", timeout: 40_000 }); return { code: r.status, dit: r.stdout + r.stderr }; };
-  return { racine, env, geste, service: () => JSON.parse(fs.readFileSync(path.join(env.BERLIOZ_DOSSIER, "service.json"), "utf8")) };
+  return { racine, env, geste, service: () => JSON.parse(fs.readFileSync(path.join(env.BERLIOZ_HOME, "service.json"), "utf8")) };
 }
 
 test("demarrer, etat, arreter : un seul service par dossier", async () => {
@@ -36,12 +36,12 @@ test("demarrer, etat, arreter : un seul service par dossier", async () => {
     const force = spawnSync(process.execPath, [PROGRAMME], { env: { ...m.env, BERLIOZ_PORT: String(await portLibre()) }, encoding: "utf8", timeout: 20_000 });
     assert.deepEqual([force.status, /already running/.test(force.stderr)], [2, true]);
     const etat = JSON.parse(m.geste("status", "--json").dit);
-    assert.deepEqual([etat.marche, etat.pid, etat.agents, etat.harnais[0].version], [true, pid, [], "9.9.9"]);
-    assert.ok(!(un.dit + deux.dit + m.geste("status").dit + fs.readFileSync(path.join(m.env.BERLIOZ_DOSSIER, "service.log"), "utf8")).includes(jeton), "jeton jamais dit");
+    assert.deepEqual(etat, { running: true, folder: m.env.BERLIOZ_HOME, pid, port: Number(m.env.BERLIOZ_PORT), version: etat.version, harness: [{ name: "claude-code", version: "9.9.9", minimum: etat.harness[0].minimum, supported: true }], agents: [] });
+    assert.ok(!(un.dit + deux.dit + m.geste("status").dit + fs.readFileSync(path.join(m.env.BERLIOZ_HOME, "service.log"), "utf8")).includes(jeton), "jeton jamais dit");
     assert.match(m.geste("stop").dit, /has stopped/);
     assert.throws(() => process.kill(pid, 0));
     // service.json reste, avec un numero de programme mort ou repris : il ne trompe pas.
-    fs.writeFileSync(path.join(m.env.BERLIOZ_DOSSIER, "service.json"), JSON.stringify({ ...m.service?.(), pid: process.pid }));
+    fs.writeFileSync(path.join(m.env.BERLIOZ_HOME, "service.json"), JSON.stringify({ ...m.service?.(), pid: process.pid }));
     assert.equal(m.geste("status").code, 3);
     assert.match(m.geste("stop").dit, /isn't running/);
   } finally {
@@ -88,14 +88,14 @@ function installer(valeurs) {
   const base = path.join(neuf(), "a b $HOME \"x\"");
   const app = path.join(base, "app");
   fs.mkdirSync(app, { recursive: true });
-  fs.copyFileSync(new URL("../../paquet/berlioz", import.meta.url), path.join(app, "berlioz"));
+  fs.copyFileSync(new URL("../../packaging/berlioz", import.meta.url), path.join(app, "berlioz"));
   fs.writeFileSync(path.join(app, "service.mjs"), "console.log(JSON.stringify({ args: process.argv.slice(2), env: process.env }))");
-  fs.writeFileSync(path.join(app, "berlioz-fenetre"), "#!/bin/sh\nprintf '%s|' \"$HOME\" \"$BERLIOZ_DOSSIER\" \"$BERLIOZ_COMMANDE\" \"${BERLIOZ_NODE-absent}\"\n", { mode: 0o755 });
-  const v = { HOME: "/tmp/ma maison", PATH: "/opt/n o/bin:/usr/bin:/bin", BERLIOZ_DOSSIER: "/tmp/$(id) `id` \\ \"é\"  ", BERLIOZ_NODE: process.execPath, BERLIOZ_SERVICE: path.join(app, "service.mjs"), ...valeurs };
-  fs.writeFileSync(path.join(base, "lanceur.conf"), `# commentaire\n\n${Object.entries(v).map(([n, x]) => `${n}=${x}`).join("\n")}`);
+  fs.writeFileSync(path.join(app, "berlioz-window"), "#!/bin/sh\nprintf '%s|' \"$HOME\" \"$BERLIOZ_HOME\" \"$BERLIOZ_COMMANDE\" \"${BERLIOZ_NODE-absent}\"\n", { mode: 0o755 });
+  const v = { HOME: "/tmp/ma maison", PATH: "/opt/n o/bin:/usr/bin:/bin", BERLIOZ_HOME: "/tmp/$(id) `id` \\ \"é\"  ", BERLIOZ_NODE: process.execPath, BERLIOZ_SERVICE: path.join(app, "service.mjs"), ...valeurs };
+  fs.writeFileSync(path.join(base, "launcher.conf"), `# commentaire\n\n${Object.entries(v).map(([n, x]) => `${n}=${x}`).join("\n")}`);
   const lien = path.join(neuf(), "berlioz");
   fs.symlinkSync(path.join(app, "berlioz"), lien);
-  const env = { HOME: "/tmp/bureau", PATH: "/usr/bin:/bin", CLAUDE_CONFIG_DIR: "/tmp/autre", BERLIOZ_DOSSIER: "/tmp/autre", LANG: "C.UTF-8" };
+  const env = { HOME: "/tmp/bureau", PATH: "/usr/bin:/bin", CLAUDE_CONFIG_DIR: "/tmp/autre", BERLIOZ_HOME: "/tmp/autre", LANG: "C.UTF-8" };
   return { v, base, app, lancer: (...a) => spawnSync(lien, a, { env, encoding: "utf8" }) };
 }
 
@@ -108,7 +108,7 @@ test("commande berlioz : les valeurs figees l'emportent, prises a la lettre", ()
   assert.equal(r.env.CLAUDE_CONFIG_DIR, undefined);
   assert.deepEqual(JSON.parse(lancer("service").stdout).args, []);
   // La fenetre garde l'environnement du bureau ; elle ne recoit que de quoi joindre et lancer le service.
-  assert.equal(lancer().stdout, `/tmp/bureau|${v.BERLIOZ_DOSSIER}|${app}/berlioz|absent|`);
+  assert.equal(lancer().stdout, `/tmp/bureau|${v.BERLIOZ_HOME}|${app}/berlioz|absent|`);
 });
 
 test("commande berlioz : ce qui a bouge est dit, avec quoi faire", () => {
@@ -118,19 +118,19 @@ test("commande berlioz : ce qui a bouge est dit, avec quoi faire", () => {
   assert.match(sansNode.lancer("diagnostic").stdout, /HOME=\/tmp\/ma maison/);
   assert.match(installer({ BERLIOZ_SERVICE: "/absent/x.mjs" }).lancer("status").stderr, /service is missing \(\/absent\/x\.mjs\)/);
   const { base, lancer } = installer();
-  fs.rmSync(path.join(base, "lanceur.conf"));
-  assert.match(lancer("status").stderr, /lanceur\.conf is missing/);
+  fs.rmSync(path.join(base, "launcher.conf"));
+  assert.match(lancer("status").stderr, /launcher\.conf is missing/);
   assert.equal(lancer().stdout.split("|")[1], "");
 });
 
 test("diagnostic : dit ce qui ne va pas, sans secret ni valeur ajoutee", async () => {
   const m = await monter();
-  const conf = path.join(m.racine, "lanceur.conf");
+  const conf = path.join(m.racine, "launcher.conf");
   fs.writeFileSync(conf, "HOME=x\nBERLIOZ_CLAUDE_ARGS=valeur-cachee\nCLE_API=valeur-cachee\n");
   // `claude auth status` repond avec l'adresse du compte.
   const claude = (dit) => fs.writeFileSync(path.join(m.racine, "bin", "claude"), `#!/bin/sh\n[ "$1" = --version ] && echo ${dit} || echo '{"loggedIn":false,"email":"a@b.test"}'\n`);
   claude("2.1.100");
-  Object.assign(m.env, { BERLIOZ_LANCEUR: conf, DBUS_SESSION_BUS_ADDRESS: "unix:path=/absent", BERLIOZ_FENETRE: "/absent" });
+  Object.assign(m.env, { BERLIOZ_LANCEUR: conf, DBUS_SESSION_BUS_ADDRESS: "unix:path=/absent", BERLIOZ_WINDOW: "/absent" });
   const r = m.geste("diagnostic");
   assert.equal(r.code, 1);
   for (const x of [/Claude Code: +TO FIX, 2\.1\.100/, /its account: +TO FIX, not logged in/, /window page: +TO FIX/, /added by hand: +BERLIOZ_CLAUDE_ARGS, CLE_API/, /system keychain: .*doesn't answer/, /Things to fix: 3/]) assert.match(r.dit, x);

@@ -26,7 +26,7 @@ const VERSION = lireJson(new URL("../package.json", import.meta.url)).version;
 // Pose a l'installation ; `null` depuis les sources. Lu au demarrage : la mise a jour remplace ce fichier.
 const COMMIT = (() => { try { return /^commit=(.*)$/m.exec(fs.readFileSync(new URL("../../version", import.meta.url), "utf8"))?.[1] ?? null; } catch { return null; } })();
 
-export async function demarrerService({ dossier, port, noter = console.log, sabotage = process.env.BERLIOZ_SABOTAGE ?? "", fenetre = process.env.BERLIOZ_FENETRE || undefined }) {
+export async function demarrerService({ dossier, port, noter = console.log, sabotage = process.env.BERLIOZ_SABOTAGE ?? "", fenetre = process.env.BERLIOZ_WINDOW || undefined }) {
   const l = lieux(path.resolve(dossier));
   preparerLieux(l);
   if (await porteOccupee(l.porte)) throw Object.assign(new Error(`Berlioz is already running on ${l.dossier}`), { code: "DEJA" });
@@ -75,6 +75,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const porte = await ouvrirPorte(l.porte, (e) => (e.genre === "demande" ? regles.demander(e) : agents.recevoir(e)), noter);
   const minuterie = setInterval(vider, 5000);
 
+  agents.signalerCles();
   regles.auDemarrage();
   const purge = () => {
     try {
