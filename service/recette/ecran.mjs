@@ -53,6 +53,11 @@ export async function ouvrirEcran(verifier) {
   await dors(1000);
   lancer(outil("openbox"), ["--config-file", path.join(X, "etc", "xdg", "openbox", "rc.xml")], envOutils, "openbox");
   await dors(1000);
+  // Sans bureau, GTK prend « hintmedium », et l'espace apres une virgule disparait presque (mesure des ecrans, 02/01/2027).
+  // « slight » est ce que donne un bureau GNOME. Apres openbox : l'ecran virtuel oublie tout quand son dernier programme part.
+  const lettres = (...a) => spawnSync("xprop", ["-root", ...a], { env: envX, encoding: "utf8" }).stdout;
+  lettres("-f", "RESOURCE_MANAGER", "8s", "-set", "RESOURCE_MANAGER", "Xft.hinting:\t1\nXft.hintstyle:\thintslight\n");
+  verifier(lettres("RESOURCE_MANAGER").includes("hintslight"), "lettres ajustées comme sur un bureau");
   verifier(!vues("temoin").length, "aucun témoin au départ");
   const temoin = lancer("zenity", ["--info", "--title", "temoin", "--text", "x"], envX, "temoin");
   verifier(await attendre(() => vues("temoin").length, 8000), "témoin ouvert : vu");

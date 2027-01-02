@@ -10,10 +10,10 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AsyncEntry } from "@napi-rs/keyring";
+import { COMPTE, MOT_DE_PASSE, serveurImap } from "./boite.mjs";
 import { PORT, attendre, banc, lieu } from "./outils.mjs";
 
 const RACINE = lieu("recette-aujourdhui");
@@ -34,8 +34,6 @@ if (MAC) {
 }
 
 const JETON = "jeton-prive-du-calendrier-7f3a";
-const MOT_DE_PASSE = "motdepasse-application-9c2e";
-const COMPTE = "essai@exemple.invalid";
 const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
 const { verifier } = b;
 
@@ -51,23 +49,6 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//essai",
   "END:VCALENDAR", ""].join("\r\n");
 
 const ecouter = (s) => new Promise((ok) => s.listen(0, "127.0.0.1", () => ok(s.address().port)));
-
-function serveurImap() {
-  const messages = Array.from({ length: 12 }, (_, i) => ({
-    raw: `From: Expediteur ${i + 1} <e${i + 1}@exemple.invalid>\r\nTo: ${COMPTE}\r\nSubject: =?UTF-8?Q?Objet_num=C3=A9ro_${i + 1}?=\r\nDate: Tue, 29 Dec 2026 ${deux(8 + (i % 10))}:00:00 +0100\r\n\r\nCORPS-CONFIDENTIEL-${i + 1}\r\n`,
-    flags: i < 7 ? ["\\Seen"] : [],
-  }));
-  const s = createRequire(import.meta.url)("hoodiecrow-imap")({ users: { [COMPTE]: { password: MOT_DE_PASSE } }, storage: { INBOX: { messages } } });
-  // Le serveur travaille sur sa copie des messages : c'est elle qu'il faut regarder.
-  const aLui = () => s.folderCache.INBOX.messages;
-  s.recus = [];
-  s.changerMotDePasse = (p) => { s.users[COMPTE].password = p; };
-  s.marquerLu = () => { aLui().at(-1).flags.push("\\Seen"); };
-  const chercher = s.getCommandHandler.bind(s);
-  s.getCommandHandler = (c) => { s.recus.push(c.toUpperCase()); return chercher(c); };
-  s.lus = () => aLui().filter((m) => m.flags.includes("\\Seen")).length;
-  return s;
-}
 
 function fichiersAvec(texte, racine) {
   const oui = [];
