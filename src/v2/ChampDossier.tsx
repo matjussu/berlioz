@@ -54,13 +54,15 @@ function Parcours({ service, depart, onChoisir }: { service: Prise; depart: stri
   );
 }
 
-export function ChampDossier({ service, libelle, valeur, onValeur, exemple, autoFocus, children }: {
+export function ChampDossier({ service, libelle, valeur, onValeur, exemple, autoFocus, garde, children }: {
   service: Prise;
   libelle: string;
   valeur: string;
   onValeur: (chemin: string) => void;
   exemple: string;
   autoFocus?: boolean;
+  /** Ce chemin est déjà celui que le service garde : rien n'est à perdre. */
+  garde?: boolean;
   /** Les boutons du formulaire, entre le champ et les dossiers. */
   children: ReactNode;
 }) {
@@ -70,7 +72,7 @@ export function ChampDossier({ service, libelle, valeur, onValeur, exemple, auto
     <>
       <label className="v2-reglage" data-champ="dossier">
         <span className="v2-etiquette">{libelle}</span>
-        <input autoFocus={autoFocus} value={valeur} onChange={(e) => onValeur(e.target.value)} spellCheck={false} placeholder={exemple} className="rk-champ" />
+        <input autoFocus={autoFocus} data-garde={garde ? "" : undefined} value={valeur} onChange={(e) => onValeur(e.target.value)} spellCheck={false} placeholder={exemple} className="rk-champ" />
       </label>
       <button ref={bouton} type="button" data-action="parcourir" aria-expanded={ouvert} onClick={() => setOuvert((v) => !v)} className="rk-btn-2">
         Browse

@@ -24,6 +24,7 @@ import { Projets } from "./Projets";
 import { jour } from "./projets-lecture";
 import type { Neuf } from "./CreerAgent";
 import { Reglages } from "./Reglages";
+import { CALME_MS, enCours, recharger, reprendre } from "./reprise";
 import type { Abime as AbimeLu, FicheAgent, Quota } from "./types";
 import { useService, type Service } from "./useService";
 
@@ -264,17 +265,42 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   // Les fiches ouvertes reviennent avec la fenêtre, une fois les agents connus.
   useEffect(() => {
     if (restaure || !agents) return;
+    const reprise = reprendre();
     const brut = localStorage.getItem(CLE_DOCK);
     if (brut) {
-      const lu = lireDock(brut, agents.filter((a) => a.etat !== "eteint").map((a) => a.nom));
+      // Rechargée par une mise à jour, la fenêtre ne s'est pas fermée : la fiche d'un agent éteint reste ouverte.
+      const lu = lireDock(brut, agents.filter((a) => reprise || a.etat !== "eteint").map((a) => a.nom));
       setDock(lu.dock);
       setLargeur(lu.largeur);
+      if (reprise?.lue?.nom === lu.dock.lue) setDemande(reprise.lue);
     }
+    if (reprise?.alerte) service.rendreAlerte(reprise.alerte);
     setRestaure(true);
   }, [restaure, agents]);
   useEffect(() => {
     if (restaure) localStorage.setItem(CLE_DOCK, serialiserDock(dock, largeur));
   }, [restaure, dock, largeur]);
+
+  // Berlioz mis à jour : la page se recharge dès qu'elle ne fait plus rien perdre.
+  const lue = useRef<Demande | null>(null);
+  const refAlerte = useRef(service.alerte);
+  refAlerte.current = service.alerte;
+  useEffect(() => {
+    if (!service.perimee || liaison !== "branche") return;
+    let geste = Date.now();
+    const noter = () => void (geste = Date.now());
+    const gestes = ["keydown", "pointerdown", "paste"];
+    gestes.forEach((g) => window.addEventListener(g, noter, true));
+    const id = window.setInterval(() => {
+      if (Date.now() - geste < CALME_MS || service.client.occupe || enCours()) return;
+      window.clearInterval(id);
+      recharger({ lue: lue.current, alerte: refAlerte.current });
+    }, 500);
+    return () => {
+      window.clearInterval(id);
+      gestes.forEach((g) => window.removeEventListener(g, noter, true));
+    };
+  }, [service.perimee, liaison, service.client]);
 
   /** Ce que les fiches ouvertes couvrent à droite, dans une page large de `dispo`. */
   const cache = (dispo: number) => places(dock.ouverts.length, largeur, dispo).total;
@@ -451,6 +477,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
             onOuvrir={ouvrirLaFiche}
             onFermer={fermerLaFiche}
             onLargeur={setLargeur}
+            onLue={(d) => void (lue.current = d)}
           />
         </div>
       ) : coupure?.motif ? (

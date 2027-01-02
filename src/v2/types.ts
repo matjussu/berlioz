@@ -87,7 +87,8 @@ export type FicheAgent = {
 export type Harnais = { nom: string; version: string | null; minimum: string; convient: boolean };
 /** Un fichier de Berlioz qu'il n'arrive plus à lire. `message` : la phrase à montrer. */
 export type Abime = { quoi: "agent" | "mission" | "automatisation" | "notes"; nom: string; fichier: string; message: string };
-export type EtatService = { version: string; dossier: string; harnais: Harnais[]; abimes?: Abime[] };
+/** `commit` : celui de l'installation ; null depuis les sources. */
+export type EtatService = { version: string; commit?: string | null; dossier: string; harnais: Harnais[]; abimes?: Abime[] };
 
 export type EtatTache = "a-faire" | "en-cours" | "t-attend" | "fait";
 export type Tache = { etat: EtatTache; texte: string };

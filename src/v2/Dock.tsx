@@ -31,6 +31,7 @@ export function Dock({
   onOuvrir,
   onFermer,
   onLargeur,
+  onLue,
 }: {
   dock: EtatDock;
   largeur: number;
@@ -40,6 +41,7 @@ export function Dock({
   onOuvrir: (nom: string) => void;
   onFermer: (nom: string) => void;
   onLargeur: (l: number) => void;
+  onLue: (d: Demande) => void;
 }) {
   const refDock = useRef<HTMLElement>(null);
   const [dispo, setDispo] = useState(() => window.innerWidth);
@@ -123,6 +125,7 @@ export function Dock({
                 demande={demande}
                 onOuvrir={onOuvrir}
                 onFermer={() => onFermer(a.nom)}
+                onLue={onLue}
               />
             </div>
           </section>

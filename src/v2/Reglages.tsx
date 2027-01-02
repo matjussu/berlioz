@@ -43,7 +43,7 @@ function DossierProjets({ actuel, service, onEcrire }: { actuel: string; service
   };
   return (
     <form onSubmit={(e) => void enregistrer(e)} className="v2-champs">
-      <ChampDossier service={service} libelle="Projects folder" valeur={dossier} onValeur={setDossier} exemple="/home/you/projects">
+      <ChampDossier service={service} libelle="Projects folder" valeur={dossier} onValeur={setDossier} exemple="/home/you/projects" garde={!change}>
         <button type="submit" disabled={!change} className="rk-btn-2">
           Save
         </button>
