@@ -130,3 +130,7 @@ Not tried yet:
 ## Where it comes from
 
 Berlioz started as an application that drove agents through the Claude Agent SDK and drew its own conversation view. That version is kept under the tag `v1-sdk`. This one keeps the design and the ideas, and changes the core: the agents are real Claude Code sessions in real terminals.
+
+## License
+
+[MIT](LICENSE). You can use, change and redistribute Berlioz, including commercially, as long as the copyright notice stays with it.
