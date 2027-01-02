@@ -29,7 +29,7 @@ const debut = (t, n = 200) => String(t ?? "").slice(0, n);
 
 const cite = (t) => `'${String(t).replaceAll("'", `'\\''`)}'`;
 
-export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGNAL, ligneEtat = null, lus = [], tenus = [], commandes = [], refuses = [] } = {}) {
+export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGNAL, ligneEtat = null, lus = [], tenus = [], commandes = [], refuses = [], greffonsRefuses = [] } = {}) {
   const permis = [...lus.map((f) => `Read(/${f})`), ...tenus.flatMap((f) => [`Read(/${f})`, `Edit(/${f})`]), ...commandes.map((c) => `Bash(${c})`)];
   const appel = (plus = {}, matcher) => [
     { ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: node, args: [signal], timeout: 5, ...plus }] },
@@ -55,6 +55,8 @@ export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGN
     autoContinueAtUsageLimit: false,
     // Un refus l'emporte sur tout accord, deja donne ou porte par le projet, et Claude Code ne pose plus la question.
     ...(refuses.length ? { disabledMcpjsonServers: refuses } : {}),
+    // Greffon par greffon : ceux qui ne sont pas nommes gardent le reglage de l'utilisateur (mesure du 02/01/2027).
+    ...(greffonsRefuses.length ? { enabledPlugins: Object.fromEntries(greffonsRefuses.map((n) => [n, false])) } : {}),
     // Memes marges et meme cadence que la ligne d'etat de l'utilisateur.
     statusLine: { ...(ligneEtat ?? {}), type: "command", command: `${cite(node)} ${cite(signal)} ligne-etat` },
   };
@@ -396,7 +398,7 @@ export class ClaudeCode {
   // `options` : la taille du terminal, et ce que l'agent fait sans demander, lire des fichiers (`lus`), en
   // tenir (`tenus`) et lancer des commandes de Berlioz (`commandes`). `accepte` : le dossier reel que l'utilisateur
   // a deja accepte pour cet agent, si c'est encore le sien. `refuses` : les serveurs MCP refuses, null pour tous ceux
-  // que le dossier declare.
+  // que le dossier declare. `greffonsRefuses` : de meme, null pour tous ceux que les reglages de l'utilisateur allument.
   lancer(agent, consigne = null, options = {}) {
     return this.#demarrer(agent, consigne, [], options);
   }
@@ -622,12 +624,16 @@ export class ClaudeCode {
 
   // ---- interne ----
 
-  #demarrer(agent, consigne, args, { colonnes, lignes, lus = [], tenus = [], commandes = [], pleinEcran = true, refuses = [] } = {}) {
+  #demarrer(agent, consigne, args, { colonnes, lignes, lus = [], tenus = [], commandes = [], pleinEcran = true, refuses = [], greffonsRefuses = [] } = {}) {
     const programme = this.#programme();
     const l = this.#lieux.agent(agent.nom);
     const reglages = this.#reglagesUtilisateur(agent.dossier);
     const ligneEtat = reglages.map((r) => r.statusLine).find((s) => s?.command) ?? null;
-    ecrireJson(l.reglages, reglagesAgent({ ligneEtat, lus, tenus, commandes, refuses: refuses ?? serveursDuDossier(dossierReel(agent.dossier)) }));
+    ecrireJson(l.reglages, reglagesAgent({
+      ligneEtat, lus, tenus, commandes, refuses: refuses ?? serveursDuDossier(dossierReel(agent.dossier)),
+      // Un greffon dont aucun reglage ne parle ne se lance pas, meme installe (mesure du 02/01/2027, 2.1.358).
+      greffonsRefuses: greffonsRefuses ?? [...new Set(reglages.flatMap((r) => Object.keys(r.enabledPlugins ?? {})))],
+    }));
     const env = this.#envPropre();
     // Le plein ecran donne la souris a Claude Code : un clic place le curseur dans la saisie. Par une variable,
     // rien n'est ecrit chez l'utilisateur, et ses autres sessions ne changent pas. S'il a choisi, on n'y touche pas.
