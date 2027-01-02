@@ -33,7 +33,10 @@ export function lancer(programme, args, env, marque) {
 }
 
 export const xdo = (...a) => spawnSync(outil("xdotool"), a, { env: envOutils, encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
-export const vues = (titre) => xdo("search", "--onlyvisible", "--name", `^${titre}$`);
+// Les fenetres que le gestionnaire tient, et elles seules : la bulle d'aide d'un bouton survole est aussi une fenetre
+// visible, au nom du programme (mesure le 02/01/2027 : vue a cote de la vraie, et la fermer prenait 15 s pour rien).
+const tenues = () => (spawnSync("xprop", ["-root", "_NET_CLIENT_LIST"], { env: envX, encoding: "utf8" }).stdout.match(/0x[0-9a-f]+/g) ?? []).map((x) => String(Number(x)));
+export const vues = (titre) => { const t = tenues(); return xdo("search", "--onlyvisible", "--name", `^${titre}$`).filter((id) => t.includes(id)); };
 export const cliquer = (id, x, y) => xdo("mousemove", "--window", id, String(x), String(y), "click", "1");
 // Les liaisons ouvertes entre une page et le service, vues par le systeme et non par la page.
 export const branchees = () => execFileSync("ss", ["-Htnp", "state", "established", `dport = :${PORT}`], { encoding: "utf8" }).split("\n").filter((l) => l.includes("WebKitNetwork")).length;
@@ -58,12 +61,15 @@ export async function ouvrirEcran(verifier) {
   verifier(!vues("Berlioz").length, "pas encore de fenêtre Berlioz");
 }
 
-// Par le gestionnaire de fenetres, comme l'utilisateur : toutes les fenetres Berlioz, une par une.
+// Par le gestionnaire de fenetres, comme l'utilisateur : toutes les fenetres Berlioz, une par une. La touche se perd
+// parfois : on la refait, trois fois au plus.
 export async function fermer() {
   for (const id of vues("Berlioz")) {
-    xdo("windowactivate", "--sync", id);
-    xdo("key", "alt+F4");
-    await attendre(() => !vues("Berlioz").includes(id), 5000);
+    for (let n = 0; n < 3 && vues("Berlioz").includes(id); n++) {
+      xdo("windowactivate", "--sync", id);
+      xdo("key", "alt+F4");
+      await attendre(() => !vues("Berlioz").includes(id), 5000);
+    }
   }
   return !vues("Berlioz").length;
 }
