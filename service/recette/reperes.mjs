@@ -22,8 +22,16 @@ function mesurer(selecteurs, suivis) {
   // Ce qui arrive, dans l'ordre : garde tant que la page n'a pas de liaison.
   const journal = [];
   let n = 0;
-  const noter = (genre, cle, valeur = "") => journal.push(`${genre} ${cle} ${ouverte} ${n++} ${String(valeur).slice(0, 400)}`);
+  const noter = (genre, cle, valeur = "") => journal.push(`${genre} ${cle} ${ouverte} ${n++} ${String(valeur).slice(0, 4000)}`);
   const vider = () => { while (journal.length && envoyer(journal[0], 0, 0)) journal.shift(); };
+
+  // Un trait du graphe fait un coude : le centre de son cadre tombe a cote, le milieu de sa ligne est dessus.
+  const milieu = (e, r) => {
+    const trace = e.querySelector(":scope > polyline");
+    if (!trace) return [r.x + r.width / 2, r.y + r.height / 2];
+    const q = trace.getPointAtLength(trace.getTotalLength() / 2).matrixTransform(trace.getScreenCTM());
+    return [q.x, q.y];
+  };
 
   const vu = {};
   const dit = {};
@@ -32,7 +40,7 @@ function mesurer(selecteurs, suivis) {
     for (const [cle, selecteur] of Object.entries(selecteurs)) {
       const e = document.querySelector(selecteur);
       const r = e?.getBoundingClientRect();
-      const [x, y] = r ? [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] : [-1, -1];
+      const [x, y] = r ? milieu(e, r).map(Math.round) : [-1, -1];
       const ici = r?.width && e.contains(document.elementFromPoint(x, y)) ? [x, y] : [-1, -1];
       if (String(ici) === String(vu[cle]) && String(ici) !== String(dit[cle]) && envoyer(`repere ${cle} ${ouverte}`, ...ici)) dit[cle] = ici;
       vu[cle] = ici;
@@ -42,10 +50,15 @@ function mesurer(selecteurs, suivis) {
 
   // Un etat peut ne durer qu'un instant : suivi a chaque changement de la page, pas a la cadence des reperes.
   const dernier = {};
+  // « @nom » un attribut, « # selecteur » combien, sinon le texte de ce que le selecteur trouve, « . » l'element lui-meme.
+  const lire = (e, champ) => (champ[0] === "@" ? e.getAttribute(champ.slice(1)) ?? "-" : champ[0] === "#" ? String(e.querySelectorAll(champ.slice(1)).length)
+    : (champ === "." ? e : e.querySelector(champ))?.textContent.replace(/\s+/g, " ").trim().slice(0, 60) ?? "-");
   new MutationObserver(() => {
-    for (const [cle, [selecteur, ...attributs]] of Object.entries(suivis)) {
+    for (const [cle, suivi] of Object.entries(suivis)) {
+      const [selecteur, ...attributs] = suivi.tous ? [suivi.tous] : suivi;
       const e = document.querySelector(selecteur);
-      const valeur = !e ? "" : attributs.length ? attributs.map((a) => e.getAttribute(a) ?? "-").join("/") : e.textContent;
+      const valeur = !e ? "" : suivi.tous ? [...document.querySelectorAll(selecteur)].map((x) => suivi.champs.map((c) => lire(x, c)).join(" ~ ")).join(" | ")
+        : attributs.length ? attributs.map((a) => e.getAttribute(a) ?? "-").join("/") : e.textContent;
       if (valeur !== (dernier[cle] ?? "")) noter("suivi", cle, dernier[cle] = valeur);
     }
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -59,7 +72,8 @@ function mesurer(selecteurs, suivis) {
 }
 
 /** Ajoute les reperes, `{ cle: selecteur }`, a une page d'essai : une copie, jamais la fenetre construite.
- *  `suivis` : `{ cle: [selecteur, ...attributs] }`, le texte sans attribut. `plus` : du script en plus, pour un sabotage. */
+ *  `suivis` : `{ cle: [selecteur, ...attributs] }`, le texte sans attribut ; ou `{ cle: { tous: selecteur, champs } }`, une
+ *  ligne par element, separees par « | ». `plus` : du script en plus, pour un sabotage. */
 export function poserReperes(dossier, selecteurs = REPERES, suivis = {}, plus = "") {
   const page = path.join(dossier, "v2.html");
   const html = fs.readFileSync(page, "utf8");
