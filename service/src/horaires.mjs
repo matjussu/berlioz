@@ -1,5 +1,5 @@
 // Les horaires des automatisations. Pur. Reprend les regles du planificateur de l'ancien Berlioz
-// (`sidecar/src/schedule.mjs`) : trois formes, 15 minutes au moins, un refus plutot qu'un arrondi
+// (etiquette `v1-sdk`, `sidecar/src/schedule.mjs`) : trois formes, 15 minutes au moins, un refus plutot qu'un arrondi
 // muet, et une seule echeance rendue quel que soit le nombre d'echeances manquees.
 import { ErreurRequete } from "./protocole.mjs";
 

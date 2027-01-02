@@ -1,6 +1,6 @@
 // SENS D'UN APPEL D'OUTIL : lecture, ecriture, delegation, ou commit.
 //
-// Recopie de `sidecar/src/observability/sens-outil.mjs` (29/12/2026), sans ses leviers. Le
+// Recopie de l'ancien Berlioz (etiquette `v1-sdk`, `sidecar/src/observability/sens-outil.mjs`, 29/12/2026), sans ses leviers. Le
 // sismographe de l'accueil trace l'ecriture vers le haut, la lecture vers le bas, le commit en
 // barre orange. La delegation a son propre sens pour qu'un agent dont les sous-agents travaillent
 // ne paraisse pas arrete.

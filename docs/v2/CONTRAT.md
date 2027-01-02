@@ -234,7 +234,7 @@ Tous **prouvés**. La ligne d'état de l'utilisateur est conservée : Berlioz se
 
 ### Le sens d'un geste
 
-Chaque outil utilisé est classé : `lecture` (il rapporte, il ne change rien), `ecriture` (il change quelque chose ; dans le doute, c'est une écriture), `delegation` (il lance un sous-agent dont on ne voit pas le détail), `commit` (un commit ou une fusion : le travail devient une trace). La règle est celle du Berlioz actuel (`sidecar/src/observability/sens-outil.mjs`), recopiée dans `service/`. Le sismographe trace l'écriture vers le haut, la lecture vers le bas, le commit en barre orange, sur dix minutes.
+Chaque outil utilisé est classé : `lecture` (il rapporte, il ne change rien), `ecriture` (il change quelque chose ; dans le doute, c'est une écriture), `delegation` (il lance un sous-agent dont on ne voit pas le détail), `commit` (un commit ou une fusion : le travail devient une trace). La règle est celle de l'ancien Berlioz (étiquette `v1-sdk`, `sidecar/src/observability/sens-outil.mjs`), recopiée dans `service/`. Le sismographe trace l'écriture vers le haut, la lecture vers le bas, le commit en barre orange, sur dix minutes.
 
 ## 7. Le courrier
 
@@ -523,10 +523,10 @@ L'enveloppe des messages :
 
 ## 13. Dans le dépôt
 
-- `service/` : le service (Node, son propre `package.json`). Voie moteur. Rien de `sidecar/` n'y est importé sans être recopié : `sidecar/` sera retiré à la bascule.
-- `src/v2/` et `v2.html` : la nouvelle fenêtre, servie par `pnpm dev` à `http://localhost:1420/v2.html`. Voie écrans. Les écrans actuels (`src/components/roster/`) servent de carrière : on y prend, on ne les modifie pas.
+- `service/` : le service (Node, son propre `package.json`). Voie moteur. Ce qui venait de l'ancien moteur (`sidecar/`, retiré de la branche le 02/01/2027, gardé sous l'étiquette `v1-sdk`) y a été recopié.
+- `src/v2/` et `v2.html` : la fenêtre, servie par `pnpm dev:v2` à `http://localhost:1421/v2.html`. Voie écrans. Ce qu'elle empruntait aux anciens écrans vit dans `src/v2/lib/` ; les anciens écrans sont sous l'étiquette `v1-sdk`.
 - `docs/v2/` : ce contrat et le cadrage.
-- `coque/` : la fenêtre native. `pnpm build:fenetre` construit la page et la coque. `src-tauri/` reste celle de l'ancienne version jusqu'à la bascule.
+- `coque/` : la fenêtre native. `pnpm build:fenetre` construit la page et la coque.
 - `paquet/` : la commande `berlioz`, l'installation, le retrait, et `node paquet/construire.mjs [--avec-node]`, qui fabrique l'archive du système où il tourne dans `paquet/sortie/` et refuse celle qui garde une trace de la machine. `.github/workflows/paquets.yml` ferait de même pour Linux et Mac, à la main, sans rien publier ; jamais exécuté.
 - Les recettes (`service/recette/`) tournent sur de vrais agents. Deux recettes en même temps : à chacune `RECETTE_PORT`, `RECETTE_DOSSIER` (hors du dossier personnel) et `RECETTE_NOM` (début du nom de ses agents), changés ensemble.
 - Sur un Mac : `sh service/recette/mac.sh <commande>` depuis le PC la joue par launchd, dans la session graphique (par SSH, Claude Code n'est pas connecté). Un programme qui lance Claude Code y donne aussi `USER` : sans lui, l'agent se dit déconnecté.
