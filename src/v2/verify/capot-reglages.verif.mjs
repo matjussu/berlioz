@@ -1,7 +1,7 @@
 // Vérifie « Sous le capot » et les réglages sur les données d'exemple : le dessin et les
 // gestes, jamais le service. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/capot-reglages.verif.mjs`.
-// Falsification : BERLIOZ_SABOTAGE=titres (les champs de création se calent en bas).
+// Falsification : BERLIOZ_SABOTAGE=titres (les champs de création se calent en bas), connexions (des cartes de même largeur).
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -104,6 +104,18 @@ try {
   check((await bloc.count()) === 0 && (await page.locator('[data-agent="my-chief"] .rk-flotte-nom').textContent()) === "My Chief", "créé, il garde le nom écrit, prend sa ligne et sa fiche s'ouvre");
   await page.locator('[data-page="reglages"]').click();
   check((await page.locator('[data-creer="principal"]').count()) === 0, "et il ne se crée pas deux fois");
+
+  // Le nom d'une connexion se lit entier tant que la ligne a la place.
+  await page.addInitScript(() => (window.berliozDepart = { capot: (c) => ({ ...c, mcp: ["artifacts-and-documents", "browser-automation", "pdf", "a-very-long-name-".repeat(9)].map((nom) => ({ nom, etat: "branche", outils: 4 })) }) }));
+  await page.evaluate(() => localStorage.clear());
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(`${BASE}/v2.html?exemple&noms`);
+  await page.waitForSelector("[data-agent]");
+  await capot("shop-5");
+  await page.locator("[data-serveur]").first().waitFor();
+  if (process.env.BERLIOZ_SABOTAGE === "connexions") await page.addStyleTag({ content: ".v2-connexions { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }" });
+  const cartes = await page.locator("[data-serveur]").evaluateAll((l) => l.map((e) => { const n = e.querySelector("strong"); return { coupe: n.scrollWidth > n.clientWidth, large: Math.round(e.getBoundingClientRect().width), ligne: e.parentElement.clientWidth }; }));
+  check(cartes.length === 4 && cartes.map((c) => c.coupe).join() === "false,false,false,true" && cartes[2].large < cartes[0].large && cartes[3].large <= cartes[3].ligne, `les connexions prennent la largeur de leur nom, dans la limite de la ligne : ${cartes.map((c) => c.large).join(", ")} sur ${cartes[0].ligne} px`);
   check(s.consoleErrors.length === 0, "aucune erreur console");
 } finally {
   await s.close();

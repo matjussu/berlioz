@@ -36,16 +36,17 @@ export type Missions = Record<string, MissionLue | null>;
 const parEtat = (m: Mission, etat: EtatTache): Tache[] => m.sections.taches.filter((t) => t.etat === etat);
 
 /** La bande de la fiche : ce que l'agent fait, puis la prochaine chose à faire.
- *  Sans tâche en cours, celle qui attend l'utilisateur en tient lieu. Une mission
- *  close n'a plus rien en cours, quoi que l'agent ait laissé dans ses cases. */
-export function bande(m: Mission): { enCours: string | null; autres: number; ensuite: string | null } {
-  if (m.faits?.etat === "close") return { enCours: null, autres: 0, ensuite: null };
-  const enCours = parEtat(m, "en-cours");
-  const actives = enCours.length ? enCours : parEtat(m, "t-attend");
+ *  Sans tâche en cours, celle qui attend l'utilisateur en tient lieu, sous le titre que
+ *  lui donne le planning. Une mission close n'a plus rien en cours, quoi que l'agent ait
+ *  laissé dans ses cases. */
+export function bande(m: Mission): { titre: string; actuelle: string | null; autres: number; ensuite: string | null } {
+  const de = (etat: EtatTache) => (m.faits?.etat === "close" ? [] : parEtat(m, etat));
+  const etat = !de("en-cours").length && de("t-attend").length ? "t-attend" : "en-cours";
   return {
-    enCours: actives[0]?.texte ?? null,
-    autres: Math.max(0, actives.length - 1),
-    ensuite: parEtat(m, "a-faire")[0]?.texte ?? null,
+    titre: LIBELLE_TACHE[etat],
+    actuelle: de(etat)[0]?.texte ?? null,
+    autres: Math.max(0, de(etat).length - 1),
+    ensuite: de("a-faire")[0]?.texte ?? null,
   };
 }
 

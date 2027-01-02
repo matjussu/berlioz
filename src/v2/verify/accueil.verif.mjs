@@ -147,6 +147,51 @@ try {
     await page.locator(".v2-dock").waitFor({ state: "detached" });
     check((await page.locator("[data-lue]").count()) === 0, "un clic à gauche ouvre l'autre fiche ; fermées, plus de marque");
   }
+  // Ce que son bord couperait se réduit ou se cache. Falsification : BERLIOZ_SABOTAGE=bord.
+  const coupes = () => page.evaluate(() => {
+    const main = document.querySelector("main");
+    const bord = document.querySelector(".v2-dock").getBoundingClientRect().left;
+    const vus = [];
+    const textes = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    for (let n; (n = textes.nextNode()); ) {
+      const e = n.parentElement;
+      if (!n.data.trim() || e.closest(".sr-only") || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const g = document.createRange();
+      g.selectNodeContents(n);
+      let { left, right } = g.getBoundingClientRect();
+      for (let x = e; x !== main; x = x.parentElement) if (getComputedStyle(x).overflowX !== "visible") { const b = x.getBoundingClientRect(); left = Math.max(left, b.left); right = Math.min(right, b.right); }
+      if (right > left) vus.push({ texte: n.data, coupe: left < bord && right > bord + 1, avant: right <= bord + 1 });
+    }
+    const boites = [...main.querySelectorAll(".v2-puce, .rk-chip-sq, .rk-chip-sqh, .rk-reglette-lien, .rk-ciel-carte")].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => [e.className, e.getBoundingClientRect()]);
+    return { lus: vus.filter((v) => v.avant).length, coupes: [...vus.filter((v) => v.coupe).map((v) => v.texte), ...boites.filter(([, b]) => b.left < bord && b.right > bord + 1).map(([c]) => c)], etats: main.querySelector(".v2-lignes").dataset.etats, marques: main.querySelectorAll("[data-coupe]").length };
+  });
+  if (process.env.BERLIOZ_SABOTAGE === "bord") await page.route("**/v2/bord.ts*", async (r) => {
+    const rep = await r.fetch();
+    await r.fulfill({ response: rep, body: (await rep.text()).replace("cache(width)", "0") });
+  });
+  await page.setViewportSize({ width: 1280, height: 820 });
+  for (const cas of ["", "=sans-principal"]) {
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(`${BASE}/v2.html?exemple${cas}`);
+    await page.locator('[data-agent="shop-5"] button').first().click();
+    await page.waitForTimeout(700);
+    const une = await coupes();
+    check(une.lus > 20 && une.coupes.length === 0 && une.etats === "reduits", `à l'ouverture (1280 px)${cas}, rien n'est coupé à gauche de la fiche, sur ${une.lus} textes lus ${une.coupes.join(" | ")}`);
+  }
+  const carres = await page.locator("[data-agent]").evaluateAll((l) => l.map((e) => {
+    const p = e.querySelector(".v2-puce"), c = p.querySelector("[aria-hidden]"), s = c ? getComputedStyle(c) : getComputedStyle(p, "::before");
+    return { nom: e.dataset.agent, mot: document.getElementById(e.querySelector("button").getAttribute("aria-describedby")).textContent.trim(), cote: s.width, dessin: [s.backgroundColor, s.borderTopWidth, s.borderTopColor].join() };
+  }));
+  const dessinDe = (nom) => carres.find((c) => c.nom === nom)?.dessin;
+  check(carres.length === 7 && carres.every((c) => c.cote === "11px" && c.mot) && new Set(["website-2", "report-1", "app-1", "work-3"].map(dessinDe)).size === 4 && dessinDe("website-2").startsWith("rgb(255, 74, 0)"), `l'état se réduit à son carré, un dessin par état, et se dit encore : ${carres.map((c) => `${c.nom} ${c.mot}`).join(", ")}`);
+  await page.locator("[data-fermer]").click();
+  await page.locator(".v2-dock").waitFor({ state: "detached" });
+  check((await page.locator("main [data-coupe], [data-etats], [data-bord]").count()) === 0, "la fiche fermée, tout revient");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const nom of ["shop-5", "website-2"]) await page.locator(`[data-agent="${nom}"] button`).first().click({ position: { x: 60, y: 20 } });
+  await page.waitForTimeout(700);
+  const deux = await coupes();
+  check(deux.coupes.length === 0 && deux.etats === "caches", `à 1440 px avec deux fiches, rien de coupé non plus ${deux.coupes.join(" | ")}`);
   check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
 } finally {
   await s.close();

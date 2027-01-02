@@ -41,7 +41,9 @@ try {
   await deux.waitForTimeout(200);
   check(/Messages aren't available/.test(await deux.locator("[data-fiche]").innerText()), "un message seul ne remplace pas le courrier illisible");
 
-  // Rien ne se lit dès l'ouverture : l'accueil le dit.
+  // Rien ne se lit dès l'ouverture : l'accueil le dit. Sans la fiche d'avant, dont le bord cacherait la carte du jour.
+  await deux.locator("[data-fermer]").first().click();
+  await deux.locator(".v2-dock").waitFor({ state: "detached" });
   const trois = await page.context().newPage();
   await trois.addInitScript(() => (window.berliozDepart = { refus: { "aujourdhui.lire": "The service is busy.", "reglages.lire": "The service is busy." } }));
   await trois.goto(`${BASE}/v2.html?exemple`);

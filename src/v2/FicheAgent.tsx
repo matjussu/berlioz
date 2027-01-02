@@ -9,7 +9,7 @@ import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { Courrier } from "./Courrier";
 import { Icone } from "./Icone";
-import { bande, luA, missionsOuvertes, neSeRelitPlus, type MissionLue, type MissionOuverte, seTermine } from "./mission";
+import { LIBELLE_TACHE, bande, luA, missionsOuvertes, neSeRelitPlus, type MissionLue, type MissionOuverte, seTermine } from "./mission";
 import { Nom } from "./Nom";
 import { OngletMission } from "./OngletMission";
 import { Avatar } from "./Avatar";
@@ -144,7 +144,7 @@ function Bande({ agent, mission, role }: { agent: Agent; mission: MissionLue | n
     );
   }
   const b = mission && bande(mission);
-  const enCours = b?.autres ? `In progress · ${b.autres + 1}` : "In progress";
+  const titre = `${b?.titre ?? LIBELLE_TACHE["en-cours"]}${b?.autres ? ` · ${b.autres + 1}` : ""}`;
   return (
     <dl className="v2-bande" data-cases={agent.type === "equipier" ? 2 : undefined}>
       <Case titre="Project" texte={agent.projet}>
@@ -154,7 +154,7 @@ function Bande({ agent, mission, role }: { agent: Agent; mission: MissionLue | n
         <Case titre="Role" texte={role} />
       ) : (
         <>
-          <Case titre={mission?.perimee ? `${enCours} · ${luA(mission.lu, t)}` : enCours} texte={b?.enCours}>
+          <Case titre={mission?.perimee ? `${titre} · ${luA(mission.lu, t)}` : titre} texte={b?.actuelle}>
             {mission === null && <span className="v2-refus">Unreadable file</span>}
           </Case>
           <Case titre="Next" texte={b?.ensuite} />
