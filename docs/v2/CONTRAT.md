@@ -26,7 +26,7 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
 
 ```
 ~/Berlioz/
-  berlioz.json            réglages : `dossier_projets`, liens, apparence, connexions, `plein_ecran`, `reprise_limite`, `serveurs_refuses`
+  berlioz.json            réglages : `dossier_projets`, liens, apparence, connexions, `plein_ecran`, `reprise_limite`, `serveurs_refuses`, `greffons_refuses`
   agents/<nom>/
     agent.json            fiche d'agent, écrite par Berlioz
     reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
@@ -384,6 +384,14 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
   - Sans refus, un accord donné dans un projet vaut pour tous les agents de ce projet, et chacun lance son propre exemplaire du serveur.
   - Si `berlioz.json` ou cette liste est illisible, Berlioz refuse pour ce lancement tous les serveurs déclarés par un `.mcp.json`, et l'écrit dans son journal : une faute de frappe ne relance pas un serveur refusé.
   - **Prouvé** le 02/01/2027 (`recette/serveurs.mjs`, 2.1.358, faux serveurs). Selon la documentation de Claude Code, pas essayé : il lance ces serveurs sans demander en mode `bypassPermissions`, quand `skipDangerousModePermissionPrompt` est réglé ; un refus tient dans tous les modes.
+- **Les greffons (plugins) de l'utilisateur** se chargent chez les agents de Berlioz comme dans toute autre session, avec leurs serveurs MCP et leurs crochets, sans question. `"greffons_refuses": ["nom@place-de-marche"]` dans `berlioz.json` en éteint pour tous les agents de Berlioz, qu'ils soient allumés par l'utilisateur, par le projet ou par ses réglages locaux. Les autres greffons et les autres sessions Claude Code de l'utilisateur ne changent pas. Pas d'écran pour ce réglage.
+  - Le nom est celui que Claude Code emploie, avec sa place de marché ; un nom bien formé mais mal écrit n'éteint rien et ne se signale pas.
+  - Tout le greffon est éteint, ses skills et ses commandes compris, pas seulement son serveur.
+  - Il prend au prochain lancement de chaque agent, sans redémarrer le service.
+  - Il ne vaut que pour l'agent lancé par Berlioz : un `claude` que cet agent lancerait lui-même dans son terminal charge les greffons de l'utilisateur.
+  - Un greffon imposé par les réglages gérés de la machine ne s'éteint pas ainsi, selon la documentation de Claude Code.
+  - Si `berlioz.json` ou cette liste est illisible, Berlioz éteint pour ce lancement tous les greffons nommés dans les réglages de l'utilisateur et du projet, et l'écrit dans son journal.
+  - **Prouvé** le 02/01/2027 (`recette/greffons.mjs`, 2.1.358, faux compte et faux greffons) : serveur et crochet d'un greffon refusé ne partent plus, allumé par le projet ou par l'utilisateur. Pas essayé : un greffon dont un autre, resté allumé, dépend.
 - Version minimale de Claude Code : 2.1.232, la première où `SendMessage` remet à un nom seul, d'après son journal des versions. Elle accepte nos options de lancement (mesuré le 29/12). Les recettes n'ont tourné que sur la 2.1.358. La forme de réponse du signal Stop (`hookSpecificOutput.additionalContext`) date de la 2.1.163 d'après le même journal, et le programme de la 2.1.232 la porte ; aucun tour n'y a été joué.
 - `session [install|remove|show]` : démarrer avec la session de l'utilisateur, une fois Berlioz installé. Linux : `berlioz.service` est écrit dans le dossier d'installation, et `systemctl --user enable` pose lui-même ses liens. Mac : `~/Library/LaunchAgents/eu.berlioz.service.plist`. L'unité ne lance que `berlioz service` et ne garde aucune valeur : elles sont dans `lanceur.conf`. **Prouvé** le 29/12 dans un gestionnaire systemd à part (`recette/session.sh`) : poser, rouvrir la session, mettre à jour, refuser une version cassée, retirer. Tout tué d'un coup puis revenu sans doublon : `recette/durable.mjs`. Sur un Mac, même suite dans `recette/installation-mac.mjs`, le fichier chargé dans launchd sous une étiquette d'essai. Le vrai redémarrage du PC et l'ouverture d'une vraie session de Mac : **à essayer**.
 - `diagnostic` : les valeurs figées, puis ce que Berlioz trouve vraiment avec elles (Node, Claude Code et sa version, compte connecté ou non, service, page, bibliothèques de la fenêtre, démarrage avec la session, trousseau). Code 1 s'il y a quelque chose à corriger. Ni jeton, ni adresse de compte, ni valeur ajoutée à la main : seuls les noms de celles-ci.
