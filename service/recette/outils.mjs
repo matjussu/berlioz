@@ -18,8 +18,11 @@ export const AFFICHAGE = process.env.RECETTE_AFFICHAGE || "plein";
 if (!["plein", "classique"].includes(AFFICHAGE)) throw new Error("RECETTE_AFFICHAGE : plein ou classique");
 if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error("RECETTE_PORT : un port est attendu");
 if (!/^[a-z][a-z0-9-]*$/.test(NOM)) throw new Error("RECETTE_NOM : minuscules, chiffres et tirets attendus");
-// Un agent lance sous le dossier personnel chargerait les reglages et les serveurs de l'utilisateur.
-if (`${LIEU}/`.startsWith(`${os.userInfo().homedir}/`)) throw new Error("RECETTE_DOSSIER : hors du dossier personnel, par exemple sous /tmp");
+// Le vrai chemin, liens suivis, meme si la fin n'existe pas encore.
+const vrai = (d) => { try { return fs.realpathSync(d); } catch { return d === path.dirname(d) ? d : path.join(vrai(path.dirname(d)), path.basename(d)); } };
+// Un agent lance sous le dossier personnel chargerait les reglages et les serveurs de l'utilisateur. Celui du compte et
+// HOME peuvent differer : aucun des deux.
+if ([os.userInfo().homedir, os.homedir()].some((d) => `${vrai(LIEU)}/`.startsWith(`${vrai(d)}/`))) throw new Error("RECETTE_DOSSIER : hors du dossier personnel, par exemple sous /tmp");
 export const nommer = (x) => `${NOM}-${x}`;
 export const lieu = (recette) => path.join(LIEU, recette);
 export const dors = (ms) => new Promise((r) => setTimeout(r, ms));
