@@ -82,7 +82,7 @@
 .v2-accueil :is(.rk-creneau, .rk-mail, .rk-note):nth-child(3):last-child { height: 35px; border-bottom: 0; }
 .v2-accueil .rk-ciel-vide { min-height: 107px; padding: 10px 14px; font-size: 13.5px; }
 .v2-accueil .rk-ciel-vide.v2-jour-erreur { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 4px 12px; padding-block: 4px; border-bottom: 1px solid var(--filet); color: var(--rk-accent-txt); }
-/* Une colonne étroite : la phrase et son bouton tiennent sur une ligne. */
+/* La phrase et son bouton tiennent sur une ligne. */
 .v2-jour-erreur .v2-regler { padding-inline: 7px; font-size: 10px; letter-spacing: .06em; }
 .v2-accueil .rk-ciel-vide.v2-notes-absentes { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 /* La lecture : trois lignes hachurées, qu'un curseur lit une à une, la hachure fonçant derrière lui. */
@@ -315,6 +315,8 @@
   .v2-accueil :is(.rk-creneau, .rk-mail, .rk-note) { gap: 8px; padding-inline: 10px; }
   .v2-accueil .rk-creneau { grid-template-columns: 78px minmax(0, 1fr) auto; }
   .v2-accueil .rk-creneau-plage { letter-spacing: 0; }
+  /* Le bouton dessous, toujours : « Retrying… » est plus long que « Retry » et le ferait sauter de ligne. */
+  .v2-accueil .rk-ciel-vide.v2-jour-erreur { flex-direction: column; align-items: flex-start; padding-inline: 10px; }
   .v2-resume [data-avatar] + [data-avatar] { margin-left: -16px; }
   .v2-composeur { gap: 4px; padding-right: 6px; }
   .v2-composeur .rk-champ { padding-inline: 7px; }
@@ -898,12 +900,27 @@ div.v2-avis { display: block; }
 .v2-page:focus-visible { outline-offset: -4px; }
 .v2-page[aria-current] { background: var(--rk-act); color: var(--rk-act-fg); }
 .v2-exemple { display: flex; align-items: center; padding: 0 14px; color: var(--rk-accent-txt); font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.v2-quotas { display: flex; min-width: 0; flex: 1; align-items: stretch; justify-content: flex-end; overflow: hidden; }
+.v2-quota { display: flex; flex: none; align-items: center; gap: 10px; padding-inline: 12px; }
+.v2-quota:not(:first-child) { border-left: 1px solid var(--rk-line); }
 @media (max-width: 1279px) {
   .v2-page { padding-inline: 12px; }
   .v2-exemple { display: none; }
 }
 @media (max-width: 1099px) {
   .v2-page { padding-inline: 9px; }
+}
+/* La place manque : les jauges raccourcissent, puis laissent le pourcentage seul, puis l'un sous l'autre. */
+@media (max-width: 1023px) {
+  .v2-quota .v2-jauge { width: 48px; }
+}
+@media (max-width: 919px) {
+  .v2-quota .v2-jauge { display: none; }
+}
+@media (max-width: 799px) {
+  .v2-quotas { flex-direction: column; justify-content: center; gap: 4px; }
+  .v2-quota { justify-content: space-between; line-height: 1.2; }
+  .v2-quota:not(:first-child) { border-left: 0; }
 }
 /* L'agent dont la fiche est ouverte, là où il est listé : une barre d'encre et un fond, jamais d'orange. */
 :is(.v2-ligne, .v2-planning-ligne > [role="rowheader"], .v2-carte)[data-lue] { background: linear-gradient(var(--v7-encre), var(--v7-encre)) 0 0 / 6px 100% no-repeat, linear-gradient(var(--rk-sel), var(--rk-sel)), var(--rk-header); }
