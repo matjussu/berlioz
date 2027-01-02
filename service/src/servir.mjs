@@ -32,7 +32,7 @@ export function fichierDemande(dossier, adresse) {
 // ecrit ses styles dans la page ; les images d'artefact et les nuages du ciel sont en `data:`.
 const politique = (port) => [
   "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "font-src 'self'", "img-src 'self' data:",
-  `connect-src ws://127.0.0.1:${port}`, "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  `connect-src ws://127.0.0.1:${port} http://127.0.0.1:${port}`, "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join("; ");
 
 export const servir = (dossier) => (req, res) => {
