@@ -8,7 +8,7 @@ import { Avatar } from "./Avatar";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { ListeCourrier } from "./Courrier";
-import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, direCoupure, libelleTitre, ligneJournal, moment, neSeRelitPlus, type MissionLue } from "./mission";
+import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, direCoupure, ligneJournal, moment, neSeRelitPlus, type MissionLue } from "./mission";
 import { EnLigne, Lignes } from "./Texte";
 import type { FicheAgent, LigneCourrier, Mission, Tache } from "./types";
 
@@ -235,7 +235,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
             <dl className="v2-rendu">
               {rendus.map((titre) => (
                 <div key={titre}>
-                  <dt>{libelleTitre(titre)}</dt>
+                  <dt>{titre}</dt>
                   <dd>
                     <Lignes>{sections.compte_rendu[titre]}</Lignes>
                   </dd>

@@ -35,7 +35,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => p
 const demarrer = () =>
   new Promise((ok, non) => {
     service = spawn(process.execPath, [fileURLToPath(new URL("../../../service/bin/berlioz-service.mjs", import.meta.url))], {
-      env: { ...process.env, BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: String(PORT), BERLIOZ_CLAUDE: faux, BERLIOZ_FENETRE: path.join(racine, "page") },
+      env: { ...process.env, HOME: racine, BERLIOZ_HOME: dossier, BERLIOZ_PORT: String(PORT), BERLIOZ_CLAUDE: faux, BERLIOZ_WINDOW: path.join(racine, "page") },
     });
     service.once("exit", (code) => non(new Error(`le service s'est arrêté (${code})`)));
     service.stdout.on("data", (d) => /ws:\/\//.test(d) && ok());

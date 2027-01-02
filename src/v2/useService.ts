@@ -8,7 +8,7 @@ import { conclure, poserFiche, poserGeste, poserJauge } from "./agents";
 import type { Alerte } from "./avis";
 import type { Pos } from "./graphe-calcul";
 import { suivreVersion } from "./reprise";
-import { libelleTitre, type Missions } from "./mission";
+import type { Missions } from "./mission";
 import type { Abime, EtatService, FicheAgent, Geste, Harnais, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
 
 export type Service = ReturnType<typeof useService>;
@@ -170,7 +170,7 @@ export function useService(creer?: (adresse: string) => Prise) {
         if (params.type === "compte-rendu-incomplet") finCloture(agent.nom);
         const type = params.type as Alerte["type"];
         if (type === "boucle") setAlerte({ type, agent: agent.nom, avec: (params.avec as FicheAgent).nom, reponses: Number(params.reponses) });
-        else if (type === "compte-rendu-incomplet") setAlerte({ type, agent: agent.nom, manque: ((params.manque as string[] | undefined) ?? []).map(libelleTitre) });
+        else if (type === "compte-rendu-incomplet") setAlerte({ type, agent: agent.nom, manque: (params.manque as string[] | undefined) ?? [] });
         else if (type === "message-non-remis" || type === "bloque-au-depart") setAlerte({ type, agent: agent.nom });
         // Un arrêt se lit aussi sur la ligne de l'agent : il ne chasse pas une alerte qui n'est écrite qu'ici.
         else if (type === "interrompu") setAlerte((a) => (a && a.type !== "interrompu" ? a : { type, agent: agent.nom }));

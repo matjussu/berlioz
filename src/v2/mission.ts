@@ -15,17 +15,8 @@ export const LIBELLE_TACHE: Record<EtatTache, string> = {
 export const seTermine = (nom: string, { missions, clotures }: { missions: Missions; clotures: string[] }): boolean =>
   clotures.includes(nom) || missions[nom]?.faits?.etat === "en-cloture";
 
-/** Les titres que l'agent écrit dans sa fiche (contrat), et comment la fenêtre les dit. */
-const TITRES: Record<string, string> = {
-  "Ce que tu voulais": "What you wanted",
-  "Ce qui est fait": "What is done",
-  "Ce qui reste": "What is left",
-  "Les difficultés": "Difficulties",
-  "Les règles à revoir": "Rules to review",
-};
-export const TITRES_COMPTE_RENDU = Object.keys(TITRES);
-/** « Où en est-on » : du projet, réclamé avec le compte rendu. */
-export const libelleTitre = (titre: string): string => TITRES[titre] ?? (titre === "Où en est-on" ? "Where things stand" : titre);
+/** Les titres du compte rendu, tels que l'agent les écrit (contrat) et que la fenêtre les montre. */
+export const TITRES_COMPTE_RENDU = ["What you wanted", "What is done", "What is left", "Difficulties", "Rules to review"];
 
 /** `perimee` : la relecture suivante a échoué, ceci est ce qu'on avait lu à l'heure `lu`. */
 export type MissionLue = Mission & { lu: string; perimee?: boolean };
@@ -92,16 +83,14 @@ export function direCoupure({ heure, reprise, cause }: Faits["coupures"][number]
 export const neSeRelitPlus = (lu: string, maintenant: number, pourquoi?: string): string =>
   `No longer updating, ${luA(lu, maintenant)}${pourquoi ? `. ${pourquoi}` : ""}`;
 
-/** Une ligne de journal, « 29/12 20h00 : texte ». L'agent l'écrit à la main : si le
+/** Une ligne de journal, « 2026-12-29 20:00: text ». L'agent l'écrit à la main : si le
  *  moment ne se reconnaît pas, la ligne entière reste le texte. */
 export function ligneJournal(ligne: string, maintenant: number): { quand: string; texte: string } {
-  const lu = /^\**(?:(\d{1,2}\/\d{1,2})(?:\/\d{2,4})?[ ,]+)?(\d{1,2}[h:]\d{2})\**\s*[:-]?\s*\**\s*(.+)$/.exec(ligne);
+  const lu = /^\**\d{4}-(\d{2})-(\d{2})[ ,]+(\d{2}:\d{2})\**\s*[:-]?\s*\**\s*(.+)$/.exec(ligne);
   if (!lu) return { quand: "", texte: ligne };
-  const [, jour, heure, texte] = lu;
-  const h = heure.replace("h", ":").padStart(5, "0");
-  const [j, m] = (jour ?? "").split("/").map(Number);
-  const dit = jour && jourMois(j, m);
-  return { quand: dit && dit !== jourDe(new Date(maintenant)) ? `${dit} ${h}` : h, texte };
+  const [, mois, jour, heure, texte] = lu;
+  const dit = jourMois(Number(jour), Number(mois));
+  return { quand: dit === jourDe(new Date(maintenant)) ? heure : `${dit} ${heure}`, texte };
 }
 
 /** Qui parle, tel que la fenêtre le nomme. */

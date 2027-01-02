@@ -36,10 +36,11 @@ test("une mission reste ouverte tant qu'elle n'est pas close, même agent étein
 
 test("le journal sépare le moment du texte, sous les formes qu'un agent lui donne", () => {
   const lire = (l) => ligneJournal(l, midi);
-  assert.deepEqual(lire("29/12 09h40 : prototype montré"), { quand: "09:40", texte: "prototype montré" });
-  assert.deepEqual(lire("28/12 20h00 : décision"), { quand: "28 Dec 20:00", texte: "décision" });
-  assert.deepEqual(lire("**29/12 11:05** : décision"), { quand: "11:05", texte: "décision" });
-  assert.deepEqual(lire("Décision sans heure"), { quand: "", texte: "Décision sans heure" });
+  assert.deepEqual(lire("2026-12-29 09:40: prototype shown"), { quand: "09:40", texte: "prototype shown" });
+  assert.deepEqual(lire("2026-12-28 20:00: decision"), { quand: "28 Dec 20:00", texte: "decision" });
+  assert.deepEqual(lire("**2026-12-29 11:05**: decision"), { quand: "11:05", texte: "decision" });
+  // Ce qui n'est pas au format du contrat se montre entier, sans heure inventée.
+  for (const l of ["Decision without a time", "29/12 09h40 : prototype montré"]) assert.deepEqual(lire(l), { quand: "", texte: l });
 });
 
 test("une coupure dit ce que Berlioz sait, et n'invente pas le reste", () => {

@@ -21,7 +21,7 @@ function connexionService(): Plugin {
           return res.end("{}");
         }
         // @ts-expect-error process is a nodejs global
-        const dossier = process.env.BERLIOZ_DOSSIER || path.join(os.homedir(), "Berlioz");
+        const dossier = process.env.BERLIOZ_HOME || path.join(os.homedir(), "Berlioz");
         fs.readFile(path.join(dossier, "service.json"), "utf8", (e, texte) => {
           res.statusCode = e ? 404 : 200;
           res.end(e ? "{}" : texte);

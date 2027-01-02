@@ -1,6 +1,7 @@
 // Vérifie la mission dans la fiche sur les données d'exemple : le dessin et les gestes,
 // jamais le service. Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/mission.verif.mjs`.
-// Falsification : BERLIOZ_SABOTAGE=bande (la bande dit « In progress » quoi qu'il arrive).
+// Falsifications : BERLIOZ_SABOTAGE=bande (la bande dit « In progress » quoi qu'il arrive), francais (la fiche
+// arrive avec d'autres titres et d'autres dates que ceux du contrat).
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -15,6 +16,14 @@ if (process.env.BERLIOZ_SABOTAGE === "bande")
   await page.route("**/v2/mission.ts*", async (r) => {
     const rep = await r.fetch();
     await r.fulfill({ response: rep, body: (await rep.text()).replace("LIBELLE_TACHE[etat]", 'LIBELLE_TACHE["en-cours"]') });
+  });
+if (process.env.BERLIOZ_SABOTAGE === "francais")
+  await page.route("**/v2/exemple/service.ts*", async (r) => {
+    const rep = await r.fetch();
+    const corps = (await rep.text())
+      .replaceAll('"What is left"', '"Ce qui reste"')
+      .replace(/return `\$\{d\.getFullYear\(\)\}[^`]*`/, 'return `${n(d.getDate())}/${n(d.getMonth() + 1)} ${n(d.getHours())}h${n(d.getMinutes())}`');
+    await r.fulfill({ response: rep, body: corps });
   });
 try {
   await page.goto(`${BASE}/v2.html?exemple`);
@@ -36,6 +45,8 @@ try {
   const taches = await page.locator("[data-tache]").evaluateAll((l) => l.map((e) => e.dataset.tache));
   check(taches.join() === "fait,fait,en-cours,a-faire,a-faire,a-faire", `tâches : ${taches.join(", ")}`);
   check(/2 of 6 done/.test((await page.getByRole("region", { name: "Tasks" }).locator("header").innerText()).replace(/\s+/g, " ")) && (await page.locator("[data-segment]").evaluateAll((l) => l.map((e) => e.dataset.segment))).join() === taches.join(), "le titre les compte, avec une case par tâche dans le même ordre");
+  const moments = await page.getByRole("region", { name: "Log" }).locator(".v2-quand").allTextContents();
+  check(moments.length === 3 && moments.every((m) => /^(\d{1,2} [A-Z][a-z]{2} )?\d\d:\d\d$/.test(m)), `le journal dit l'heure à part : ${moments.join(", ")}`);
   check((await page.locator(".v2-bloc").count()) === 6, "les six blocs, et rien sur des coupures quand il n'y en a pas");
 
   check(/^Opened .*, by you\n?.*shop/.test(await lu(".v2-faits")), `l'heure d'ouverture et le dossier, sur une ligne : ${await lu(".v2-faits")}`);
@@ -81,7 +92,8 @@ try {
   check(await page.locator('[data-fiche="shop-5"] [data-action="basculer"]').isEnabled(), "« Turn off » reste disponible");
   await page.locator('[data-agent="shop-5"]').waitFor({ state: "detached" });
   check((await page.locator('[data-agent^="shop-5"]').count()) === 0, "terminée : l'agent et ses équipiers quittent l'accueil");
-  check(/What is left[\s\S]*Payment/.test(await lu(".v2-rendu")), "le compte rendu reste lisible dans la fiche");
+  const titres = await page.locator(".v2-rendu dt").allTextContents();
+  check(titres.join() === "What you wanted,What is done,What is left,Difficulties,Rules to review" && /Payment/.test(await lu(".v2-rendu")), `le compte rendu reste lisible dans la fiche : ${titres.join(", ")}`);
 
   await ouvrir("main-agent");
   check((await page.locator("[data-ouverte]").count()) === 3, "missions ouvertes du principal : trois lignes d'abord");
