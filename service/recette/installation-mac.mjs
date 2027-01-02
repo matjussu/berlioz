@@ -121,7 +121,8 @@ async function jouer() {
   console.log("\n1. L'instrument voit une fenêtre, et son absence");
   execFileSync("swiftc", ["-module-cache-path", path.join(RACINE, "cache-swift"), fileURLToPath(new URL("fenetres.swift", import.meta.url)), "-o", OUTIL], { stdio: "inherit" });
   const temoin = spawn(OUTIL, ["temoin"], { stdio: "ignore" });
-  verifier(await attendre(() => fenetres(temoin.pid).length, 2500), "témoin ouvert : vu");
+  // Il reste trois secondes a l'ecran, mais un programme neuf met plusieurs secondes a s'ouvrir la premiere fois (02/01/2027).
+  verifier(await attendre(() => fenetres(temoin.pid).length, 15_000), "témoin ouvert : vu");
   verifier(await attendre(() => !vit(temoin.pid) && !fenetres(temoin.pid).length, 6000), "témoin fermé : plus vu");
 
   console.log("\n2. Installer, sans Node dans l'archive");
@@ -167,9 +168,10 @@ async function jouer() {
 
   console.log("\n5. L'application, ouverte comme par le Finder, lance le service");
   // Les agents ont besoin du vrai compte Claude Code : on fixe HOME avant d'installer, l'installation le garde.
+  // L'affichage aussi : si le compte a deja le sien (`tui`), Berlioz ne pose rien, et l'agent d'essai ne lit pas ce compte.
   const claudeArgs = JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", "auto"]);
   fs.mkdirSync(BASE, { recursive: true });
-  fs.writeFileSync(CONF, `HOME=${os.homedir()}\nBERLIOZ_CLAUDE_ARGS=${claudeArgs}\n`);
+  fs.writeFileSync(CONF, `HOME=${os.homedir()}\nBERLIOZ_CLAUDE_ARGS=${claudeArgs}\nCLAUDE_CODE_NO_FLICKER=1\n`);
   const suite = fs.existsSync(archive("-with-node")) ? "-with-node" : "";
   verifier(installer(archive(suite)).code === 0 && conf("HOME") === os.homedir() && !conf("CLAUDE_CONFIG_DIR"), "installé de nouveau ; agents : HOME, CLAUDE_CONFIG_DIR, PATH", `${conf("HOME")} ; (absent) ; ${conf("PATH")}`);
   console.log(`     Node du service : ${conf("BERLIOZ_NODE")}`);
