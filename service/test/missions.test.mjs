@@ -43,6 +43,12 @@ Difficulties: aucune
 Rien.
 `;
 
+test("journal : une ligne sans heure compte comme les autres, et se rend telle quelle", () => {
+  const { journal } = lireMission("## Log\n- 2027-01-02 11:08: avec l'heure\n- 2027-01-02: sans l'heure\n\n## Final report\n");
+  assert.deepEqual(journal, ["2027-01-02 11:08: avec l'heure", "2027-01-02: sans l'heure"]);
+  assert.match(GABARIT, /never make one up/);
+});
+
 test("lecture d'une fiche remplie", () => {
   const m = lireMission(FICHE);
   assert.equal(m.objectif, "Fusionner a.txt et b.txt.");

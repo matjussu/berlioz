@@ -10,6 +10,9 @@ const NOMS = {
   ordre: "Waiting for: instructions", reponse: 'Waiting for: an answer from the user: "your question"', agent: "Waiting for: an agent: <its name>",
 };
 
+// Un agent n'a pas toujours l'heure : a qui on la demandait sans plus, il ecrivait 00:00 (recette/missions.mjs, 02/01/2027).
+const HEURE = "Leave the time out if you do not know it, never make one up.";
+
 // Le gabarit dit lui-meme comment le remplir : apres un resume de contexte, c'est lui que l'agent relit.
 export const GABARIT = `# Mission
 
@@ -28,7 +31,8 @@ or, if you are waiting for a teammate or another agent
 ${NOMS.agent} -->
 
 ## Log
-<!-- - YYYY-MM-DD HH:MM: decision, notable fact or difficulty, one line. -->
+<!-- - YYYY-MM-DD HH:MM: decision, notable fact or difficulty, one line.
+${HEURE} -->
 
 ${NOMS.compteRendu}
 <!-- Empty as long as the mission is open. -->
@@ -186,7 +190,8 @@ export function consigne(fiche, { persistants = [], role = null, chemin = null, 
   return `You are "${fiche.nom}", a work agent of Berlioz${projet}. Your mission is what the user asks for in their first message. ` +
     `${chezLui(fiche)} ask the user. ` +
     `You keep your mission sheet, ${chemin}, from the first turn and before the end of every turn: the goal in one sentence, ` +
-    "the tasks (- [ ] to do, - [~] in progress, - [?] waiting for the user, - [x] done), the log, one line per decision or difficulty. " +
+    "the tasks (- [ ] to do, - [~] in progress, - [?] waiting for the user, - [x] done), the log, one line per decision or difficulty (- YYYY-MM-DD HH:MM: what happened). " +
+    `${HEURE} ` +
     "It already exists, and so does its folder: read it with Read and write it with Edit, never with a command, which could ask the user for a permission. " +
     "Write in it in the user's language, and keep its headings as they are. " +
     `Under "${NOMS.attente}", a single line says what you are waiting for, in exactly one of these forms: ${ATTENTE}. ` +

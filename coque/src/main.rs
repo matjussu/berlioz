@@ -150,12 +150,21 @@ mod tests {
         assert_eq!(vers("http://127.0.0.1:80/", 0), Destination::Navigateur);
     }
 
+    /// Un dossier a ce test, retire meme s'il echoue.
+    struct Jetable(std::path::PathBuf);
+    impl Drop for Jetable {
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+    }
+
     /// Un repondeur qui accepte toute commande : ce qui est refuse l'est par le controle des droits de Tauri.
     #[test]
     fn seule_la_page_du_service_lit_une_image() {
         let app = tauri::test::mock_builder().invoke_handler(|demande| { demande.resolver.resolve("image"); true }).build(tauri::generate_context!()).unwrap();
-        let fenetre = |nom: &str| WebviewWindowBuilder::new(&app, nom, WebviewUrl::App("index.html".into())).build().unwrap();
+        // Sans lui, Tauri cree le dossier de la fenetre dans le vrai dossier de donnees de l'utilisateur.
+        let donnees = Jetable(std::env::temp_dir().join(format!("bz-coque-donnees-{}", std::process::id())));
+        let fenetre = |nom: &str| WebviewWindowBuilder::new(&app, nom, WebviewUrl::App("index.html".into())).data_directory(donnees.0.clone()).build().unwrap();
         let (la_notre, une_autre) = (fenetre(FENETRE), fenetre("autre"));
+        assert!(donnees.0.is_dir(), "le dossier jetable sert");
         let demander = |fenetre: &tauri::WebviewWindow<tauri::test::MockRuntime>, commande: &str, page: &str| {
             let (rappel, erreur) = (tauri::ipc::CallbackFn(0), tauri::ipc::CallbackFn(1));
             tauri::test::get_ipc_response(fenetre, tauri::webview::InvokeRequest {
