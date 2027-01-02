@@ -9,9 +9,9 @@ const lire = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 const PROTOCOLE = new Set([...TITRES_COMPTE_RENDU, "Où en est-on"]);
 
 test("ce que la fenêtre affiche est en anglais", () => {
-  const fichiers = fs.readdirSync(new URL(".", import.meta.url)).filter((f) => /\.tsx?$/.test(f)).concat("exemple/service.ts");
+  const fichiers = [...fs.readdirSync(new URL(".", import.meta.url)), ...fs.readdirSync(new URL("lib", import.meta.url)).map((f) => `lib/${f}`)].filter((f) => /\.tsx?$/.test(f)).concat("exemple/service.ts");
   const lus = fichiers.flatMap((f) => textes(lire(f), f).map((t) => ({ ...t, ou: `${f}:${t.ligne}` })));
-  const css = textesCss(lire("v2.css"));
+  const css = ["base.css", "v2.css"].flatMap((f) => textesCss(lire(f)));
   assert.ok(lus.length > 600 && css.length >= 2, `${lus.length} textes dans ${fichiers.length} fichiers, ${css.length} dans la feuille de style`);
   assert.deepEqual(lus.filter((t) => francais(t.texte) && !PROTOCOLE.has(t.texte)).map((t) => `${t.ou} ${t.texte}`), []);
   assert.deepEqual(css.filter(francais), []);

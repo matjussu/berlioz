@@ -2,9 +2,9 @@
 // projet est un dossier. Rien ne s'y range à la main : tout vient des fiches de mission.
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useHeureMinute } from "@/components/roster/Horloge";
-import { illustrationProjet } from "@/lib/agentAvatar";
-import { ouvrirDehors } from "@/lib/ouvrir-dehors";
+import { useHeureMinute } from "./lib/useHeureMinute";
+import { illustrationProjet } from "./lib/agentAvatar";
+import { ouvrirDehors } from "./lib/ouvrir-dehors";
 import { adresse } from "./adresse";
 import { pasRelu } from "./avis";
 import { Regler } from "./Bandeau";

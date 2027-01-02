@@ -1,9 +1,8 @@
-// Le ciel en bandes, comme lib/ciel.mjs, mais tramées en pixels : à chaque changement de
+// Le ciel en bandes, comme le dit lib/ciel.ts, et tramées en pixels : à chaque changement de
 // couleur, trois rangées de carreaux passent de l'une à l'autre.
 
-import { PALETTES_CIEL, etatCiel, variablesCiel } from "../lib/ciel.mjs";
+import { PALETTES_CIEL, variablesCiel, type EtatCiel } from "./lib/ciel.ts";
 
-type EtatCiel = ReturnType<typeof etatCiel>;
 type Bande = [couleur: string, fin: number];
 
 /** Le jour, une fois la fenêtre en sombre : les mêmes bandes en bleu nuit. */
@@ -29,7 +28,7 @@ export function fondTrame(bandes: Bande[]): string {
 
 /** Ce que le ciel pose sur lui-même : un fond pour le clair, un pour le sombre, que v2.css choisit. */
 export const styleCiel = (etat: EtatCiel): Record<string, string> => {
-  const bandes = PALETTES_CIEL[etat].bandes as Bande[];
+  const bandes = PALETTES_CIEL[etat].bandes;
   return {
     ...variablesCiel(etat),
     "--ciel-fond": fondTrame(bandes),

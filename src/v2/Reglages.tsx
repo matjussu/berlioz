@@ -1,9 +1,8 @@
 // Les réglages : ceux de `berlioz.json`, écrits un par un, et le mode de la fenêtre.
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useHeureMinute } from "@/components/roster/Horloge";
-import { useMode } from "@/hooks/useMode";
-import { poserMode, type Mode } from "@/lib/mode";
+import { useHeureMinute } from "./lib/useHeureMinute";
+import { poserMode, useMode, type Mode } from "./lib/mode";
 import { nomDe } from "./agents";
 import { adresse } from "./adresse";
 import { Automatisations } from "./Automatisations";

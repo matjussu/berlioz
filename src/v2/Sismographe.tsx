@@ -1,8 +1,8 @@
 // Le sismographe d'un agent allumé : celui de Flotte.tsx, mêmes classes et même
-// placement (lib/flotte.mjs). L'écriture monte, la lecture descend, un commit est
+// placement (lib/sismo.ts). L'écriture monte, la lecture descend, un commit est
 // une barre orange, sur dix minutes.
 
-import { FENETRE_MIN, traitsSismo } from "@/lib/flotte.mjs";
+import { FENETRE_MIN, traitsSismo } from "./lib/sismo";
 import type { Courant } from "./courant";
 import type { EtatAgent, Geste } from "./types";
 

@@ -2,8 +2,8 @@
 // attendent un geste, ceux qui travaillent, ceux qui sont prêts.
 
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from "react";
-import { useHeureMinute } from "@/components/roster/Horloge";
-import { useFenetreVisible } from "@/hooks/useFenetreVisible";
+import { useHeureMinute } from "./lib/useHeureMinute";
+import { useFenetreVisible } from "./lib/useFenetreVisible";
 import { dernierGeste, lignesAccueil, nomParmi, phraseAgent, tenirOrdre, type LigneAccueil } from "./agents";
 import { useBord } from "./bord";
 import { focusPerdu, surEchap, useRetour } from "./clavier";

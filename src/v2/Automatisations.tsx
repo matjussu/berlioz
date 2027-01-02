@@ -2,7 +2,7 @@
 // confirme ou je corrige. Rien ne se crée avant.
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { useHeureMinute } from "@/components/roster/Horloge";
+import { useHeureMinute } from "./lib/useHeureMinute";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { DELAI_LONG } from "./client";
 import { nomParmi } from "./agents";

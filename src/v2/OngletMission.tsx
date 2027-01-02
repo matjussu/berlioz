@@ -2,7 +2,7 @@
 // écrit les faits, et chaque bloc dit lequel des deux.
 
 import { useState, type ReactNode } from "react";
-import { useHeureMinute } from "@/components/roster/Horloge";
+import { useHeureMinute } from "./lib/useHeureMinute";
 import { nomCourt, nomDe } from "./agents";
 import { Avatar } from "./Avatar";
 import { court } from "./chemin";

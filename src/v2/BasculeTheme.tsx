@@ -1,7 +1,6 @@
 // Le bouton du mode clair ou sombre, au dessin de l'app actuelle. Il dit le mode où il mène.
 
-import { useMode } from "@/hooks/useMode";
-import { basculerMode } from "@/lib/mode";
+import { basculerMode, useMode } from "./lib/mode";
 
 export function BasculeTheme() {
   const mode = useMode();

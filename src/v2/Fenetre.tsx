@@ -1,10 +1,10 @@
 // La fenêtre : la barre haute, la page, et les fiches ouvertes par-dessus, à droite.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { dockVide, fermerFiche, lireDock, ouvrirFiche, serialiserDock, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
+import { dockVide, fermerFiche, lireDock, ouvrirFiche, serialiserDock, type Dock as EtatDock } from "./lib/dock-agents";
 import { Accueil } from "./Accueil";
 import { BasculeTheme } from "./BasculeTheme";
-import { ouvrirDehors } from "@/lib/ouvrir-dehors";
+import { ouvrirDehors } from "./lib/ouvrir-dehors";
 import { estAllume } from "./agents";
 import { nouvelles } from "./annonces";
 import { direAlerte, phraseAbime, phraseHarnais, type Geste } from "./avis";
@@ -289,7 +289,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   const ouvrirSur = useCallback((nom: string, d: Demande | null, depuis: Element | null = document.activeElement) => {
     if (depuis && depuis !== document.body) origines.current.set(nom, depuis as HTMLElement);
     setDemande(d);
-    setDock((l) => ouvrirFiche(l, nom).dock);
+    setDock((l) => ouvrirFiche(l, nom));
   }, []);
   const ouvrirLaFiche = useCallback((nom: string) => ouvrirSur(nom, null), [ouvrirSur]);
   const fermerLaFiche = useCallback((nom: string) => {

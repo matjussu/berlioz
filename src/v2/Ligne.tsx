@@ -1,7 +1,7 @@
 // La ligne d'un agent à l'accueil, et ses équipiers rangés dessous, qui se replient en une seule.
 
 import { useEffect, useRef, useState } from "react";
-import { useMouvementReduit } from "@/hooks/useMouvementReduit";
+import { useMouvementReduit } from "./lib/useMouvementReduit";
 import { attendGeste, depuisQuand, estAllume, estPersistant, nomCourt, nomDe, phraseInterruption, phraseReprise, type LigneAccueil } from "./agents";
 import { Avatar } from "./Avatar";
 import { focusPerdu } from "./clavier";

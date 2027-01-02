@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-// Fontes locales, mêmes sous-ensembles que src/main.tsx (raisons là-bas).
+// Les caractères viennent du paquet, jamais du réseau : Berlioz s'ouvre hors ligne.
 import "@fontsource/space-mono/latin-400.css";
 import "@fontsource/space-mono/latin-700.css";
 import "@fontsource/space-mono/latin-400-italic.css";
@@ -8,9 +8,9 @@ import "@fontsource/space-mono/latin-ext-400.css";
 import "@fontsource/space-mono/latin-ext-700.css";
 import "@fontsource/archivo-black/latin-400.css";
 import "@fontsource-variable/space-grotesk/wght.css";
-import "../index.css";
+import "./base.css";
 import "./v2.css";
-import { appliquerMode, installerRaccourciMode } from "@/lib/mode";
+import { appliquerMode, installerRaccourciMode } from "./lib/mode";
 import { Fenetre } from "./Fenetre";
 import type { Prise } from "./client";
 

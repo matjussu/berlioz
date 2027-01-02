@@ -2,7 +2,7 @@
 // et ce qui n'est pas arrivé.
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { useHeureMinute } from "@/components/roster/Horloge";
+import { useHeureMinute } from "./lib/useHeureMinute";
 import { nomParmi } from "./agents";
 import { entre, moment, nomCourrier } from "./mission";
 import type { FicheAgent, LigneCourrier } from "./types";

@@ -2,7 +2,7 @@
 // quand il démarre, elle se remplit quand il est prêt et se vide quand il s'éteint.
 
 import { useEffect, useState } from "react";
-import { useMouvementReduit } from "@/hooks/useMouvementReduit";
+import { useMouvementReduit } from "./lib/useMouvementReduit";
 import { estAllume } from "./agents";
 import type { EtatAgent, FicheAgent } from "./types";
 

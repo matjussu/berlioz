@@ -2,8 +2,8 @@
 // seule. Les textes longs sont repliés : on lit la liste, on ouvre ce qu'on veut lire.
 
 import { useState, type ReactNode } from "react";
-import plaque from "@/assets/berlioz-orange.svg";
-import { useHeureMinute } from "@/components/roster/Horloge";
+import plaque from "./berlioz-orange.svg";
+import { useHeureMinute } from "./lib/useHeureMinute";
 import { libelleEffort } from "./agents";
 import { nomFichier, taille, motsDeCommande } from "./capot-lecture";
 import { court } from "./chemin";

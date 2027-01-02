@@ -1,7 +1,7 @@
 // Le planning : une ligne par agent de travail, ses tâches rangées par état. Il
 // recopie les fiches de mission : rien ne s'y déplace à la main.
 
-import { useHeureMinute } from "@/components/roster/Horloge";
+import { useHeureMinute } from "./lib/useHeureMinute";
 import { nomDe } from "./agents";
 import { neSeRelitPlus, type Missions } from "./mission";
 import { Nom } from "./Nom";

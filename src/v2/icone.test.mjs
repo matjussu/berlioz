@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { avatarAgent } from "../lib/agentAvatar.ts";
+import { avatarAgent } from "./lib/agentAvatar.ts";
 import { iconeAgent, sansCouleur } from "./icone.ts";
 
 const noms = ["main", "website-2", ...["app", "shop", "work", "report", "site"].flatMap((p) => Array.from({ length: 60 }, (_, i) => `${p}-${i}`))];
