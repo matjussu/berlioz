@@ -2,12 +2,12 @@
 // le vrai service, posé comme une installation dans un dossier jetable, qui sert lui-même la page construite ici.
 // Aucun Claude Code : un programme d'essai prend sa place. `pnpm --dir service install` d'abord.
 // Falsifications : BERLIOZ_SABOTAGE=sans-rechargement (la page ne se recharge plus), saisie (un texte commencé ne la retient plus).
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { launchPage, makeCheck } from "./kit.mjs";
+import { construirePage, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const sabotage = process.env.BERLIOZ_SABOTAGE;
@@ -38,7 +38,7 @@ require("node:child_process").spawn(process.execPath, [${JSON.stringify(signal)}
 process.stdin.on("data", (d) => { require("node:fs").appendFileSync(${JSON.stringify(recu)}, d); process.stdout.write(d); });
 `, { mode: 0o755 });
 
-execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--outDir", path.join(racine, "page"), "--emptyOutDir", "--logLevel", "warn"], { cwd: DEPOT, stdio: "inherit" });
+construirePage(path.join(racine, "page"));
 for (const f of ["bin", "src", "package.json"]) fs.cpSync(path.join(DEPOT, "service", f), path.join(app, "service", f), { recursive: true });
 fs.symlinkSync(path.join(DEPOT, "service", "node_modules"), path.join(app, "service", "node_modules"));
 
