@@ -228,8 +228,9 @@ export class Regles {
     if (!refus && s.adresse_vers === null) refus = `Règle Berlioz : « ${vers.nom} » n'est pas encore joignable. Réessaie une fois, dans un moment.`;
     // Une session etrangere peut porter le meme nom (vu le 29/12/2026 avec deux « essai-1 »). Claude Code
     // n'envoie alors rien et fait choisir une reference, dont on ne sait pas qui elle designe : on donne
-    // l'adresse. La remplacer dans l'appel ne marche pas, le mode automatique refuse un appel modifie.
-    if (!refus && s.reference) refus = `Règle Berlioz : plusieurs sessions s'appellent « ${vers.nom} ». L'agent de Berlioz est à cette adresse : renvoie-lui ton message avec to = "${s.adresse_vers}".`;
+    // l'adresse. La remplacer dans l'appel ne marche pas, le mode automatique refuse un appel modifie. Un agent
+    // ecrit aussi « nom [adresse] » de lui-meme, sans homonyme (vu le 02/01/2027) : la phrase vaut pour les deux.
+    if (!refus && s.reference) refus = `Règle Berlioz : un nom suivi de crochets n'est pas accepté ici. Pour écrire à « ${vers.nom} », renvoie ton message avec son adresse seule : to = "${s.adresse_vers}".`;
     if (this.sabotage.includes("courrier-ouvert")) refus = null;
     if (refus) this.#inscrire(fiche.nom, s.vers, s.debut, { texte: s.texte, refuse: true, remis: false });
     else this.#envois.set(s.appel, { de: fiche.nom, vers: s.vers, debut: s.debut, texte: s.texte, sous_agent: !!s.sous_agent });
