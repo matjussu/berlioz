@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier } from "./outils.mjs";
+import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier, reponseEnvoi, trierCourrier } from "./outils.mjs";
 
 const RACINE = lieu("recette-endurance");
 const DOSSIER = path.join(RACINE, "berlioz");
@@ -99,7 +99,12 @@ async function jouer() {
     }
   }
   const courrier = (await f.demander("courrier.lister")).filter((l) => tous.includes(l.de));
-  verifier(courrier.length >= 6 && courrier.every((l) => l.remis && !l.refuse), "courrier entre agents, tout remis", `${courrier.length} messages`);
+  const { remis, renvoyes, perdus } = trierCourrier(courrier);
+  verifier(remis.length >= 6 && !perdus.length, "courrier entre agents, rien de perdu", `${remis.length} remis, ${renvoyes.length} refusés puis renvoyés, ${perdus.length} perdus`);
+  for (const l of [...perdus, ...renvoyes]) {
+    console.log(`     ${l.renvoye ? "renvoyé" : "PERDU"} ${l.heure.slice(11, 19)} ${l.de} vers ${l.vers}, refuse ${l.refuse}, remis ${l.remis} : ${l.debut.slice(0, 80)}`);
+    console.log(`       réponse à l'agent : ${reponseEnvoi(transcription(fiches[l.de]), l).slice(0, 300)}`);
+  }
   for (const [n, d] of [[A, projets[0]], [B, projets[1]]]) {
     const dossier = path.join(RACINE, "projets", d);
     const tests = fs.readdirSync(dossier, { recursive: true }).filter((x) => /test/.test(x) && /\.m?js$/.test(x));

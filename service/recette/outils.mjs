@@ -34,6 +34,24 @@ export function preparerDossier(dossier, reglages = {}) {
   fs.writeFileSync(path.join(dossier, ".claude", "settings.json"), JSON.stringify({ remoteControlAtStartup: false, ...reglages }));
 }
 
+// Le courrier qui n'est pas arrive, trie. Un envoi refuse rend sa raison a l'agent, qui renvoie souvent aussitot : si
+// un message du meme agent arrive ensuite au meme destinataire, ou avec le meme texte, rien n'est perdu (vu le
+// 02/01/2027, renvoye en six secondes). Un envoi accepte et pas arrive est toujours en cause.
+export function trierCourrier(lignes) {
+  const renvoye = (l, i) => l.refuse && lignes.slice(i + 1).some((m) => m.remis && m.de === l.de && (m.vers === l.vers || m.texte === l.texte));
+  const absents = lignes.map((l, i) => ({ ...l, renvoye: renvoye(l, i) })).filter((l) => !l.remis);
+  return { remis: lignes.filter((l) => l.remis), renvoyes: absents.filter((l) => l.renvoye), perdus: absents.filter((l) => !l.renvoye) };
+}
+
+// Ce que Claude Code a repondu a l'agent pour cet envoi : le registre ne garde pas la raison d'un refus.
+export function reponseEnvoi(conversation, ligne) {
+  const blocs = conversation.flatMap((l) => (Array.isArray(l.message?.content) ? l.message.content : []));
+  const reponses = blocs.filter((x) => x.type === "tool_use" && x.name === "SendMessage" && String(x.input?.message ?? "").startsWith(ligne.texte))
+    .map((x) => blocs.find((r) => r.type === "tool_result" && r.tool_use_id === x.id)).filter(Boolean)
+    .map((r) => (Array.isArray(r.content) ? r.content.map((c) => c.text ?? "").join(" ") : String(r.content)));
+  return reponses.find((t) => !/"success"\s*:\s*true/.test(t)) ?? "aucune réponse gardée";
+}
+
 let montrees = false;
 // La commande `berlioz` telle qu'une installation la pose, sur le service de ce depot. Rend son chemin.
 export function poserLanceur(base, valeurs) {
