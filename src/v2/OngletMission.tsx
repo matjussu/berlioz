@@ -118,6 +118,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
     );
   }
   const { faits, sections } = mission;
+  const close = faits?.etat === "close";
   const rendus = TITRES_COMPTE_RENDU.filter((titre) => sections.compte_rendu[titre]);
   const equipiers = faits?.equipiers ?? [];
   const coupures = faits?.coupures ?? [];
@@ -131,7 +132,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
               <EnLigne>{sections.objectif}</EnLigne>
             </p>
           ) : (
-            <Rien>The agent will write it from your first message.</Rien>
+            <Rien>{close ? "No goal written." : "The agent will write it from your first message."}</Rien>
           )}
           {faits && (
             <p className="v2-faits">
@@ -230,7 +231,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
         </Bloc>
         <Bloc titre="Final report" auteur="agent">
           {rendus.length === 0 ? (
-            <Rien>Empty while the mission is open.</Rien>
+            <Rien>{close ? "No report written." : "Empty while the mission is open."}</Rien>
           ) : (
             <dl className="v2-rendu">
               {rendus.map((titre) => (

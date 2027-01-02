@@ -145,6 +145,18 @@ try {
   mots.push(await dit('[data-mission="shop-5"]'));
   check(mots.join() === "finishing,finishing,finishing", `en clôture, chez le principal, au graphe et sur la page du projet : ${mots.join(", ")}`);
   await autre.close();
+
+  // Une mission close où l'agent n'a rien écrit : rien n'y promet une suite.
+  const vide = await page.context().newPage();
+  vide.setDefaultTimeout(8000);
+  await vide.addInitScript(() => {
+    localStorage.clear();
+    window.berliozDepart = { missions: (m) => (Object.assign(m["shop-4"].sections, { objectif: "", compte_rendu: {} }), m) };
+  });
+  await vide.goto(`${BASE}/v2.html?exemple#projets/shop`);
+  await vide.locator('[data-passee="shop-4"]').click();
+  const dits = await Promise.all(["Goal", "Final report"].map((nom) => vide.getByRole("region", { name: nom }).locator(".v2-rien").innerText()));
+  check(dits.join(" ") === "No goal written. No report written.", `mission close sans objectif ni compte rendu : ${dits.join(" ")}`);
 } finally {
   await s.close();
 }
