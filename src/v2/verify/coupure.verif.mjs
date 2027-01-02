@@ -1,12 +1,13 @@
 // Le service absent, arrêté puis relancé, le jeton refusé, et un premier lancement. Contre le
 // vrai service, dans un dossier jetable, sans agent : `pnpm --dir service install` d'abord.
-// Demande la page à `BASE`, comme les autres scénarios.
+// Demande la page à `BASE`, comme les autres scénarios, puis au service lui-même : sa politique de sécurité compte.
+// Falsification : BERLIOZ_SABOTAGE=politique (la page servie ne peut plus demander si le service est là).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { BASE, launchPage, makeCheck } from "./kit.mjs";
+import { BASE, construirePage, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const PORT = 8797;
@@ -16,6 +17,13 @@ const dossier = path.join(racine, "berlioz");
 const faux = path.join(racine, "claude");
 const repond = (suite) => fs.writeFileSync(faux, `#!/bin/sh\n${suite}\n`, { mode: 0o755 });
 repond("exit 1");
+
+construirePage(path.join(racine, "page"));
+if (process.env.BERLIOZ_SABOTAGE === "politique") {
+  // Deux politiques valent ensemble : celle-ci retire à la page ce que le service lui accorde en plus de la liaison.
+  const html = path.join(racine, "page", "v2.html");
+  fs.writeFileSync(html, fs.readFileSync(html, "utf8").replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="connect-src ws://127.0.0.1:${PORT}">`));
+}
 
 let service = null;
 // Réussi, raté ou interrompu : ni service ni dossier derrière soi.
@@ -27,7 +35,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => p
 const demarrer = () =>
   new Promise((ok, non) => {
     service = spawn(process.execPath, [fileURLToPath(new URL("../../../service/bin/berlioz-service.mjs", import.meta.url))], {
-      env: { ...process.env, BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: String(PORT), BERLIOZ_CLAUDE: faux },
+      env: { ...process.env, BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: String(PORT), BERLIOZ_CLAUDE: faux, BERLIOZ_FENETRE: path.join(racine, "page") },
     });
     service.once("exit", (code) => non(new Error(`le service s'est arrêté (${code})`)));
     service.stdout.on("data", (d) => /ws:\/\//.test(d) && ok());
@@ -105,6 +113,28 @@ try {
   await demarrer();
   await page.locator('[data-coupure="refuse"]').waitFor({ timeout: 15000 });
   check(/open Berlioz again/.test(await bandeau.innerText()), "revenu avec un autre jeton : elle dit de rouvrir Berlioz");
+
+  // La même chose dans la page que l'utilisateur ouvre : construite, et servie par le service.
+  const servie = `http://127.0.0.1:${PORT}/`;
+  const motif = (selecteur, attribut) => page.locator(selecteur).getAttribute(attribut, { timeout: 10000 });
+  await page.goto(`${servie}?port=${PORT}&jeton=rien`);
+  await ecran.waitFor();
+  check((await motif('[data-surface="injoignable"]', "data-motif")) === "refuse", `page servie, mauvais jeton : elle dit qu'il la refuse (${await ecran.locator("h1").innerText()})`);
+  await page.goto(`${servie}?port=${PORT}`);
+  await ecran.waitFor();
+  check((await motif('[data-surface="injoignable"]', "data-motif")) === "sans-jeton", `page servie, sans jeton : elle le dit (${await ecran.locator("h1").innerText()})`);
+  const neuf = JSON.parse(fs.readFileSync(path.join(dossier, "service.json"), "utf8")).jeton;
+  await page.goto(`${servie}?port=${PORT}&jeton=${neuf}`);
+  await page.locator('[data-surface="accueil"]').waitFor();
+  await arreter();
+  await bandeau.waitFor();
+  // Le temps qu'un essai échoue : avant, elle dit seulement que Berlioz s'est tu.
+  await page.waitForTimeout(3000);
+  check((await motif("[data-coupure]", "data-coupure")) === "absent" && /Reconnecting/.test(await bandeau.innerText()), "page servie, service arrêté : elle attend son retour");
+  fs.rmSync(path.join(dossier, "service.json"));
+  await demarrer();
+  await page.waitForTimeout(6000);
+  check((await motif("[data-coupure]", "data-coupure")) === "refuse" && /open Berlioz again/.test(await bandeau.innerText()), `page servie, revenu avec un autre jeton : elle dit de rouvrir Berlioz (${await bandeau.innerText()})`);
 } finally {
   await s.close();
   await arreter();
