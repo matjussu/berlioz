@@ -135,7 +135,8 @@
 .v2-creneau-lieu { color: var(--rk-dim); }
 /* Un email tient sur une ligne : qui, puis quoi. */
 .v2-accueil .rk-mail > .min-w-0 { display: flex; min-width: 0; flex: 1; align-items: baseline; gap: 8px; }
-.v2-accueil .rk-mail-de { max-width: 60%; flex: none; font-weight: 600; }
+/* L'objet garde plus de la moitié de la ligne, quel que soit le nom de l'expéditeur. */
+.v2-accueil .rk-mail-de { max-width: 42%; flex: none; font-weight: 600; }
 .v2-accueil .rk-mail-sujet { min-width: 0; flex: 1; }
 .v2-composeur { display: flex; height: 36px; flex: none; align-items: center; gap: 8px; padding: 0 10px 0 6px; border-bottom: 1px solid var(--filet); }
 .v2-composeur .rk-champ { height: 26px; padding-block: 0; font-size: 13.5px; }
@@ -209,6 +210,15 @@
 :is(.v2-ligne, .v2-carte, .v2-planning-agent) .v2-puce[data-etat="interrompu"] { padding: 4px 9px; }
 .v2-puce.v2-puce[data-etat="interrompu"]:not([data-pause]) { border-color: var(--rk-accent); color: var(--rk-accent-txt); }
 :is(.v2-ligne, .v2-carte, .v2-planning-agent) .v2-puce[data-pause] { border-color: var(--rk-rule); color: var(--rk-text); }
+/* Le bord de la fiche ouverte couperait les états (bord.ts) : il n'en reste que le carré, à sa couleur. */
+[data-etats="caches"] .v2-puce { opacity: 0 !important; }
+[data-etats="reduits"] .v2-puce.v2-puce.v2-puce { padding: 4px 0; border-color: transparent; background: none; }
+[data-etats="reduits"] .v2-puce > span:last-child { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+[data-etats="reduits"] .v2-puce > :is(.rk-chip-sq, .rk-chip-sqh), [data-etats="reduits"] .v2-puce:not(:has(> [aria-hidden]))::before { width: 11px; height: 11px; flex: none; }
+[data-etats="reduits"] .v2-puce.v2-puce.v2-puce[data-etat="t-attend"] { color: var(--rk-accent); }
+/* Ceux qui n'ont pas de carré : un contour pour un arrêt, un trait pour un agent éteint. */
+[data-etats="reduits"] .v2-puce:not(:has(> [aria-hidden]))::before { content: ""; box-sizing: border-box; border: 2px solid currentColor; }
+[data-etats="reduits"] .v2-puce[data-etat="eteint"]:not(:has(> [aria-hidden]))::before { height: 0; border-width: 2px 0 0; }
 /* L'onde a sa place à droite de l'axe, sur toutes les lignes : posée dessus, elle
  * cachait les gestes de la dernière minute. */
 .v2-sismo { margin-right: 40px; }
@@ -274,7 +284,10 @@
 .v2-ligne-duree { justify-self: end; font-size: 11px; color: var(--rk-dim); white-space: nowrap; }
 
 .v2-sans-principal { display: flex; flex-wrap: wrap; min-height: 66px; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 14px 30px; border-bottom: 1px solid var(--filet); font-size: 14px; }
+/* Sous une fiche ouverte, les phrases s'arrêtent avant son bord. */
+[data-bord] .v2-sans-principal > p { max-width: calc(var(--vu) - 50px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-sans-principal > :is(form, .v2-regard) { flex: 1 1 100%; }
+[data-bord] .v2-ligne-phrase { max-width: calc(var(--vu) - 92px); }
 
 /* --- lancer un agent : deux choix, puis le formulaire, au-dessus de la liste --- */
 /* Plus haut que la place : il défile, ses boutons restent à portée. */
@@ -315,6 +328,8 @@
 .v2-coche input { width: 16px; height: 16px; flex: none; margin-top: 2px; accent-color: var(--rk-accent); }
 .v2-regard-gestes { display: flex; flex-wrap: wrap; gap: 12px; }
 
+/* Le bord d'une fiche ouverte les couperait (bord.ts). */
+.v2-accueil [data-coupe] { visibility: hidden; }
 .v2-accueil .v2-lien-ajout:only-child { padding-left: 30px; }
 
 /* Petite fenêtre : les cartes se serrent pour garder leurs titres entiers. */
@@ -764,8 +779,9 @@ div.v2-avis { display: block; }
 .v2-pastille > svg { color: var(--rk-dim); }
 .v2-pastille--geste { padding-left: 11px; color: var(--rk-dim); cursor: pointer; }
 .v2-pastille--geste:hover { border-color: var(--rk-rule); color: var(--rk-text); }
-.v2-connexions { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
-.v2-connexions > li { display: grid; min-width: 0; grid-template-columns: 34px minmax(0, 1fr); column-gap: 12px; row-gap: 1px; padding: 9px 10px; border: 1px solid var(--rk-line); background: var(--rk-panel); font-family: var(--font-mono); }
+/* Chaque carte prend la largeur de son nom, dans la limite de la ligne. */
+.v2-connexions { display: flex; flex-wrap: wrap; gap: 10px; }
+.v2-connexions > li { display: grid; max-width: 100%; grid-template-columns: 34px minmax(0, 1fr); column-gap: 12px; row-gap: 1px; padding: 9px 10px; border: 1px solid var(--rk-line); background: var(--rk-panel); font-family: var(--font-mono); }
 .v2-connexions .v2-cadre-icone { width: 34px; height: 34px; grid-row: 1 / 3; align-self: center; background: var(--rk-header); }
 .v2-connexions strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.4; }
 .v2-connexions > li > :last-child { font-size: 11px; line-height: 1.5; color: var(--rk-dim); }

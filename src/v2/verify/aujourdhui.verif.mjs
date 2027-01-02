@@ -1,6 +1,7 @@
 // Vérifie l'agenda et les emails sur les données d'exemple, le branchement dans les réglages,
 // et la lisibilité des champs : le dessin et les gestes, jamais le service. Lancer `pnpm dev:v2`
 // d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/aujourdhui.verif.mjs`.
+// Falsification : BERLIOZ_SABOTAGE=expediteur (l'expéditeur prend la largeur de son nom).
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -34,6 +35,21 @@ try {
   check(statuts === "journee,passe,en-cours,a-venir", `les événements du jour : ${statuts}`);
   check(/Studio/.test(await bloc.innerText()), "le lieu se lit");
   check((await page.locator("[data-email]").count()) === 4 && (await page.locator("[data-non-lus]").getAttribute("data-non-lus")) === "5", "les derniers emails, et le nombre de non lus");
+  // Un expéditeur au long nom laisse à l'objet plus de la moitié de la place, même à la taille d'ouverture.
+  if (process.env.BERLIOZ_SABOTAGE === "expediteur") await page.addStyleTag({ content: ".rk-mail-de { max-width: 90% !important; }" });
+  const rang = (i) => page.locator("[data-email]").nth(i).evaluate((e) => {
+    const [de, objet] = [".rk-mail-de", ".rk-mail-sujet"].map((q) => e.querySelector(q));
+    return { coupe: de.scrollWidth > de.clientWidth, points: getComputedStyle(de).textOverflow, entier: de.parentElement.title, part: objet.clientWidth / de.parentElement.clientWidth };
+  });
+  const email = (de) => ({ de, objet: "Twenty parcels picked up this morning", heure: new Date().toISOString(), lu: false });
+  await page.evaluate((derniers) => window.berliozExemple.poserJour({ emails: { connecte: true, lu: new Date().toISOString(), erreur: null, erreur_code: null, compte: "you@example.invalid", non_lus: 5, derniers } }), [email("Customer support of the online shop"), email("Ada"), email("Carrier"), email("Printer")]);
+  await page.locator('[title^="Customer support"]').waitFor();
+  for (const largeur of [1280, 1440]) {
+    await page.setViewportSize({ width: largeur, height: 900 });
+    await page.waitForTimeout(200);
+    const [long, court] = [await rang(0), await rang(1)];
+    check(long.coupe && long.points === "ellipsis" && long.entier.includes("online shop") && long.part > 0.5 && !court.coupe && court.part > long.part, `à ${largeur} px, l'objet garde ${Math.round(long.part * 100)} % de la ligne sous un long expéditeur, ${Math.round(court.part * 100)} % sous un court`);
+  }
   const plus = page.locator('[data-action="nouvel-evenement"]');
   await plus.click();
   await page.keyboard.type("Dentist, Friday at 15:00");

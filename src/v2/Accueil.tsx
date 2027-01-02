@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from "r
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { dernierGeste, lignesAccueil, nomParmi, phraseAgent, tenirOrdre, type LigneAccueil } from "./agents";
+import { useBord } from "./bord";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { useExtinctions } from "./courant";
 import { CreerAgent, type Neuf } from "./CreerAgent";
@@ -89,9 +90,11 @@ function useGrandCiel(n: number): boolean {
   return grand.current;
 }
 
-export function Accueil({ service, lue, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRepondre, onRallumer, onMission, onCreer, onCreerPrincipal, onConnecter, onLien }: {
+export function Accueil({ service, lue, cache, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRepondre, onRallumer, onMission, onCreer, onCreerPrincipal, onConnecter, onLien }: {
   /** L'agent dont la fiche est ouverte. */
   lue: string | null;
+  /** Ce que les fiches ouvertes couvrent à droite, dans une page large de `dispo`. */
+  cache: (dispo: number) => number;
   agents: FicheAgent[];
   notes: Note[] | null;
   reglages: Reglages | null | undefined;
@@ -113,6 +116,7 @@ export function Accueil({ service, lue, agents, notes, reglages, gestesNotes, ou
   onLien: () => void;
 }) {
   const [lancer, setLancer] = useState(false);
+  const page = useBord(cache);
   const bouton = useRetour<HTMLButtonElement>(lancer);
   const { hh, mm, t } = useHeureMinute();
   const visible = useFenetreVisible();
@@ -129,7 +133,7 @@ export function Accueil({ service, lue, agents, notes, reglages, gestesNotes, ou
   const fin = Math.max(tAgents, dernierGeste(agents));
   const commun: Commun = { lue, partants, enCloture: (nom) => seTermine(nom, service), fin, t: tAgents, onOuvrir, onRepondre, onRallumer };
   return (
-    <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
+    <main ref={page} data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
       <h1 className="sr-only">Home</h1>
       <Ciel service={service} grand={grand} hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} lecture={{ erreur, lu, relire }} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} nomme={(nom) => nomParmi(agents, nom)} onOuvrir={onOuvrir} />
       <Liens liens={reglages && (reglages.liens ?? [])} onAjouter={onLien}>

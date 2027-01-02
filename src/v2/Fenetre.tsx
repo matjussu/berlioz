@@ -276,6 +276,9 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
     if (restaure) localStorage.setItem(CLE_DOCK, serialiserDock(dock, largeur));
   }, [restaure, dock, largeur]);
 
+  /** Ce que les fiches ouvertes couvrent à droite, dans une page large de `dispo`. */
+  const cache = (dispo: number) => places(dock.ouverts.length, largeur, dispo).total;
+
   // Un agent retiré de Berlioz emporte sa fiche, et rend le focus.
   const partis = restaure && agents ? dock.ouverts.filter((nom) => !agents.some((a) => a.nom === nom)).join() : "";
   useEffect(() => {
@@ -400,7 +403,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
               agents={agents}
               lue={dock.lue}
               enCloture={(nom) => seTermine(nom, service)}
-              cache={(dispo) => places(dock.ouverts.length, largeur, dispo).total}
+              cache={cache}
               passages={service.passages}
               echanges={service.echanges}
               posees={service.posees}
@@ -424,6 +427,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
           ) : <Accueil
             service={service}
             lue={dock.lue}
+            cache={cache}
             agents={agents}
             notes={service.notes}
             reglages={service.reglages}

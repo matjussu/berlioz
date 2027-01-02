@@ -1,5 +1,6 @@
 // Vérifie la mission dans la fiche sur les données d'exemple : le dessin et les gestes,
 // jamais le service. Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/mission.verif.mjs`.
+// Falsification : BERLIOZ_SABOTAGE=bande (la bande dit « In progress » quoi qu'il arrive).
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -10,6 +11,11 @@ await page.setViewportSize({ width: 1440, height: 900 });
 const ouvrir = (nom) => page.locator(`[data-agent="${nom}"] button`).first().click();
 const onglet = (nom) => page.getByRole("tab", { name: nom });
 const lu = (sel) => page.locator(sel).innerText();
+if (process.env.BERLIOZ_SABOTAGE === "bande")
+  await page.route("**/v2/mission.ts*", async (r) => {
+    const rep = await r.fetch();
+    await r.fulfill({ response: rep, body: (await rep.text()).replace("LIBELLE_TACHE[etat]", 'LIBELLE_TACHE["en-cours"]') });
+  });
 try {
   await page.goto(`${BASE}/v2.html?exemple`);
   await page.waitForSelector("[data-agent]");
@@ -47,6 +53,11 @@ try {
   await onglet("Mission").click();
   await page.locator('[data-tache="t-attend"]').waitFor();
   const redite = await page.locator(".v2-panneau").evaluate((e) => ({ fonds: [...e.querySelectorAll("p, li")].filter((x) => getComputedStyle(x).backgroundColor === getComputedStyle(document.querySelector('.rk-fiche-tete [data-etat="t-attend"]')).backgroundColor).length, mot: e.querySelector('[data-tache="t-attend"] .v2-tache-etat').getBoundingClientRect().width }));
+  const bande = (await page.locator(".v2-bande > div").nth(1).locator("dt, dd").allTextContents()).map((t) => t.trim());
+  await page.locator('[data-page="planning"]').click();
+  const rangee = await page.locator("[data-colonne]").filter({ hasText: bande[1] }).first().getAttribute("data-titre");
+  check(bande[1] === "Read the home page" && bande[0] === rangee && rangee === "Waiting for you", `la bande et le planning rangent la tâche sous le même titre : ${bande[0]}, ${rangee}`);
+  await page.locator('[data-page="accueil"]').click();
   check(redite.fonds === 0 && redite.mot <= 1, "la question n'est pas redite dans l'onglet Mission ; la tâche garde sa marque seule");
 
   await ouvrir("shop-5.designer-1");

@@ -10,13 +10,16 @@ const midi = new Date(2026, 11, 29, 12, 0).getTime();
 
 test("la bande montre la tâche en cours et la prochaine", () => {
   const m = mission([["fait", "a"], ["en-cours", "b"], ["en-cours", "c"], ["a-faire", "d"], ["a-faire", "e"]]);
-  assert.deepEqual(bande(m), { enCours: "b", autres: 1, ensuite: "d" });
+  assert.deepEqual(bande(m), { titre: "In progress", actuelle: "b", autres: 1, ensuite: "d" });
 });
 
-test("sans tâche en cours, celle qui attend l'utilisateur en tient lieu", () => {
-  assert.equal(bande(mission([["t-attend", "q"], ["fait", "a"]])).enCours, "q");
-  assert.equal(bande(mission([["en-cours", "b"]], "close")).enCours, null);
-  assert.deepEqual(bande(mission([])), { enCours: null, autres: 0, ensuite: null });
+test("sans tâche en cours, celle qui attend l'utilisateur en tient lieu, sous son propre titre", () => {
+  assert.deepEqual(bande(mission([["t-attend", "q"], ["fait", "a"]])), { titre: "Waiting for you", actuelle: "q", autres: 0, ensuite: null });
+  assert.equal(bande(mission([["t-attend", "q"], ["en-cours", "b"]])).titre, "In progress");
+  const vide = { titre: "In progress", actuelle: null, autres: 0, ensuite: null };
+  assert.deepEqual(bande(mission([["en-cours", "b"]], "close")), vide);
+  assert.deepEqual(bande(mission([["t-attend", "q"]], "close")), vide);
+  assert.deepEqual(bande(mission([])), vide);
 });
 
 test("une mission reste ouverte tant qu'elle n'est pas close, même agent éteint", () => {
